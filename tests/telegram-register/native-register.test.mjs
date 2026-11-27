@@ -14,7 +14,7 @@ async function signed(id=tg,query=crypto.randomUUID()){
  p.set('hash',Buffer.from(await crypto.subtle.sign('HMAC',key,enc.encode(data))).toString('hex'));return p.toString();
 }
 const fresh=(userId,sessionId)=>{const now=Date.now();return {firstFactorVerifiedAfter:now-60000,proof:{kind:'clerk_verified',issuer,userId,sessionId,notBefore:now-1000,expiresAt:now+120000,authorizedParty:'https://mini.native.example',tokenId:crypto.randomUUID()}};};
-test('quick-register checks run under the restricted API login and write nothing',{skip:!url},async()=>{
+test('quick registration, its read-only checks and silent renewal under the restricted API login',{skip:!url},async()=>{
  if(!['127.0.0.1','localhost'].includes(new URL(url).hostname))throw Error('Disposable loopback database only');
  const {nativeFixture}=await import('../telegram-entry/native-fixture.mjs');const fixture=await nativeFixture({url});const admin=fixture.admin;
  try{
@@ -47,6 +47,28 @@ test('quick-register checks run under the restricted API login and write nothing
     assert.equal(exams.status,200,`GET /exams with API clock ${skew}ms: `+await exams.clone().text());
    }
    assert.ok(calls>=10,'every cabinet read still checks the Clerk session');}
+  // Silent renewal (2026-11-28): the app session ended; the same Clerk user signs in again
+  // with a new Clerk session and fresh Telegram data. The atomic entry must reopen the SAME cabinet.
+  assert.deepEqual(await rows.renewTarget(tg),{kind:'clerk',userId:'user_Fresh',staff:null});
+  assert.deepEqual(await rows.renewTarget(tg+5),{kind:'none'});
+  {const again=await new TelegramClerkEntryRows({pool,botToken:botKey,deps}).enter(fresh('user_Fresh','sess_Second'),await signed());
+   assert.equal(again.profile.person_id,session.profile.person_id,'renewal reopens the same cabinet');
+   assert.notEqual(again.access_token,session.access_token);
+   const {createConfiguredHttpHandler}=await import('../../supabase/functions/univeracademy-api/configured-http.ts');
+   const verifier={issuer,authorizedParties:['https://mini.native.example'],audience:{kind:'clerk_default_no_audience'},trustedKeys:()=>{throw Error('no signature path');},now:Date.now};
+   const h=createConfiguredHttpHandler({mode:'production',storage:{kind:'postgres',pool},sessionPolicy:testPolicy,numericPresentation:testNumbers,now:Date.now,clerk:{verifier,liveness:deps.liveness}});
+   const me=await h(new Request('https://api.native.example/api/v1/me',{headers:{authorization:'Bearer '+again.access_token,accept:'application/json'}}));
+   assert.equal(me.status,200,await me.clone().text());}
+  // Staff are recognised from the cabinet's own roles; disabled cabinets get nothing.
+  const setRoles=role=>admin.query(`UPDATE ua_private.people SET roles=ARRAY[$2]::text[],profile=jsonb_set(profile,'{roles}',jsonb_build_array($2::text)) WHERE telegram_id=$1`,[tg,role]);
+  await setRoles('teacher');
+  assert.deepEqual(await rows.renewTarget(tg),{kind:'clerk',userId:'user_Fresh',staff:'teacher'});
+  await setRoles('student');await admin.query("UPDATE ua_private.people SET enabled=false WHERE telegram_id=$1",[tg]);
+  assert.deepEqual(await rows.renewTarget(tg),{kind:'disabled'});
+  await admin.query("UPDATE ua_private.people SET enabled=true WHERE telegram_id=$1",[tg]);
+  await admin.query("UPDATE ua_private.clerk_identities SET enabled=false WHERE subject='user_Fresh'");
+  assert.deepEqual(await rows.renewTarget(tg),{kind:'disabled'});
+  await admin.query("UPDATE ua_private.clerk_identities SET enabled=true WHERE subject='user_Fresh'");
   assert.equal(session.profile.first_name,'Aziz');assert.equal(session.profile.last_name,'Karimov');
   assert.equal(await rows.telegramLinked(tg),true,'second tap now sees an existing cabinet');
   assert.equal(await rows.clerkMapped('user_Fresh'),true);

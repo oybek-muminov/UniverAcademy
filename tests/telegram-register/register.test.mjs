@@ -11,12 +11,15 @@ const mini='https://mini.example.com',api='https://api.example.com',issuer='http
 const settings={issuer,authorizedParties:[mini],audience:{kind:'clerk_default_no_audience'}};
 const env=(extra={})=>({UA_TELEGRAM_REGISTER_ENABLED:'true',...extra});
 const body=(over={})=>JSON.stringify({init_data:signedInitData(4000000001,'q-'+Math.random()),first_name:'Aziz',last_name:'Karimov',...over});
-const request=(b=body(),headers={})=>new Request(api+'/api/v1/auth/telegram/register',{method:'POST',headers:{origin:mini,'content-type':'application/json',...headers},body:b});
+const request=(b=body(),headers={},path='register')=>new Request(api+'/api/v1/auth/telegram/'+path,{method:'POST',headers:{origin:mini,'content-type':'application/json',...headers},body:b});
+const renewBody=(id=4000000001)=>JSON.stringify({init_data:signedInitData(id,'r-'+Math.random())});
+const renew=(b=renewBody())=>request(b,{},'renew');
+const linked=(userId,staff=null)=>new Map([[4000000001,{kind:'clerk',userId,staff}]]);
 
 /** In-memory Clerk + directory that behave like the real services for these checks.
  * Like production Clerk, a user with no identifier (no email, phone or username)
  * cannot sign in with a ticket: the live test on 2026-11-27 failed exactly there. */
-function world({linked=new Set(),mapped=new Set(),allow,users=[]}={}){
+function world({cabinets=new Map(),mapped=new Set(),allow,users=[]}={}){
   const events=[];let n=0;
   const view=u=>({id:u.id,hasUsername:!!u.username});
   const taken=name=>users.some(u=>u.username===name);
@@ -26,6 +29,7 @@ function world({linked=new Set(),mapped=new Set(),allow,users=[]}={}){
       if(users.some(u=>u.external_id===externalId))return 'exists'; // Clerk keeps external_id unique
       if(taken(username))return 'username_taken';
       const u={id:'user_'+(++n),external_id:externalId,first_name:firstName,last_name:lastName,username};users.push(u);return view(u);},
+    async getUser(id){events.push('user?');await null;const u=users.find(x=>x.id===id);return u?{active:!u.banned&&!u.locked,hasUsername:!!u.username}:null;},
     async setUsername(id,username){events.push('username:'+username);await null;
       if(taken(username))return 'taken';users.find(u=>u.id===id).username=username;return 'ok';},
     async createSignInToken(id,seconds){events.push('ticket');assert.ok(seconds>=120&&seconds<=300);
@@ -33,7 +37,7 @@ function world({linked=new Set(),mapped=new Set(),allow,users=[]}={}){
       if(!u||!(u.username||u.email||u.phone))throw Object.assign(Error('Clerk: no identifier for ticket sign-in'),{status:503});
       return 'ticket_'+id;},
   };
-  const rows={telegramLinked:async id=>{events.push('linked?');return linked.has(id);},clerkMapped:async id=>{events.push('mapped?');return mapped.has(id);}};
+  const rows={renewTarget:async id=>{events.push('cabinet?');return cabinets.get(id)??{kind:'none'};},clerkMapped:async id=>{events.push('mapped?');return mapped.has(id);}};
   const registerApi=createTelegramRegisterApi({allowedOrigins:[mini],now:()=>clock,transport:async()=>{throw Error('no network')},
     getBindings:()=>({settings,secretKey:'sk_fixture',botToken:botKey,sessionPolicy:testPolicy,postgres:{connectionString:'x'}}),
     loadClient:async()=>class{},makePostgres:()=>({pool:{},close:async()=>events.push('db-close')}),
@@ -85,9 +89,50 @@ test('double tap (sequential and concurrent) never creates a second Clerk accoun
   await Promise.all([w.api.fetch(request(),env()),w.api.fetch(request(),env())]);
   assert.equal(w.users.length,1);
 });
-test('already registered Telegram: nothing created, resume is advised',async()=>{
-  const w=world({linked:new Set([4000000001])});const r=await json(await w.api.fetch(request(),env()));
-  assert.deepEqual(r.body,{status:'already_registered'});assert.equal(w.users.length,0);assert.ok(!w.events.includes('find'));
+// Silent renewal (2026-11-28): app sessions last 24 h; old students had none left and hit a dead end.
+test('renew: student whose session ended gets a ticket for the SAME Clerk user, nothing created',async()=>{
+  const w=world({cabinets:linked('user_google'),users:[{id:'user_google',email:'a@b.c',username:'aziz'}]});
+  const r=await json(await w.api.fetch(renew(),env()));
+  assert.equal(r.status,200);assert.deepEqual(r.body,{status:'ticket',ticket:'ticket_user_google'});
+  assert.equal(w.users.length,1);assert.ok(!w.events.some(e=>e==='find'||e.startsWith('create:')||e.startsWith('username:')));
+});
+test('renew: an old account without a username gets one first',async()=>{
+  const w=world({cabinets:linked('user_old'),users:[{id:'user_old'}]});
+  const r=await json(await w.api.fetch(renew(),env()));
+  assert.equal(r.status,200);assert.equal(w.users[0].username,'tg4000000001');
+  assert.ok(w.events.indexOf('username:tg4000000001')<w.events.indexOf('ticket'));
+});
+test('renew: disabled cabinet, revoked identity or blocked Clerk user never get a ticket',async()=>{
+  for(const [cabinet,users,status,code] of [
+    [{kind:'disabled'},[],403,'ACCOUNT_DISABLED'],
+    [{kind:'no_identity'},[],401,'CLERK_IDENTITY_REVOKED'],
+    [{kind:'clerk',userId:'user_b',staff:null},[{id:'user_b',username:'tgb',banned:true}],403,'ACCOUNT_DISABLED'],
+    [{kind:'clerk',userId:'user_l',staff:null},[{id:'user_l',username:'tgl',locked:true}],403,'ACCOUNT_DISABLED'],
+    [{kind:'clerk',userId:'user_gone',staff:null},[],401,'CLERK_IDENTITY_REVOKED'],
+  ]){
+    const w=world({cabinets:new Map([[4000000001,cabinet]]),users});
+    const r=await json(await w.api.fetch(renew(),env()));
+    assert.equal(r.status,status,JSON.stringify(cabinet));assert.equal(r.body.error.code,code);assert.ok(!w.events.includes('ticket'));
+  }
+});
+test('renew: staff get no Telegram-only ticket, only the browser cabinet hint',async()=>{
+  for(const role of ['teacher','admin','owner']){
+    const w=world({cabinets:linked('user_staff',role),users:[{id:'user_staff',username:'t'}]});
+    const r=await json(await w.api.fetch(renew(),env()));
+    assert.deepEqual(r.body,{status:'staff',cabinet:role},JSON.stringify(r.body));assert.ok(!w.events.includes('ticket')&&!w.events.includes('user?'));
+  }
+});
+test('renew: unknown Telegram is sent to the name card; bad bodies are rejected',async()=>{
+  const w=world();const r=await json(await w.api.fetch(renew(),env()));
+  assert.equal(r.status,409);assert.equal(r.body.error.code,'TELEGRAM_LINK_REQUIRED');assert.equal(w.users.length,0);
+  assert.equal((await w.api.fetch(renew(JSON.stringify({init_data:'x',first_name:'A'})),env())).status,422);
+  assert.equal((await w.api.fetch(renew(JSON.stringify({})),env())).status,422);
+  assert.equal((await w.api.fetch(renew(),{})).status,404);
+});
+test('register for a Telegram that already has a cabinet renews instead of creating',async()=>{
+  const w=world({cabinets:linked('user_old'),users:[{id:'user_old',username:'tg4000000001'}]});
+  const r=await json(await w.api.fetch(request(),env()));
+  assert.deepEqual(r.body,{status:'ticket',ticket:'ticket_user_old'});assert.equal(w.users.length,1);assert.ok(!w.events.includes('find'));
 });
 test('Clerk account already tied to another cabinet is a conflict, no ticket',async()=>{
   const w=world({mapped:new Set(['user_1'])});const r=await json(await w.api.fetch(request(),env()));
@@ -141,6 +186,7 @@ test('Worker entry accepts the new flag in its environment and routes the path',
     UA_CLERK_SECRET_KEY:'fixture',HYPERDRIVE:{connectionString:'postgres://f:f@hyperdrive.invalid:5432/f'},UA_TELEGRAM_BOT_TOKEN:botKey,UA_TELEGRAM_REGISTER_ENABLED:'true'};
   // Invalid name is rejected by the routed handler (422), proving routing + env allow-list.
   assert.equal((await worker.fetch(request(body({first_name:''})),bindings)).status,422);
+  assert.equal((await worker.fetch(renew(JSON.stringify({init_data:'x',extra:1})),bindings)).status,422);
   delete bindings.UA_TELEGRAM_REGISTER_ENABLED;
   assert.equal((await worker.fetch(request(),bindings)).status,404);
 });

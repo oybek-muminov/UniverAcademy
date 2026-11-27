@@ -1,11 +1,18 @@
 import {ApiFault} from '../supabase/functions/univeracademy-api/fault.ts';
 import {verifyTelegramLaunch} from '../supabase/functions/univeracademy-api/telegram-return.ts';
 import {createTelegramRegister,createRegisterLimiter,registerInput} from '../supabase/functions/univeracademy-api/telegram-register.ts';
+import {fail} from '../supabase/functions/univeracademy-api/fault.ts';
 import {TelegramRegisterRows} from '../supabase/functions/univeracademy-api/storage/telegram-register-rows.ts';
 import {createCloudflarePostgres} from './cloudflare-postgres.mjs';
 import {createClerkRegisterTransport} from './telegram-register-clerk.mjs';
 
 export const REGISTER_PATH='/api/v1/auth/telegram/register';
+/** Same flag and same service: a linked student whose app session ended gets a fresh ticket. */
+export const RENEW_PATH='/api/v1/auth/telegram/renew';
+function renewInput(body){
+  if(!body||typeof body!=='object'||Array.isArray(body)||Object.keys(body).join(',')!=='init_data'||typeof body.init_data!=='string'||!body.init_data||body.init_data.length>16384)fail('VALIDATION_ERROR',422);
+  return {init_data:body.init_data};
+}
 export const telegramRegisterEnvironmentKeys=Object.freeze(['UA_TELEGRAM_REGISTER_ENABLED']);
 const unavailable=()=>new ApiFault('SERVICE_UNAVAILABLE',503);
 /** Default off. Only the exact string "true" enables; any other present value fails closed. */
@@ -33,7 +40,8 @@ export function createTelegramRegisterApi({allowedOrigins,getBindings,loadClient
     if(!origin||!allowedOrigins.includes(origin))return error(403,'FORBIDDEN');
     try{if(!telegramRegisterEnabled(env))return error(404,'NOT_FOUND');}catch{return error(503,'SERVICE_UNAVAILABLE');}
     const url=new URL(request.url);
-    if(url.pathname.replace(/\/$/,'')!==REGISTER_PATH||url.search)return error(404,'NOT_FOUND');
+    const path=url.pathname.replace(/\/$/,'');
+    if((path!==REGISTER_PATH&&path!==RENEW_PATH)||url.search)return error(404,'NOT_FOUND');
     if(request.method==='OPTIONS')return new Response(null,{status:204,headers:{'access-control-allow-origin':origin,'access-control-allow-methods':'POST, OPTIONS','access-control-allow-headers':'content-type','access-control-max-age':'600','cache-control':'no-store','vary':'Origin'}});
     if(request.method!=='POST')return error(405,'METHOD_NOT_ALLOWED');
     if(!/^application\/json(?:\s*;|$)/i.test(request.headers.get('content-type')??''))return error(422,'VALIDATION_ERROR');
@@ -52,7 +60,7 @@ export function createTelegramRegisterApi({allowedOrigins,getBindings,loadClient
       }catch{return error(503,'SERVICE_UNAVAILABLE');}
       if(text.length>20000)return error(422,'VALIDATION_ERROR');
       let body;try{body=JSON.parse(text);}catch{return error(400,'MALFORMED_JSON');}
-      const input=registerInput(body);
+      const input=path===RENEW_PATH?renewInput(body):registerInput(body);
       const bindings=getBindings(env);
       const issuer=bindings.settings?.issuer;
       if(typeof issuer!=='string'||!bindings.botToken)throw unavailable();
@@ -66,12 +74,12 @@ export function createTelegramRegisterApi({allowedOrigins,getBindings,loadClient
       };
       const service=createTelegramRegister({
         verifyLaunch:raw=>verifyTelegramLaunch(raw,bindings.botToken,bindings.sessionPolicy,now()),
-        telegramLinked:async id=>(await db()).telegramLinked(id),
+        renewTarget:async id=>(await db()).renewTarget(id),
         clerkMapped:async id=>(await db()).clerkMapped(id),
         clerk,allow,
       });
       if(controller.signal.aborted)throw unavailable();
-      const result=await Promise.race([service.register(input),cancelled]);
+      const result=await Promise.race([path===RENEW_PATH?service.renew(input):service.register(input),cancelled]);
       return reply(200,result);
     }catch(e){
       return e instanceof ApiFault&&e.status<500?error(e.status,e.code):error(503,'SERVICE_UNAVAILABLE');

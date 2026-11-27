@@ -60,6 +60,14 @@ export function createClerkRegisterTransport({secretKey,transport,timeoutMs=5000
       if(r.status!==200||!object(r.value)||!userId(r.value.id)||r.value.external_id!==externalId||r.value.username!==name)throw unavailable();
       return Object.freeze({id:r.value.id,hasUsername:true});
     },
+    async getUser(id){
+      if(!userId(id))throw unavailable();
+      const r=await call('/users/'+id,'GET');
+      if(r.status===404)return null;
+      if(r.status!==200||!object(r.value)||r.value.id!==id||!['banned','locked'].every(k=>typeof r.value[k]==='boolean'))throw unavailable();
+      // A blocked, locked or deprovisioned account never gets a sign-in ticket.
+      return Object.freeze({active:!r.value.banned&&!r.value.locked&&r.value.deprovisioned!==true,hasUsername:hasUsername(r.value)});
+    },
     async setUsername(id,name){
       if(!userId(id)||!username(name))throw unavailable();
       const r=await call('/users/'+id,'PATCH',{username:name});

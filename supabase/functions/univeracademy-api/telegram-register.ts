@@ -7,15 +7,20 @@ import {fail} from "./fault.ts";
  * consumes the same init_data. This operation therefore never records a
  * Telegram replay and never creates, links or reads a cabinet session. */
 export type TelegramRegisterInput={init_data:string;first_name:string;last_name:string};
-export type TelegramRegisterResult={status:"already_registered"}|{status:"ticket";ticket:string};
+export type StaffCabinet="owner"|"admin"|"teacher";
+/** "staff": a teacher/admin/owner is never given a Telegram-only ticket (a ticket
+ * is a full Clerk sign-in, valid on the staff browser sites too); the Mini App
+ * offers the browser cabinet instead. */
+export type TelegramRegisterResult={status:"ticket";ticket:string}|{status:"staff";cabinet:StaffCabinet};
+export type RenewTarget={kind:"none"}|{kind:"disabled"}|{kind:"no_identity"}|{kind:"clerk";userId:string;staff:StaffCabinet|null};
 /** hasUsername: Clerk refuses a sign-in ticket for a user with no identifier
  * (no email, phone or username). Every quick-registered account gets a username. */
 export type ClerkRegisterUser={id:string;hasUsername:boolean};
 export type TelegramRegisterPorts={
   /** Verifies HMAC and freshness only. Must not consume the replay digest. */
   verifyLaunch(raw:string):Promise<{telegramUserId:number}>;
-  /** true when this Telegram ID already belongs to a cabinet. */
-  telegramLinked(telegramUserId:number):Promise<boolean>;
+  /** Who owns this Telegram ID's cabinet ("none" for a new student). */
+  renewTarget(telegramUserId:number):Promise<RenewTarget>;
   /** true when this Clerk user is already mapped to any cabinet. */
   clerkMapped(userId:string):Promise<boolean>;
   clerk:{
@@ -24,6 +29,8 @@ export type TelegramRegisterPorts={
     createUser(input:{externalId:string;firstName:string;lastName:string;username:string}):Promise<ClerkRegisterUser|"exists"|"username_taken">;
     /** Adds a username to an existing account; "taken" when another account holds it. */
     setUsername(userId:string,username:string):Promise<"ok"|"taken">;
+    /** null: no such Clerk user. active=false: banned, locked or deprovisioned. */
+    getUser(userId:string):Promise<{active:boolean;hasUsername:boolean}|null>;
     createSignInToken(userId:string,expiresInSeconds:number):Promise<string>;
   };
   /** Returns false when the caller exceeded its budget. */
@@ -76,15 +83,54 @@ export function createTelegramRegister(ports:TelegramRegisterPorts,options:{tick
     if(found.length>1)fail("IDENTITY_LINK_CONFLICT",409);
     return found[0]??null;
   }
-  return Object.freeze({async register(input:TelegramRegisterInput):Promise<TelegramRegisterResult>{
-    const launch=await ports.verifyLaunch(input.init_data);
-    const telegramUserId=launch?.telegramUserId;
+  async function launch(raw:string):Promise<number>{
+    const verified=await ports.verifyLaunch(raw);
+    const telegramUserId=verified?.telegramUserId;
     if(!Number.isSafeInteger(telegramUserId)||telegramUserId<=0)fail("SERVICE_UNAVAILABLE",503);
     if(!await ports.allow(telegramUserId))fail("RATE_LIMITED",429);
-    if(await ports.telegramLinked(telegramUserId))return {status:"already_registered"};
+    return telegramUserId;
+  }
+  async function ensureUsername(userId:string,hasUsername:boolean,usernames:string[]):Promise<void>{
+    // An account without a username cannot use a ticket: add one first.
+    if(hasUsername)return;
+    for(const username of usernames)if(await ports.clerk.setUsername(userId,username)==="ok")return;
+    fail("SERVICE_UNAVAILABLE",503);
+  }
+  async function mint(userId:string):Promise<TelegramRegisterResult>{
+    const ticket=await ports.clerk.createSignInToken(userId,ticketSeconds);
+    if(typeof ticket!=="string"||!ticket||ticket.length>4096||/[\s\x00-\x1f\x7f]/.test(ticket))fail("SERVICE_UNAVAILABLE",503);
+    return {status:"ticket",ticket};
+  }
+  /** Existing cabinet whose app session has ended: a fresh ticket for the SAME
+   * Clerk user the cabinet is bound to. Disabled, blocked or staff: no ticket. */
+  async function renewExisting(telegramUserId:number,target:RenewTarget):Promise<TelegramRegisterResult>{
+    if(target.kind==="none")fail("TELEGRAM_LINK_REQUIRED",409);
+    if(target.kind==="disabled")fail("ACCOUNT_DISABLED",403);
+    if(target.kind!=="clerk")fail("CLERK_IDENTITY_REVOKED",401);
+    if(!/^user_[A-Za-z0-9]+$/.test(target.userId))fail("SERVICE_UNAVAILABLE",503);
+    if(target.staff!==null){
+      if(!["owner","admin","teacher"].includes(target.staff))fail("SERVICE_UNAVAILABLE",503);
+      return {status:"staff",cabinet:target.staff};
+    }
+    const user=await ports.clerk.getUser(target.userId);
+    if(!user)fail("CLERK_IDENTITY_REVOKED",401);
+    if(user.active!==true)fail("ACCOUNT_DISABLED",403);
+    await ensureUsername(target.userId,user.hasUsername===true,registerUsernames(telegramUserId,options.randomSuffix));
+    return mint(target.userId);
+  }
+  return Object.freeze({
+  async renew(input:{init_data:string}):Promise<TelegramRegisterResult>{
+    const telegramUserId=await launch(input.init_data);
+    return renewExisting(telegramUserId,await ports.renewTarget(telegramUserId));
+  },
+  async register(input:TelegramRegisterInput):Promise<TelegramRegisterResult>{
+    const telegramUserId=await launch(input.init_data);
+    // Already has a cabinet (e.g. a second tap after success): renew, never a second account.
+    const target=await ports.renewTarget(telegramUserId);
+    if(target.kind!=="none")return renewExisting(telegramUserId,target);
     const externalId=telegramExternalId(telegramUserId);
     const usernames=registerUsernames(telegramUserId,options.randomSuffix);
-    let user=await single(externalId);
+    let user=await single(externalId),madeNow=false;
     if(!user){
       for(const username of usernames){
         const created=await ports.clerk.createUser({externalId,firstName:input.first_name,lastName:input.last_name,username});
@@ -92,21 +138,16 @@ export function createTelegramRegister(ports:TelegramRegisterPorts,options:{tick
         // A concurrent request (double tap) created it first: Clerk keeps
         // external_id unique, so re-read and continue with that same account.
         if(created==="exists")user=await single(externalId);
-        else if(validUser(created))user=created;
+        else if(validUser(created)){user=created;madeNow=true;}
         break;
       }
       if(!user)fail("SERVICE_UNAVAILABLE",503);
     }
     if(await ports.clerkMapped(user.id))fail("IDENTITY_LINK_CONFLICT",409);
-    // An older account made without a username cannot use a ticket: add one first.
-    if(!user.hasUsername){
-      let added=false;
-      for(const username of usernames)if(await ports.clerk.setUsername(user.id,username)==="ok"){added=true;break;}
-      if(!added)fail("SERVICE_UNAVAILABLE",503);
-    }
-    const ticket=await ports.clerk.createSignInToken(user.id,ticketSeconds);
-    if(typeof ticket!=="string"||!ticket||ticket.length>4096||/[\s\x00-\x1f\x7f]/.test(ticket))fail("SERVICE_UNAVAILABLE",503);
-    return {status:"ticket",ticket};
+    // An account found from an earlier attempt may since have been blocked.
+    if(!madeNow){const live=await ports.clerk.getUser(user.id);if(!live)fail("SERVICE_UNAVAILABLE",503);if(live.active!==true)fail("ACCOUNT_DISABLED",403);}
+    await ensureUsername(user.id,user.hasUsername,usernames);
+    return mint(user.id);
   }});
 }
 
