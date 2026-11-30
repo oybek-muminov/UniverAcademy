@@ -49,7 +49,9 @@ export function teacherView(host, port, first, lifecycle) {
       },
     });
   }
+  const matchingAppendTestId=uuid(first?.matchingAppendTestId)?first.matchingAppendTestId:undefined;
   const unmount = mountTeacherWorkspace(host, {
+    matchingAppendEnabled:matchingAppendTestId!==undefined,matchingAppendTestId,
     readDashboard() {
       if (first) { const value = first; first = null; return value; }
       return lifecycle.dashboard();

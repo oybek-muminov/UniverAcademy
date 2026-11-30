@@ -1,5 +1,8 @@
 import {useEffect, useRef, useState} from 'react';
 import type {ReactNode} from 'react';
+import {MATCHING_FORMAT} from './staging-matching.ts';
+import type {MixedAnswer,MixedAttempt,MixedCommands,MixedQuestion} from './staging-matching.ts';
+type OpenAttempt=(PilotAttempt & {format?:undefined})|MixedAttempt;
 import {readStagingInvite} from './staging-student-port.ts';
 import type {EntryGroupDashboard, PilotAttempt, PilotCommands, PilotDashboard, PilotResult, QuestionBlock, StagingStudentPort} from './staging-student-port.ts';
 import {openingLabel,nextScheduleDelay} from './group-test-schedule.mjs';
@@ -18,6 +21,27 @@ function Rich({blocks,port}:{blocks:QuestionBlock[];port:StagingStudentPort}) {
   },[blocks,port]);
   return <span ref={host}/>;
 }
+function MatchingPage({question,first,answers,disabled,port,selected}:{
+  question:Extract<MixedQuestion,{type:'matching'}>;first:number;answers:MixedAnswer[];disabled:boolean;
+  port:StagingStudentPort;selected(itemId:string,optionId:string|null):void;
+}) {
+  const label=(itemId:string)=>answers.find(x=>x.question_id===question.id&&x.item_id===itemId)?.choice_id??'';
+  return <section className="matching-exam-block" aria-label={'Moslashtirish savollari '+first+' dan '+(first+question.items.length-1)+' gacha'}>
+    <h3>{first}&ndash;{first+question.items.length-1}. Moslashtiring</h3>
+    <Rich blocks={question.prompt_blocks} port={port}/>
+    <p>Har bir savolga A&ndash;F variantlaridan birini tanlang. Bir variant bir necha marta tanlanishi mumkin.</p>
+    <ol className="matching-exam-choices" aria-label="Umumiy A–F variantlari">
+      {question.choices.map(choice=><li key={choice.id}><strong>{choice.label}.</strong> <Rich blocks={choice.blocks} port={port}/></li>)}
+    </ol>
+    {question.items.map((item,i)=><fieldset className="matching-exam-item" key={item.id} disabled={disabled}>
+      <legend>{first+i}. <Rich blocks={item.prompt_blocks} port={port}/></legend>
+      <label>{first+i}-savol javobi <select value={label(item.id)} onChange={e=>selected(item.id,e.currentTarget.value||null)}>
+        <option value="">Javobsiz</option>
+        {question.choices.map(choice=><option key={choice.id} value={choice.id}>{choice.label}</option>)}
+      </select></label>
+    </fieldset>)}
+  </section>;
+}
 const messages: Record<string,string> = {
   ADMISSION_CLOSED:'Hozir bu testni boshlash mumkin emas. Guruh jadvalini yangilang.',
   INVALID_INVITE:'Taklif topilmadi yoki bu hisob uchun berilmagan.',
@@ -35,7 +59,7 @@ export default function StagingStudentPanel({port,person,onAuthLost,onJoined,ord
   port:StagingStudentPort;person:string;onAuthLost():void;onJoined():Promise<void>;ordinaryExams(groupAssignments?:ReadonlySet<string>):ReactNode;
 }) {
   const [dashboard,setDashboard] = useState<PilotDashboard|null>(null);
-  const [attempt,setAttempt] = useState<PilotAttempt|null>(null), [result,setResult] = useState<PilotResult|null>(null);
+  const [attempt,setAttempt] = useState<OpenAttempt|null>(null), [result,setResult] = useState<PilotResult|null>(null);
   const [attemptTitle,setAttemptTitle] = useState('');
   const [startIntent,setStartIntent] = useState<PilotDashboard['assignments'][number]|null>(null);
   const [questionIndex,setQuestionIndex] = useState(0);
@@ -57,6 +81,16 @@ export default function StagingStudentPanel({port,person,onAuthLost,onJoined,ord
     const value = await port.command(action,body,journal.key(scope));
     journal.clear(scope);
     return value;
+  }
+  async function matchingCommand<K extends keyof MixedCommands>(action:K,body:MixedCommands[K][0]) {
+    const bytes=await crypto.subtle.digest('SHA-256',new TextEncoder().encode(JSON.stringify([person,MATCHING_FORMAT,action,body])));
+    const scope=Array.from(new Uint8Array(bytes),n=>n.toString(16).padStart(2,'0')).join('');
+    const value=await port.mixedCommand(action,body,journal.key(scope));
+    journal.clear(scope);
+    return value;
+  }
+  function readAttempt(id:string,format?:typeof MATCHING_FORMAT) {
+    return format===MATCHING_FORMAT ? matchingCommand('resumeAttempt',{attemptId:id}) : command('resumeAttempt',{attemptId:id});
   }
   async function refresh(entry?:EntryGroupDashboard, keepResult = false) {
     let next:PilotDashboard;
@@ -127,7 +161,7 @@ export default function StagingStudentPanel({port,person,onAuthLost,onJoined,ord
     const timer = setTimeout(() => {
       retries.current += 1;
       void run(async () => {
-        const fresh = await command('resumeAttempt',{attemptId:attempt.id});
+        const fresh = await readAttempt(attempt.id,attempt.format);
         await adopt(fresh);
         if (fresh.status !== 'in_progress') setNotice('Vaqt tugadi. Natija ro‘yxatda ko‘rinadi.');
       }, true);
@@ -145,8 +179,15 @@ export default function StagingStudentPanel({port,person,onAuthLost,onJoined,ord
     setReloadDue(false);
     void run(refresh,true);
   },[reloadDue,busy]);
-  async function adopt(data:PilotAttempt, title?:string) {
-    if (data.status !== 'in_progress') { await refresh(); return; }
+  async function adopt(data:OpenAttempt, title?:string) {
+    if (data.status !== 'in_progress') {
+      if(data.format!==MATCHING_FORMAT||!data.result){await refresh();return;}
+      setAttempt(null);setConfirm(false);setNeedsRead(false);setSyncDue(false);
+      setResult({...data.result,title:title??attemptTitle});
+      try {await refresh(undefined,true);}
+      catch(error){if(!isTransient(asFailure(error).kind))throw error;setNotice('Natija saqlandi. Ro`yxatni keyinroq yangilang.');}
+      return;
+    }
     if (!Array.isArray(data.questions) || !data.questions.length || !Array.isArray(data.answers)) {
       throw new StudentFailure('protocol','RESPONSE_INVARIANT_FAILED');
     }
@@ -157,6 +198,53 @@ export default function StagingStudentPanel({port,person,onAuthLost,onJoined,ord
     setAttempt(data); setConfirm(false); setNeedsRead(false); setSyncDue(false); retries.current = 0;
   }
   const feedback = <p role="status">{notice}</p>;
+  if (attempt?.format===MATCHING_FORMAT) {
+    const numbered:Array<{q:MixedQuestion;first:number;last:number;done:boolean}>=[];
+    let first=1;
+    const savedByQuestion=new Map<string,number>();
+    for(const a of attempt.answers)if(a.choice_id!==null)savedByQuestion.set(a.question_id,(savedByQuestion.get(a.question_id)??0)+1);
+    for(const q of attempt.questions){
+      const size=q.type==='matching'?q.items.length:1;
+      numbered.push({q,first,last:first+size-1,done:savedByQuestion.get(q.id)===size});
+      first+=size;
+    }
+    const count=attempt.questionCount, saved=attempt.answers.filter(a=>a.choice_id!==null).length;
+    const index=Math.min(questionIndex,numbered.length-1), page=numbered[index], q=page.q;
+    const locked=busy||needsRead||confirm||timeIsUp;
+    async function saveMixed(itemId:string|null,optionId:string|null) {
+      if(!attempt||attempt.format!==MATCHING_FORMAT||locked)return;
+      const current=attempt.answers.find(a=>a.question_id===q.id&&a.item_id===itemId);
+      const ack=await matchingCommand('saveAnswer',{attemptId:attempt.id,questionId:q.id,itemId,optionId,expectedRevision:current?.revision??0});
+      setAttempt({...attempt,answers:[...attempt.answers.filter(a=>a.question_id!==q.id||a.item_id!==itemId),ack]});
+      setNotice('Javob saqlandi.');
+    }
+    return <section className="card">{feedback}<h2>{attemptTitle||'Guruh testi'}</h2>
+      {seconds!==null&&<p><strong role="timer" aria-label="Qolgan vaqt" className={seconds<=60?'urgent':''}>{clockText(seconds)}</strong></p>}
+      <p>Saqlangan javoblar: {saved} / {count}</p>
+      {attempt.instructions.length>0&&<Rich blocks={attempt.instructions} port={port}/>}
+      <nav className="question-nav" aria-label="Savollar">
+        {numbered.map(({q,first,last,done},i)=><button type="button" key={q.id} disabled={busy||confirm}
+          aria-current={i===index?'step':undefined} aria-label={(first===last?String(first):first+' dan '+last+' gacha')+' savol, '+(done?'javob saqlangan':'to‘liq javob berilmagan')}
+          className={done?'answered':'unanswered'} onClick={()=>setQuestionIndex(i)}>{first===last?first:<>{first}&ndash;{last}</>}</button>)}
+      </nav>
+      {q.type==='matching'?<MatchingPage key={q.id} question={q} first={page.first} answers={attempt.answers}
+        disabled={locked} port={port} selected={(item,choice)=>void run(()=>saveMixed(item,choice))}/>:
+        <fieldset key={q.id} disabled={locked}><legend>{page.first}. <Rich blocks={q.prompt_blocks} port={port}/></legend>
+          {q.options.map(opt=><label className="option" key={opt.id}><input type="radio" name={q.id}
+            checked={attempt.answers.some(a=>a.question_id===q.id&&a.item_id===null&&a.choice_id===opt.id)}
+            onChange={()=>void run(()=>saveMixed(null,opt.id))}/><Rich blocks={opt.blocks} port={port}/></label>)}
+        </fieldset>}
+      <div className="question-actions"><button className="secondary" disabled={busy||confirm||index===0}
+        onClick={()=>setQuestionIndex(index-1)}>Oldingi</button>
+        <button className="secondary" disabled={busy||confirm||index===numbered.length-1}
+          onClick={()=>setQuestionIndex(index+1)}>Keyingi</button></div>
+      {confirm?<><p>Testni yakunlaysizmi? {saved} ta javob saqlangan. {count-saved} ta savol javobsiz.</p>
+        <button disabled={busy||timeIsUp} onClick={()=>void run(async()=>adopt(await matchingCommand('submitAttempt',{attemptId:attempt.id})))}>
+          Ha, javoblarni yuborish</button><button disabled={busy} onClick={()=>setConfirm(false)}>Testga qaytish</button></>:
+        <button disabled={locked} onClick={()=>setConfirm(true)}>Testni yakunlash</button>}
+      <button disabled={busy} onClick={()=>void run(async()=>adopt(await readAttempt(attempt.id,attempt.format)))}>Saqlangan javoblarni yangilash</button>
+      <button disabled={busy} onClick={()=>void run(refresh)}>Kabinetga qaytish</button></section>;
+  }
   if (attempt) {
     const answered = new Set(attempt.answers.filter(a=>a.optionId !== null).map(a=>a.questionId));
     const saved = answered.size, count = attempt.questions.length;
@@ -204,7 +292,8 @@ export default function StagingStudentPanel({port,person,onAuthLost,onJoined,ord
     <button disabled={busy} onClick={()=>void run(refresh)}>Kabinetga qaytish</button></section>;
   if (startIntent && dashboard) return <section className="card">{feedback}<h2>Testni boshlaysizmi?</h2>
     <p>{startIntent.title}. Tasdiqlaganingizda test vaqti boshlanadi.</p>
-    <button className="primary" disabled={busy} onClick={()=>void run(async()=>adopt(await command('startAttempt',{assignmentId:startIntent.id}),startIntent.title))}>Ha, boshlash</button>
+    <button className="primary" disabled={busy} onClick={()=>void run(async()=>adopt(await (startIntent.format===MATCHING_FORMAT
+      ?matchingCommand('startAttempt',{assignmentId:startIntent.id}):command('startAttempt',{assignmentId:startIntent.id})),startIntent.title))}>Ha, boshlash</button>
     <button className="secondary" disabled={busy} onClick={()=>setStartIntent(null)}>Ortga</button></section>;
   const grouped = dashboard?.group?.status === 'active';
   if (!grouped && !invite && !previouslyGrouped) return <>{notice && feedback}{ordinaryExams()}</>;
@@ -235,7 +324,7 @@ export default function StagingStudentPanel({port,person,onAuthLost,onJoined,ord
         {exam.status==='scheduled' && exam.opensAt !== undefined ? <p>{openingLabel(exam.opensAt)}</p> :
           exam.status==='closed' ? <p>Testni boshlash muddati tugagan.</p> :
           exam.status==='available' ? <button disabled={busy} onClick={()=>setStartIntent(exam)}>Testni boshlash</button> :
-          exam.status==='in_progress' && exam.attemptId ? <button disabled={busy} onClick={()=>void run(async()=>adopt(await command('resumeAttempt',{attemptId:exam.attemptId!}),exam.title))}>Testni davom ettirish</button> :
+          exam.status==='in_progress' && exam.attemptId ? <button disabled={busy} onClick={()=>void run(async()=>adopt(await readAttempt(exam.attemptId!,exam.format),exam.title))}>Testni davom ettirish</button> :
           result ? <button disabled={busy} onClick={()=>setResult(result)}>Natijani ko‘rish</button> :
           <p>Test yakunlangan.</p>}</section>;
       })}

@@ -9,7 +9,7 @@ export function displayName(profile){return [profile.first_name,profile.last_nam
 // Materialize elapsed current attempts with their own locked student row. A concurrent
 // student request owns any skipped row and will finish its own transition.
 export async function expireVisible(tx,person,groupIds,teacher){
-  const due=await query(tx,`SELECT t.id,t.person_id FROM ua_private.attempts t JOIN ua_private.exam_series es ON es.current_attempt_id=t.id
+  const due=await query(tx,`SELECT t.id,t.person_id,t.frozen_test->>'format' AS format FROM ua_private.attempts t JOIN ua_private.exam_series es ON es.current_attempt_id=t.id
     JOIN ua_private.people p ON p.id=t.person_id JOIN ua_private.assignments a ON a.id=t.assignment_id
     WHERE t.body->>'status'='in_progress' AND (t.body->>'deadlineAt')::numeric<=extract(epoch FROM clock_timestamp())*1000
     AND (($3::boolean AND a.group_id=ANY($2::uuid[])) OR (NOT $3 AND p.id=$1))
@@ -19,11 +19,16 @@ export async function expireVisible(tx,person,groupIds,teacher){
   const persist=new AttemptRows();
   for(const row of due){
     const locked={client:tx.client,personIds:[row.person_id],now};
+    if(row.format==='mixed-publication-pointer-v1'){
+      const {expireMixedStagingAttempt}=await import('./teacher-mixed-attempts.mjs');
+      await expireMixedStagingAttempt(locked,row.person_id,row.id,now);
+      continue;
+    }
     const before=await persist.load(locked,row.person_id,row.id),after=expireForMembershipGuard(before,now);
     if(before!==after)await persist.persist(locked,before,after);
   }
 }
-export async function dashboard(tx,actor){
+export async function dashboard(tx,actor,matchingDashboard=false,assignmentReady=false){
   const base={role:actor.role,person_id:actor.personId,name:displayName(actor.profile)};
   if(actor.role==='owner'){
     // The Teachers the Owner has made: name, ID and approved subjects. Nothing about their groups or students.
@@ -90,17 +95,28 @@ export async function dashboard(tx,actor){
   // Archived groups leave the teacher's working lists; only their finished results stay readable.
   const groups=teacher?everyGroup.filter(g=>g.status==='active'):everyGroup;
   const archivedGroups=teacher?everyGroup.filter(g=>g.status!=='active').map(groupView):[];
-  const tests=teacher?await query(tx,`SELECT v.id,d.title,v.status,d.subject_id "subjectId",(v.wire->>'duration_seconds')::int duration_seconds,
+  const testRows=teacher?await query(tx,`SELECT v.id,d.title,v.status,d.subject_id "subjectId",(v.wire->>'duration_seconds')::int duration_seconds,
+    v.published_snapshot->>'format' AS "publicationTag",v.revision::text AS "publicationRevision",
+    v.published_snapshot->'question_count' AS "publicationCount",
     (SELECT count(*)::int FROM ua_private.draft_questions q WHERE q.version_id=v.id) "questionCount"
     FROM ua_cabinet.test_owners o JOIN ua_private.test_versions v ON v.id=o.version_id JOIN ua_private.demos d ON d.id=v.demo_id
     WHERE o.teacher_id=$1 AND d.subject_id=ANY($2::text[]) ${await archivedFilter(tx,'v')} ORDER BY v.id`,[person,actor.approvedSubjectIds]):[];
+  const tests=testRows.map(({publicationTag,publicationRevision,publicationCount,...row})=>{
+    if(!publicationTag)return row;
+    const revision=Number(publicationRevision);
+    if(publicationTag!=='mixed-exam-publication-v1'||row.status!=='published'||!Number.isSafeInteger(revision)||
+      revision<1||String(revision)!==publicationRevision||!Number.isSafeInteger(publicationCount)||
+      publicationCount<3||publicationCount>600)return {...row,format:'unsupported'};
+    return {...row,format:'mixed-v1',publicationRevision:revision,questionCount:publicationCount};
+  });
+  if(teacher&&assignmentReady)base.matchingAssignmentEnabled=true;
   const subjects=teacher?actor.approvedSubjectIds.map(id=>({id,title:id})):[];
   if(teacher&&!everyGroup.length)return {...base,subjects,groups:[],archivedGroups:[],tests,assignments:[],results:[]};
   const ids=everyGroup.map(g=>g.id);
   await expireVisible(tx,person,ids,teacher);
   const assignments=ids.length?await query(tx,`SELECT a.id,a.group_id "groupId",a.version_id "testId",d.title,
     a.record#>'{admission,opensAt}' AS "opensAt",a.record#>'{admission,closesAt}' AS "closesAt",a.record#>>'{reviewGate,timezone}' AS timezone,
-    a.record->'cancelled' AS cancelled,t.id "attemptId",t.body->>'status' AS status FROM ua_private.assignments a
+    a.record->'cancelled' AS cancelled,a.record->>'format' AS format,t.id "attemptId",t.body->>'status' AS status FROM ua_private.assignments a
     JOIN ua_private.demos d ON d.id=a.demo_id LEFT JOIN ua_private.grants gr ON gr.assignment_id=a.id AND gr.person_id=$2
     LEFT JOIN ua_private.memberships m ON m.person_id=gr.person_id LEFT JOIN ua_private.exam_series es ON es.person_id=$2 AND es.demo_id=a.demo_id
     LEFT JOIN ua_private.attempts t ON t.id=es.current_attempt_id AND t.assignment_id=a.id
@@ -112,7 +128,9 @@ export async function dashboard(tx,actor){
     ...info,studentName:student_name,earned:studentPointsHalfUp1(decodeRatio(exact_result.earned)),maximum:studentPointsHalfUp1(decodeRatio(exact_result.maximum)),
     percentage:candidateHalfUp2(decodeRatio(exact_result.percentage))}));
   if(!teacher)return {...base,univeracademy_id:actor.cabinetId,group:groups.length?groupView(groups[0]):null,serverNow:tx.now,
-    assignments:assignments.map(({cancelled,...row})=>({...row,status:studentAssignmentStatus(row,tx.now,row.status,cancelled)})),results};
+    assignments:assignments.filter(({format})=>!format||matchingDashboard&&format==='mixed-assignment-v1')
+      .map(({cancelled,format,...row})=>({...row,...(format?{format:'mixed-v1'}:{}),
+        status:studentAssignmentStatus(row,tx.now,row.status,cancelled)})),results};
   const members=await query(tx,`SELECT m.affinity_group_id,${profileNameSql} AS name,p.univeracademy_id FROM ua_private.people_registration p
     JOIN ua_private.memberships m ON m.person_id=p.id WHERE p.enabled AND m.active AND m.affinity_group_id=ANY($1::uuid[]) ORDER BY p.id`,[groups.map(g=>g.id)]);
   const rosters=new Map();
@@ -121,5 +139,5 @@ export async function dashboard(tx,actor){
     rosters.get(affinity_group_id).push({name,univeracademy_id});
   }
   return {...base,subjects,groups:groups.map(g=>({...groupView(g),members:rosters.get(g.id)??[]})),archivedGroups,
-    tests,assignments:assignments.map(({attemptId,status,cancelled,...a})=>a),results};
+    tests,assignments:assignments.map(({attemptId,status,cancelled,format,...a})=>a),results};
 }

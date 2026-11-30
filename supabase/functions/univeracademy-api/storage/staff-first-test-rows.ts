@@ -106,7 +106,14 @@ FROM ua_private.test_versions v JOIN ua_private.demos d ON d.id=v.demo_id WHERE 
       const row = this.version, wire = row.wire as Version;
       if (wire.id !== c.versionId || wire.demo_id !== row.demo_id || wire.revision !== integer(row.revision) || wire.status !== row.status)
         fail("RESPONSE_INVARIANT_FAILED", 500);
+      if (row.published_snapshot!==null && typeof row.published_snapshot==='object' && Object.hasOwn(row.published_snapshot,'format'))
+        fail('TEST_FORMAT_UNSUPPORTED',409);
       const questions = (await query(tx, "ua_first_questions", "SELECT id::text,record FROM ua_private.draft_questions WHERE version_id=$1 ORDER BY position,id", [c.versionId])).rows;
+      // This legacy command adapter cannot safely edit or publish typed question records.
+      // Check under the authorized version lock, before casting or replaying a receipt.
+      if ((c.kind === "question" || c.kind === "metadata" || c.kind === "publish") &&
+          questions.some(({record}) => record !== null && typeof record === "object" && (Object.hasOwn(record, "type") || Object.hasOwn(record, "version"))))
+        fail("VALIDATION_ERROR", 422);
       const stored = row.published_snapshot as StoredSnapshot | null;
       s.versions[wire.id] = { wire, subjectId: subject, questionIds: questions.map(q => q.id as string),
         questions: Object.fromEntries(questions.map(q => [q.id, q.record as AuthoredQuestion])),

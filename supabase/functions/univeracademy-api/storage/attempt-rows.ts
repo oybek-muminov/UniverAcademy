@@ -20,6 +20,8 @@ export function encodePublished(test: PublishedTest): StoredTest {
     individualPoints: q.individualPoints ? exact(q.individualPoints) : null })) };
 }
 export function decodePublished(stored: StoredTest): PublishedTest {
+  if (!stored || typeof stored !== 'object' || Object.hasOwn(stored,'format') || !Array.isArray(stored.questions))
+    fail('TEST_FORMAT_UNSUPPORTED',409);
   const test: PublishedTest = { ...stored, questions: stored.questions.map((q) => ({ ...q,
     individualPoints: q.individualPoints ? decodeRatio(q.individualPoints) : null })) };
   validatePublishedTest(test);

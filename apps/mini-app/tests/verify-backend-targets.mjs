@@ -802,6 +802,8 @@ applySourceTransition('telegram-entry-errors-overlay.json', ENTRY_ERRORS_SHA256,
 applySourceTransition('telegram-session-recovery-overlay.json', '6ab0d9baa8afaac720135d8ef5cec6d85d3e32e3cbe45e879455d60959fcef9d', '5ac68aaf91032fc9c4c1872608f17c618277097e', 'SESSION_RECOVERY');
 const USTOZ_FORMULA_SCROLL_SHA256 = 'db62680de5520a4766c27a0a07e1be39e6537fe9468c748d2af57f577e779757';
 applySourceTransition('ustoz-formula-scroll-overlay.json', USTOZ_FORMULA_SCROLL_SHA256, '65391aaf5c9797f784a44f5a507d597c3296345a', 'USTOZ_FORMULA_SCROLL');
+const MATCHING_AF_SHA256 = '08668e1993a835dd72b7bc855f644471176e10949f4428f27df93dd30f538b1f';
+applySourceTransition('matching-af-overlay.json', MATCHING_AF_SHA256, 'b3171b10ca290fb25bd093b5499df485d210cf3c', 'MATCHING_AF');
 for (const file of selected.values()) {
   const bytes = readTarget(file.path);
   if (currentRuntimePaths.includes(file.path)) {

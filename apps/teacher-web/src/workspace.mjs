@@ -1,5 +1,14 @@
 import { hoursFromSeconds, normalizeFileDuration } from '../../../packages/test-content/duration.mjs';
 
+export function queueMatchingUploadPilot(form,options,onError,load=()=>import('./matching-upload-pilot.mjs')){
+  if(!form||Object.getOwnPropertyDescriptor(options,'matchingUploadEnabled')?.value!==true)return ()=>{};
+  let closed=false, cleanup;
+  void Promise.resolve().then(()=>closed?null:load()).then(module=>{
+    if(!closed&&module)cleanup=module.mountMatchingUploadPilot(form,{request:options.request});
+  }).catch(()=>{if(!closed)onError();});
+  return ()=>{closed=true;cleanup?.();};
+}
+
 export function groupStatusLabel(status) {
   if (status === 'active') return 'Faol guruh';
   if (status === 'archived') return 'Arxivlangan guruh';
@@ -141,6 +150,15 @@ function mountStudentPreview(el, render) {
 }
 
 const tabs = ['new', 'drafts', 'published'];
+const matchingFormat='mixed-v1';
+const idPattern=/^[a-f0-9]{8}(?:-[a-f0-9]{4}){3}-[a-f0-9]{12}$/;
+function confirmedMatchingAssignment(value,input){
+  return value&&typeof value==='object'&&Object.keys(value).length===9&&
+    value.format===matchingFormat&&typeof value.id==='string'&&value.id.length===36&&idPattern.test(value.id)&&
+    typeof value.title==='string'&&value.title.length>0&&value.testId===input.testId&&value.groupId===input.groupId&&
+    value.publicationRevision===input.expectedRevision&&Number.isSafeInteger(value.opensAt)&&Number.isSafeInteger(value.closesAt)&&
+    value.opensAt<value.closesAt&&value.timezone==='Asia/Tashkent'&&(input.startsAt===undefined||value.opensAt===input.startsAt);
+}
 const tashkent = new Intl.DateTimeFormat('uz-UZ', {
   timeZone: 'Asia/Tashkent', year:'numeric', month:'2-digit', day:'2-digit', hour:'2-digit', minute:'2-digit', hourCycle:'h23',
 });
@@ -153,12 +171,16 @@ function scheduledStart(value) {
 
 // Mounted by both the standalone local rehearsal and the authenticated staff entrance.
 // Sessions, authorization, media transport and invitation destinations belong to each host.
-export function mountTeacherWorkspace(root, {
+export function mountTeacherWorkspace(root, options) {
+  const {
   readDashboard, readAvailableStudents, request, upload, renderBlocks, mountTeacherEditor, showStudentView,
   mountVisualFormula, inviteLink, sentMessage, hashNavigation = false, drafts = null, signOut = null,
-}) {
+  }=options;
+  const matchingAssignment=()=>Object.getOwnPropertyDescriptor(options,'matchingAssignmentEnabled')?.value===true&&
+    dashboard?.matchingAssignmentEnabled===true;
   const controls = new Map([...root.querySelectorAll('[id]')].map(item => [item.id, item]));
   const el = id => controls.get(id);
+  const stopMatching=queueMatchingUploadPilot(el('test-form'),options,()=>notice('', 'Moslashtirish sinov oynasini ochib bo‘lmadi.'));
   const maxBytes = 512 * 1024;
   let disposed = false;
   let dashboard;
@@ -169,7 +191,7 @@ export function mountTeacherWorkspace(root, {
   const selectedTests = {drafts:'', published:''};
   const modal = mountStudentPreview(el, (box, draft, signal) => showStudentView(box, draft, renderBlocks, signal));
   let readVersion = 0;
-  let writing = false, refreshing, editor;
+  let writing = false, refreshing, editor, matchingPane;
   const retries = new Map();
   const invites = new Map();
   const picker = mountStudentPicker(el, readAvailableStudents, addStudent);
@@ -259,6 +281,9 @@ export function mountTeacherWorkspace(root, {
     let data;
     try {
       data = await request('commands/' + action, input, key);
+      if(action==='assignMatching'&&!confirmedMatchingAssignment(data,input)){
+        throw Object.assign(Error('Tayinlash tasdiqlanmadi. Xuddi shu tanlov bilan qayta tekshiring.'),{uncertain:true});
+      }
     } catch (error) {
       if (error.uncertain) retries.set(fingerprint, key);
       else retries.delete(fingerprint);
@@ -385,17 +410,22 @@ export function mountTeacherWorkspace(root, {
     el('test-content').hidden = !test;
     el('tests-empty').hidden = Boolean(test);
     el('draft-editor-slot').hidden = !test || test.id !== editingId;
+    matchingPane?.setTarget(!published ? test?.id : undefined);
     if (!test) { trackAssignment(); return; }
-    el('test-meta').textContent = [published ? 'Nashr qilingan' : 'Qoralama', test.questionCount + ' ta savol',
+    const typed=test.format!==undefined;
+    const canAssign=!typed||(test.format===matchingFormat&&matchingAssignment()&&
+      Number.isSafeInteger(test.publicationRevision)&&test.publicationRevision>0);
+    el('test-meta').textContent = [published ? 'Nashr qilingan' : 'Qoralama', ...(test.format===matchingFormat?['A–F']:[]), test.questionCount + ' ta savol',
       hoursFromSeconds(test.duration_seconds) + ' soat'].join(' · ');
     el('publish-button').hidden = published;
     const assignedAny = dashboard.assignments.some(row => row.testId === test.id);
-    el('test-delete').hidden = deletingTest === test.id;
-    el('test-delete-confirm').hidden = deletingTest !== test.id;
+    el('test-delete').hidden = typed || deletingTest === test.id;
+    el('test-delete-confirm').hidden = typed || deletingTest !== test.id;
     el('test-delete-text').textContent = assignedAny
       ? 'Bu testni o‘quvchilar ishlagan. Test arxivga olinadi: natijalar saqlanadi, lekin test ro‘yxatdan yo‘qoladi. Davom etasizmi?'
       : 'Test butunlay o‘chiriladi. Davom etasizmi?';
     el('edit-saved').hidden = published;
+    el('view-saved').hidden = typed;
     el('view-saved').textContent = published ? 'O‘quvchi ko‘rinishi' : 'Saqlangan qoralamaning o‘quvchi ko‘rinishi';
     if (!published) { el('assign-form').hidden = true; el('assignment-info').textContent = ''; return; }
     const assigned = dashboard.assignments.filter(row => row.testId === test.id);
@@ -406,7 +436,7 @@ export function mountTeacherWorkspace(root, {
     const selected = [preferredGroup, previousGroup, el('member-group').value].find(id => available.some(group => group.id === id));
     selectRows('assignment-group', available, selected, group => group.name);
     trackAssignment();
-    el('assign-form').hidden = !available.length;
+    el('assign-form').hidden = !canAssign || !available.length;
     const groupNames = new Map(groups.map(group => [group.id, group.name]));
     const names = assigned.flatMap(assignment => {
       const group = groupNames.get(assignment.groupId);
@@ -416,6 +446,7 @@ export function mountTeacherWorkspace(root, {
     });
     let message = names.length ? 'Tayinlangan guruhlar: ' + names.join(', ') : '';
     if (!groups.length) message = 'Testni tayinlash uchun shu fandan faol guruh yarating.';
+    if(!canAssign&&!names.length)message='Bu turdagi testni tayinlash hozircha yoqilmagan.';
     el('assignment-info').textContent = message;
   }
   function renderHome() {
@@ -634,6 +665,7 @@ export function mountTeacherWorkspace(root, {
   };
   el('publish-button').onclick = () => {
     const testId = el('saved-test').value;
+    if (matchingPane?.hasTarget(testId)) return notice('', 'Avval moslashtirish oynasini yoping.');
     if (!editor.readyToPublish(testId)) return notice('', 'Nashr qilishdan oldin qoralamadagi o‘zgarishlarni saqlang.');
     command('publishTest', { testId }, 'Test nashr qilindi.', () => { editor.published(testId); return {tab:'published', test:testId}; });
   };
@@ -641,13 +673,21 @@ export function mountTeacherWorkspace(root, {
     event.preventDefault();
     const mode = el('assign-form').querySelector('[name=start-mode]:checked')?.value;
     if (!mode) return notice('', 'Testning boshlanish vaqtini tanlang.');
+    if(writing||el('assign-form').hidden)return;
     const data = { testId: el('saved-test').value, groupId: el('assignment-group').value };
+    const test=dashboard?.tests.find(row=>row.id===data.testId&&row.status==='published');
+    if(!test||!dashboard.groups.some(row=>row.id===data.groupId&&row.status==='active'&&(!test.subjectId||row.subjectId===test.subjectId))||
+      dashboard.assignments.some(row=>row.testId===data.testId&&row.groupId===data.groupId))return notice('', 'Tayinlash uchun mos guruhni tanlang.');
+    if(test.format!==undefined&&(test.format!==matchingFormat||!matchingAssignment()||
+      !Number.isSafeInteger(test.publicationRevision)||test.publicationRevision<1))return notice('', 'Bu turdagi testni tayinlash hozircha yoqilmagan.');
     if (mode === 'scheduled') {
       const start = scheduledStart(el('assignment-start').value);
       if (start === null) { el('assignment-start').focus(); return notice('', 'Toshkent vaqti bo‘yicha kelajakdagi sana va vaqtni kiriting.'); }
       data.startsAt = start;
     }
-    command('assignTest', data, 'Test guruhga tayinlandi.', () => { resetSchedule(); });
+    const mixed=test.format===matchingFormat;
+    command(mixed?'assignMatching':'assignTest',mixed?{...data,format:matchingFormat,expectedRevision:test.publicationRevision}:data,
+      'Test guruhga tayinlandi.', () => { resetSchedule(); });
   };
   el('assign-form').querySelectorAll('[name=start-mode]').forEach(control => {
     control.onchange = () => setScheduleMode(control.value === 'scheduled');
@@ -721,12 +761,29 @@ export function mountTeacherWorkspace(root, {
     const id = el('saved-test').value;
     const selection = savedSelection;
     const selectedDraft = () => !disposed && savedSelection === selection && el('saved-test').value === id && dashboard.tests.some(test => test.id === id && test.status === 'draft');
+    if (matchingPane?.hasTarget(id)) return notice('', 'Avval moslashtirish oynasini yoping.');
     if (selectedDraft()) void editor.openSaved(id, selectedDraft);
   };
   el('edit-file').onclick = () => { if (preview) editor.openFile(preview); };
+  if(Object.getOwnPropertyDescriptor(options,'matchingAppendEnabled')?.value===true){
+    void import('./matching-append-panel.mjs').then(({mountMatchingAppend})=>{
+      if(disposed)return;
+      matchingPane=mountMatchingAppend(el('edit-saved'),{
+        request,upload,publishEnabled:Object.getOwnPropertyDescriptor(options,'matchingPublishEnabled')?.value===true,
+        canTarget:id=>(options.matchingAppendTestId===undefined||
+          id===options.matchingAppendTestId&&dashboard?.matchingAppendTestId===id)&&!disposed&&id!==editingId&&!writing&&!drafts?.read?.(id)&&
+          activeTab==='drafts'&&el('saved-test').value===id&&
+          dashboard?.tests.some(test=>test.id===id&&test.status==='draft'),
+        onSaved:()=>{void refresh();},
+      });
+      if(dashboard&&activeTab!=='new')renderTest();
+    }).catch(()=>{if(!disposed)notice('', 'Moslashtirish oynasini ochib bo‘lmadi.');});
+  }
 
   return () => {
     disposed = true;
+    stopMatching();
+    matchingPane?.dispose();
     for (const id of Object.keys(toastTimers)) window.clearTimeout(toastTimers[id]);
     modal.dismiss(false);
     editor?.dispose();

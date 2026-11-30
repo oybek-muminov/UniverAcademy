@@ -1,0 +1,80 @@
+import {mountTeacherWorkspace} from '../../../teacher-web/src/workspace.mjs';
+import markup from '../../../teacher-web/src/workspace.html?raw';
+import '../../../teacher-web/local-pilot/styles.css';
+
+const id=n=>'00000000-0000-4000-8000-'+String(n).padStart(12,'0');
+const title='Synthetic matching test', groups=[
+  {id:id(1),name:'Fizika 01',subjectId:'physics',status:'active',members:[]},
+  {id:id(2),name:'Boshqa fan',subjectId:'math',status:'active',members:[]},
+  {id:id(3),name:'Ikkinchi fizika',subjectId:'physics',status:'active',members:[]},
+];
+const groupId=groups[0].id,testId=id(4),normalId=id(5),now=Date.now();
+const attempts=[], assignments=[];
+let serverReady=false, dispose;
+const $=x=>document.getElementById(x.replace(/^#/,''));
+const sleep=ms=>new Promise(r=>setTimeout(r,ms));
+function assert(ok,message){if(!ok)throw Error(message);}
+async function until(fn,label){for(let i=0;i<180;i++){const x=fn();if(x)return x;await sleep(30);}throw Error(label+': '+$('#problem')?.textContent+' | identity: '+$('identity-name')?.textContent);}
+function mount(clientReady){
+  dispose?.();
+  const root=document.getElementById('root');root.innerHTML=markup;
+  assert($('identity-name')&&$('problem'),'fixture markup not mounted: '+root.innerHTML.slice(0,120));
+  dispose=mountTeacherWorkspace(root,{matchingAssignmentEnabled:clientReady,
+    readDashboard:async()=>({name:'Synthetic teacher',groups,results:[],assignments:[...assignments],
+      subjects:[{id:'physics',title:'Fizika'},{id:'math',title:'Matematika'}],
+      ...(serverReady?{matchingAssignmentEnabled:true}:{}),
+      tests:[{id:testId,title,status:'published',format:'mixed-v1',publicationRevision:9,questionCount:35,duration_seconds:300,subjectId:'physics'},
+        {id:normalId,title:'Old four choices',status:'published',questionCount:1,duration_seconds:60,subjectId:'physics'}]}),
+    request:async (path,body,key)=>{
+      attempts.push({path,body,key});
+      const opensAt=body.startsAt??now, result={id:id(30+attempts.length),testId:body.testId,groupId:body.groupId,
+        title:body.testId===testId?title:'Old four choices',opensAt,closesAt:opensAt+60000,timezone:'Asia/Tashkent'};
+      if(path==='commands/assignMatching'){
+        const response={format:'mixed-v1',publicationRevision:9,...result};
+        if(attempts.length===1)return {...response,groupId:groups[1].id};
+        assignments.push(response);
+        return response;
+      }
+      assert(path==='commands/assignTest','unexpected teacher route');assignments.push(result);return result;
+    },
+    readAvailableStudents:async()=>({students:[]}),mountTeacherEditor:()=>({dispose(){}}),
+    renderBlocks(){},showStudentView(){},inviteLink(){return '#';},sentMessage(){return '';},
+  });
+}
+async function openPublished(){
+  await until(()=>$('#identity-name')?.textContent==='Synthetic teacher','dashboard');
+  document.querySelector('a[href="#testlar"]').click();$('#tab-published').click();
+  await until(()=>$('#saved-test').value===testId,'published A-F');
+}
+async function check(){
+  mount(true);await openPublished();
+  assert($('#assign-form').hidden&&$('#assignment-info').textContent.includes('yoqilmagan'),'server capability fence');
+  serverReady=true;mount(false);await openPublished();
+  assert($('#assign-form').hidden&&attempts.length===0,'client capability fence');
+  mount(true);await openPublished();
+  assert(!$('#assign-form').hidden&&$('#view-saved').hidden&&$('#test-delete').hidden,'typed panel availability');
+  assert([...$('#assignment-group').options].every(opt=>opt.value!==groups[1].id),'incorrect subject groups');
+  const schedule=document.querySelector('[name=start-mode][value=scheduled]');schedule.click();
+  const startsAt=Math.floor((Date.now()+120*60000)/60000)*60000;
+  $('#assignment-start').value=new Date(startsAt+5*3600000).toISOString().slice(0,16);
+  await until(()=>!$('#assignment-start').disabled,'schedule enabled');
+  $('#assign-form').requestSubmit();
+  await until(()=>$('#problem').textContent.includes('tasdiqlanmadi'),'reject mismatched receipt');
+  assert(!$('#notice').textContent,'false success after mismatched receipt');
+  $('#assign-form').requestSubmit();
+  await until(()=>$('#assignment-info').textContent.includes(groups[0].name),'assigned list updated');
+  assert(attempts.length===2&&attempts[0].key===attempts[1].key,'retry must reuse key');
+  assert(JSON.stringify(attempts[0].body)===JSON.stringify(attempts[1].body),'retry body changed');
+  const sent=attempts[1].body;
+  assert(attempts[1].path==='commands/assignMatching'&&sent.testId===testId&&sent.groupId===groupId&&
+    sent.format==='mixed-v1'&&sent.expectedRevision===9&&sent.startsAt===startsAt,'typed scheduled assignment mismatch');
+  assert([...$('#assignment-group').options].every(opt=>opt.value!==groupId),'already assigned group not removed');
+  $('#saved-test').value=normalId;$('#saved-test').dispatchEvent(new Event('change',{bubbles:true}));
+  await until(()=>$('#view-saved').hidden===false,'legacy preview restored');
+  document.querySelector('[name=start-mode][value=now]').click();
+  $('#assign-form').requestSubmit();
+  await until(()=>attempts.length===3,'legacy assignment');
+  assert(attempts[2].path==='commands/assignTest'&&attempts[2].body.format===undefined&&
+    attempts[2].body.expectedRevision===undefined,'legacy route changed');
+}
+check().then(()=>{document.body.dataset.fixture='pass';},error=>{document.body.dataset.fixture='fail';document.body.dataset.failure=String(error?.stack??error);});

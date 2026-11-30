@@ -17,7 +17,7 @@ import { CommittedAttemptError } from './teacher-staging-attempts.mjs';
 import { runStagingPilot } from './teacher-staging-store.mjs';
 
 const actions={
-  teacher:new Set(['createGroup','addMember','removeMember','deleteGroup','deleteTest','requestAccountDeletion','createInvite','sendInvite','importTest','readDraft','updateDraft','previewTest','publishTest','assignTest']),
+  teacher:new Set(['createGroup','addMember','removeMember','deleteGroup','deleteTest','requestAccountDeletion','createInvite','sendInvite','importTest','readDraft','updateDraft','appendMatching','publishMatching','assignMatching','previewTest','publishTest','assignTest']),
   student:new Set(['acceptInvite','startAttempt','resumeAttempt','saveAnswer','submitAttempt']),
   admin:new Set(['approveGroup']),
   owner:new Set(['findStudent','assignTeacher']),
@@ -105,9 +105,10 @@ export function createCabinetApi(options, normalizeImage) {
     const reply=(status,body)=>Response.json(body,{status,headers:responseHeaders});
     try {
       if (!configured) fail('NOT_FOUND',404);
+      const url=new URL(req.url);
       if (!httpsOrigin(options.teacherOrigin)||!httpsOrigin(options.studentOrigin)||!options.pool||
           !options.verifier?.authorizedParties?.includes(options.teacherOrigin)||typeof options.liveness!=='function') fail('SERVICE_UNAVAILABLE',503);
-      const url=new URL(req.url),role=cabinetRole(url.pathname,req.method);
+      const role=cabinetRole(url.pathname,req.method);
       if(!role) fail('NOT_FOUND',404);
       const tail=url.pathname.slice(('/api/v1/'+role+'/pilot/').length);
       const match=/^(dashboard|import-preview|media(?:\/([0-9a-f-]{36}))?|commands\/([A-Za-z]+))$/.exec(tail);
@@ -124,8 +125,9 @@ export function createCabinetApi(options, normalizeImage) {
       if (origin!==null && origin!==publicOrigin) fail('FORBIDDEN',403);
       if (origin) {responseHeaders.set('access-control-allow-origin',origin);responseHeaders.set('vary','Origin');}
       if (req.method==='OPTIONS') {
-        if(!origin||!['GET','POST'].includes(req.headers.get('access-control-request-method'))) fail('FORBIDDEN',403);
-        responseHeaders.set('access-control-allow-methods','GET, POST');
+        const methods=['GET','POST'];
+        if(!origin||!methods.includes(req.headers.get('access-control-request-method'))) fail('FORBIDDEN',403);
+        responseHeaders.set('access-control-allow-methods',methods.join(', '));
         responseHeaders.set('access-control-allow-headers','authorization, content-type, idempotency-key, accept');
         return new Response(null,{status:204,headers:responseHeaders});
       }
@@ -146,10 +148,46 @@ export function createCabinetApi(options, normalizeImage) {
         if (!Object.hasOwn(imageLimits,type)) fail('IMAGE_TYPE_REQUIRED',415);
         action='putMedia';input={raw:await bodyBytes(req,imageLimits[type]),type};
       } else fail('NOT_FOUND',404);
+      let mixedDraftPort,mixedPublishPort,mixedAttemptPort,mixedAssignPort;
+      const attemptReady=Object.getOwnPropertyDescriptor(options,'mixedAttemptEnabled')?.value===true&&
+        typeof Object.getOwnPropertyDescriptor(options,'mixedAttemptPort')?.value==='function';
+      const configuredAssignPort=Object.getOwnPropertyDescriptor(options,'mixedAssignPort')?.value;
+      const assignmentReady=attemptReady&&Object.getOwnPropertyDescriptor(options,'mixedAssignEnabled')?.value===true&&
+        typeof configuredAssignPort==='function';
+      if(action==='assignMatching'){
+        if(!assignmentReady)fail('NOT_FOUND',404);
+        mixedAssignPort=configuredAssignPort;
+      }
+      if(role==='student'&&['startAttempt','resumeAttempt','saveAnswer','submitAttempt'].includes(action)&&Object.hasOwn(input,'format')){
+        if(input.format!=='mixed-v1')fail('VALIDATION_ERROR',422);
+        if(Object.getOwnPropertyDescriptor(options,'mixedAttemptEnabled')?.value!==true)fail('NOT_FOUND',404);
+        mixedAttemptPort=Object.getOwnPropertyDescriptor(options,'mixedAttemptPort')?.value;
+        if(typeof mixedAttemptPort!=='function')fail('NOT_FOUND',404);
+      }
+      if(action==='publishMatching'){
+        if(Object.getOwnPropertyDescriptor(options,'mixedPublishEnabled')?.value!==true)fail('NOT_FOUND',404);
+        mixedPublishPort=Object.getOwnPropertyDescriptor(options,'mixedPublishPort')?.value;
+        if(typeof mixedPublishPort!=='function')fail('NOT_FOUND',404);
+      }
+      const appendScope=Object.getOwnPropertyDescriptor(options,'mixedAppendScope')?.value;
+      if(role==='teacher'&&(action==='appendMatching'||(['updateDraft','readDraft','importTest'].includes(action)&&Object.hasOwn(input,'format')))){
+        if(input.format!=='mixed-v1')fail('VALIDATION_ERROR',422);
+        if(appendScope&&(!['appendMatching','readDraft'].includes(action)||input.testId!==appendScope.testId))fail('NOT_FOUND',404);
+        if(Object.getOwnPropertyDescriptor(options,'mixedDraftEnabled')?.value!==true)fail('NOT_FOUND',404);
+        if(action==='importTest'&&Object.getOwnPropertyDescriptor(options,'mixedImportEnabled')?.value!==true)fail('NOT_FOUND',404);
+        if(action==='appendMatching'&&Object.getOwnPropertyDescriptor(options,'mixedAppendEnabled')?.value!==true)fail('NOT_FOUND',404);
+        mixedDraftPort=Object.getOwnPropertyDescriptor(options,'mixedDraftPort')?.value;
+        if(typeof mixedDraftPort!=='function')fail('NOT_FOUND',404);
+      }
+      const matchingDashboard=role==='student'&&action==='dashboard'&&attemptReady&&
+        req.headers.get('accept')==='application/json; ua-matching=v1';
       const pool=transactionPoolPort(options.pool);
       const operation=async(tx,actor)=>{
+        if(appendScope&&mixedDraftPort&&actor.personId!==appendScope.teacherId)fail('NOT_FOUND',404);
         if(action==='putMedia') input={id:randomUUID(),contentType:'image/png',bytes:await normalizeImage(input.raw,input.type)};
-        const data=await runStagingPilot(tx,actor,action,input,key);
+        const data=await runStagingPilot(tx,actor,action,input,key,mixedDraftPort,mixedPublishPort,mixedAttemptPort,matchingDashboard,mixedAssignPort,assignmentReady);
+        if(action==='dashboard'&&appendScope&&actor.role==='teacher'&&actor.personId===appendScope.teacherId&&
+          data.tests?.some(row=>row.id===appendScope.testId&&row.status==='draft'))return {...data,matchingAppendTestId:appendScope.testId};
         if(action==='createInvite'||action==='sendInvite') return {...data,telegramUrl:'https://t.me/univeracademybot?start='+encodeURIComponent(data.token)};
         return data;
       };

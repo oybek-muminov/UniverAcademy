@@ -1,7 +1,7 @@
 // One mounted staff session. Token lookup happens inside every request, including private image reads.
 const limits = { json: 1024 * 1024, media: 2 * 1024 * 1024 };
 const permitted = {
-  teacher: new Set(['createGroup','addMember','removeMember','deleteGroup','deleteTest','requestAccountDeletion','createInvite','sendInvite','importTest','previewTest','readDraft','updateDraft','publishTest','assignTest']),
+  teacher: new Set(['createGroup','addMember','removeMember','deleteGroup','deleteTest','requestAccountDeletion','createInvite','sendInvite','importTest','previewTest','readDraft','updateDraft','appendMatching','publishMatching','assignMatching','publishTest','assignTest']),
   admin: new Set(),
 };
 const messages = {
@@ -15,6 +15,7 @@ const messages = {
   CHAT_UNAVAILABLE: 'O‘quvchi bot bilan hali suhbat boshlamagan. Guruh taklif havolasini ulashing.',
   ACTIVE_EXAM_OR_RECOVERY: 'O‘quvchi hozir test ishlayapti. Test tugagach qayta urinib ko‘ring.',
   MEMBERSHIP_BUSY: 'O‘quvchi hozir band. Bir ozdan keyin qayta urinib ko‘ring.',
+  MATCHING_SCHEMA_UNAVAILABLE: 'A–F testlari uchun baza hali tayyor emas. Hech narsa tayinlanmadi.',
   EMPTY_GROUP: 'Avval guruhga kamida bitta o‘quvchi qo‘shing.',
   NOT_FOUND: 'Guruh, test yoki o‘quvchining 10 xonali ID raqamini tekshiring.',
   FILE_TOO_LARGE: 'Fayl hajmi ruxsat etilgan chegaradan oshdi.',

@@ -1,4 +1,6 @@
 import { StudentFailure } from './transport.ts';
+import {decodeMixedAnswer,decodeMixedAttempt,MATCHING_ACCEPT,MATCHING_FORMAT} from './staging-matching.ts';
+import type {MixedCommands} from './staging-matching.ts';
 import type {FailureKind} from './transport.ts';
 
 export type QuestionBlock = {type:'text'; markdown:string} | {type:'formula'; latex:string; display:'block'|'inline'} |
@@ -12,7 +14,7 @@ export type PilotResult = {attemptId?:string; title?:string; earned:string; maxi
 export type PilotDashboard = {
   role:'student'; person_id:string; univeracademy_id:string; name:string; group:{id:string;name:string;status:string}|null;
   serverNow?:number;
-  assignments:{id:string;title:string;attemptId:string|null;status:string;opensAt?:number;closesAt?:number}[]; results:PilotResult[];
+  assignments:{id:string;title:string;attemptId:string|null;status:string;opensAt?:number;closesAt?:number;format?:typeof MATCHING_FORMAT}[]; results:PilotResult[];
 };
 export type EntryGroupDashboard = {dashboard:PilotDashboard; receivedAt:number};
 export type PilotCommands = {
@@ -33,17 +35,18 @@ export function readStagingInvite(url = globalThis.location?.href):string|null {
   return values.length === 1 && token.length === 36 && /^grp_[A-Za-z0-9_-]{32}$/.test(token) ? token : null;
 }
 export function createStagingStudentPort(config: {
-  baseUrl:string; person:string; current:()=>string|null; access:Access; fetcher:(request:Request)=>Promise<Response>;
+  baseUrl:string; person:string; mixedV1?:boolean; current:()=>string|null; access:Access; fetcher:(request:Request)=>Promise<Response>;
 }) {
   const base = new URL(config.baseUrl);
   if (base.protocol !== 'https:' || base.pathname !== '/api/v1' || base.username || base.password || base.search || base.hash) throw invalid();
+  const matching=Object.getOwnPropertyDescriptor(config,'mixedV1')?.value===true;
   const prefix = base.origin + '/api/v1/student/pilot/';
   const check = () => { if (!config.person || config.current() !== config.person) throw new StudentFailure('auth','ACCESS_SUPERSEDED'); };
   async function call<T>(path:string, decode:(response:Response)=>Promise<T>, body?:object,key?:string,signal?:AbortSignal) {
     check();
     return config.access(async bearer => {
       check();
-      const headers = new Headers({Authorization: 'Bearer ' + bearer, Accept: 'application/json'});
+      const headers = new Headers({Authorization: 'Bearer ' + bearer, Accept: path==='dashboard'&&matching?MATCHING_ACCEPT:'application/json'});
       if (body) { headers.set('Content-Type','application/json'); headers.set('Idempotency-Key',key!); }
       const timeout = AbortSignal.timeout(15000);
       const response = await config.fetcher(new Request(prefix + path, {method: body ? 'POST' : 'GET',headers,
@@ -76,7 +79,7 @@ export function createStagingStudentPort(config: {
       const validTime = (ms:unknown) => typeof ms === 'number' && Number.isSafeInteger(ms) && Math.abs(ms) <= 8.64e15;
       if (value.serverNow !== undefined && !validTime(value.serverNow)) throw invalid();
       if (value.assignments.some(row => !row || typeof row.id !== 'string' || !row.id || typeof row.title !== 'string' ||
-          typeof row.status !== 'string' || ((row.opensAt !== undefined || row.status === 'scheduled') && !validTime(row.opensAt)) ||
+          typeof row.status !== 'string' || (row.format!==undefined&&(!matching||row.format!==MATCHING_FORMAT)) || ((row.opensAt !== undefined || row.status === 'scheduled') && !validTime(row.opensAt)) ||
           (row.closesAt !== undefined && (!validTime(row.closesAt) || (row.opensAt !== undefined && row.closesAt <= row.opensAt))) ||
           !(row.attemptId === null || typeof row.attemptId === 'string')) ||
           value.results.some(row => !row || typeof row.earned !== 'string' || typeof row.maximum !== 'string' || typeof row.percentage !== 'string' ||
@@ -86,6 +89,16 @@ export function createStagingStudentPort(config: {
     command<K extends keyof PilotCommands>(action:K, body:PilotCommands[K][0], key:string):Promise<PilotCommands[K][1]> {
       if (!actions.has(action) || !key) throw invalid();
       return call('commands/' + action,json<PilotCommands[K][1]>,body,key);
+    },
+    async mixedCommand<K extends keyof MixedCommands>(action:K, body:MixedCommands[K][0], key:string):Promise<MixedCommands[K][1]> {
+      if(!matching||String(action)==='acceptInvite'||!actions.has(action)||!key)throw invalid();
+      return call('commands/'+action,async response=>{
+        const value=await json<unknown>(response);
+        if(action==='saveAnswer')return decodeMixedAnswer(value,body as MixedCommands['saveAnswer'][0]) as MixedCommands[K][1];
+        const attempt=decodeMixedAttempt(value,'attemptId' in body ? body.attemptId : undefined);
+        if(action==='submitAttempt'&&attempt.status==='in_progress')throw invalid();
+        return attempt as MixedCommands[K][1];
+      },{...body,format:MATCHING_FORMAT},key);
     },
     async media(block: Extract<QuestionBlock,{type:'image'}>, signal:AbortSignal) {
       const id = block.asset?.asset_id;

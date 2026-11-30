@@ -29,3 +29,8 @@
 fieldset, .option > span {
   min-inline-size: 0;
 }
+
+.matching-exam-choices { list-style: none; padding-inline-start: 0; }
+.matching-exam-choices li { margin-block: .4rem; }
+.matching-exam-item { min-inline-size: 0; margin-block: .65rem; }
+.matching-exam-item select { min-block-size: 44px; min-inline-size: 5.5rem; max-inline-size: 100%; }

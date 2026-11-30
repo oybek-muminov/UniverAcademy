@@ -1,0 +1,162 @@
+{
+  "format_version": 1,
+  "base_commit": "b3171b10ca290fb25bd093b5499df485d210cf3c",
+  "files": [
+    {
+      "path": "apps/mini-app/src/staging-matching.ts",
+      "previous_sha256": null,
+      "bytes": 7371,
+      "sha256": "d5cc75eb30a2a534f9a207f95e5837c1521bdd3c1cf980733cc0d49dcec5072f"
+    },
+    {
+      "path": "apps/mini-app/src/staging-student-panel.tsx",
+      "previous_sha256": "b9b31e11df37dea7b3fdb057f1062fa98f4a3701e09de79316a6c333b0fe1cb3",
+      "bytes": 23684,
+      "sha256": "0b5dfa15e362ab2a6ca96023e229c0b29dc5e1a59fcd2339497c6ddd8998c077"
+    },
+    {
+      "path": "apps/mini-app/src/staging-student-port.ts",
+      "previous_sha256": "737e9a69c41c374a1a09afe4e49b0e61cc0d912e1f05c90f9b912ff121e9b005",
+      "bytes": 8132,
+      "sha256": "60408051c60903e808dee1efe404a0e21af21f230dc3447e8aba2a778f45c30e"
+    },
+    {
+      "path": "apps/mini-app/teacher-entrance/staff-transport.mjs",
+      "previous_sha256": "d44c4273ca04f7ba93e770df157251a7875a0630d243e327db3dfe11cd45a82e",
+      "bytes": 7835,
+      "sha256": "6e298b3ea06f98b8063dd27ccfbd78ce97ff764530e8f92277d66526e2272b07"
+    },
+    {
+      "path": "apps/mini-app/teacher-entrance/staff-views.mjs",
+      "previous_sha256": "a807e6a31831ef8b01f9e888e646bda974be3557675169c69f79b9d7361ef634",
+      "bytes": 5160,
+      "sha256": "2ade0fc60b88b131b984d46280f45e8df002d10bf07ecf97d7ed7fcbb2f62e4d"
+    },
+    {
+      "path": "apps/teacher-web/src/matching-append-panel.mjs",
+      "previous_sha256": null,
+      "bytes": 11603,
+      "sha256": "ec6ee945e8f6393add89891b55edf75f0e249e8b52b53f456a8cc27243b5c161"
+    },
+    {
+      "path": "apps/teacher-web/src/matching-upload-pilot.mjs",
+      "previous_sha256": null,
+      "bytes": 7111,
+      "sha256": "f24f0ce7e698304ed44cec09aa7af865fc4a15cb590264b60d0b868d6ad6a69e"
+    },
+    {
+      "path": "apps/teacher-web/src/workspace.mjs",
+      "previous_sha256": "1c2d1d8c550628f3a63836c767be9a87bac6495f4682dd3739258e01a6cdc06f",
+      "bytes": 41047,
+      "sha256": "0ede0d60cb90d761b407b271e1a31a78b35af0034a2fef2cbe1f190f2e4eff0c"
+    },
+    {
+      "path": "packages/test-content/matching-append.mjs",
+      "previous_sha256": null,
+      "bytes": 1361,
+      "sha256": "7592645b0abc852f5ee03097afddb70bc0ff9340b3c8f93b47883043bffb1f63"
+    },
+    {
+      "path": "packages/test-content/matching-draft-record.mjs",
+      "previous_sha256": null,
+      "bytes": 1974,
+      "sha256": "f1da9e816d321d07c6d5ba12bf556d14d540edebc2353a81f3b02acebead47a8"
+    },
+    {
+      "path": "packages/test-content/matching-question.mjs",
+      "previous_sha256": null,
+      "bytes": 6279,
+      "sha256": "461c30a3f04e89e6a124779cde7d05be4f8e2721a96904cad2bcd15dc1737cdb"
+    },
+    {
+      "path": "packages/test-content/mixed-draft-preview.mjs",
+      "previous_sha256": null,
+      "bytes": 7045,
+      "sha256": "983742801bd21b798dfad85e8ba40320722147a1c8a80a8b3a8e191ffef5a433"
+    },
+    {
+      "path": "packages/test-content/mixed-published-test.mjs",
+      "previous_sha256": null,
+      "bytes": 9647,
+      "sha256": "2cbe121e2677b47f36847dbe455e2f38952d92a87849a401e805006ee09fabea"
+    },
+    {
+      "path": "runtime/cloudflare-cabinet-composition.mjs",
+      "previous_sha256": "f3a80df150d5bf1facd212e0f0f927479d1b294a8876a21197f4c1a43dd16efc",
+      "bytes": 526,
+      "sha256": "abb50e21bb55af8a831a6e6cc16fa3456b77da7f929d3f7f0a6a87cc9068ad29"
+    },
+    {
+      "path": "runtime/cloudflare-cabinet.mjs",
+      "previous_sha256": "0d952d2b47a2407917cad10706ea5d7c6b6419c19e3c1fd6ae3a0d1c6e76b57a",
+      "bytes": 8416,
+      "sha256": "9e5f340ce0b13b730c2a0652b6a80226535024dbc20ffed9fc473cc6859ce209"
+    },
+    {
+      "path": "runtime/teacher-cabinet-api.mjs",
+      "previous_sha256": "95a3e9c6653b97e9d9ca8ad782bb9719b3897514e89543cce76210ee2335f7f9",
+      "bytes": 14828,
+      "sha256": "77f0c5f007f73f10b92b0cdf5404b78c5fca6b97500114bd1788f09603d890b0"
+    },
+    {
+      "path": "runtime/teacher-matching-append-pilot.mjs",
+      "previous_sha256": null,
+      "bytes": 1880,
+      "sha256": "2f4af9a693cd2772bcc415bc9bfd52372c4e416190e84e56c6290a017d3f87da"
+    },
+    {
+      "path": "runtime/teacher-matching-schema.mjs",
+      "previous_sha256": null,
+      "bytes": 3090,
+      "sha256": "d26e2fd450ea332a0540a77eee72ebf434e9cfedb6242e817e6e7c7bd39bfe3b"
+    },
+    {
+      "path": "runtime/teacher-mixed-attempts.mjs",
+      "previous_sha256": null,
+      "bytes": 13182,
+      "sha256": "8b6846d679624bf1f0213bb717c344966f752244dd4212059a651bc8e2e3d074"
+    },
+    {
+      "path": "runtime/teacher-mixed-draft-postgres.mjs",
+      "previous_sha256": null,
+      "bytes": 11539,
+      "sha256": "86f7db75247ddc20c03950c9ba0fad423d1a07fbf317bbdb46707f39b3ae667a"
+    },
+    {
+      "path": "runtime/teacher-staging-attempts.mjs",
+      "previous_sha256": "e69cf9fe897ce9296396e9b179875c6188287c811e28e082930ed9e5cea06d96",
+      "bytes": 8912,
+      "sha256": "8dbe10db17102d3947313e6c4437b5c5935d48f2f4bb28fbeceaab296d68eb23"
+    },
+    {
+      "path": "runtime/teacher-staging-content.mjs",
+      "previous_sha256": "c0292baa5f9f5f20f6bbd17dfcf2b10f72fcfdc4b5592b5d069307d3bc6afc42",
+      "bytes": 38033,
+      "sha256": "3266229d8d6b7be50fa7766dc74a25883e3a5b1b602d3764930dd4f78f5f0c46"
+    },
+    {
+      "path": "runtime/teacher-staging-dashboard.mjs",
+      "previous_sha256": "00f77c05e353b210ee373971b1276307647e5b3fb3158be9ad039b0f644042c0",
+      "bytes": 13164,
+      "sha256": "449c86280c43ba728e76bd77fa4f86c2d94ba70c3076a472f8dc6f50ff8583ca"
+    },
+    {
+      "path": "runtime/teacher-staging-store.mjs",
+      "previous_sha256": "69f6f89422ac172dfc5c396c4dc21d16feed95a0bf73706c27f3af6027164f6a",
+      "bytes": 30945,
+      "sha256": "1bf321e0c38deadf670b66e433d6260322ac21f0a778b4c8820e834df7cf32ba"
+    },
+    {
+      "path": "supabase/functions/univeracademy-api/storage/attempt-rows.ts",
+      "previous_sha256": "aab9cb3964cbb9ecc196a0400790395c1512f4418d6ce85df29117f0cb15e010",
+      "bytes": 8896,
+      "sha256": "c1ba8085e1cd2518e301c2994c0be9f3472b2124951bd6da9a747e440ef68d80"
+    },
+    {
+      "path": "supabase/functions/univeracademy-api/storage/staff-first-test-rows.ts",
+      "previous_sha256": "0b7a009954cb6a58a4a4affce2e25d1505af6567e0ba924a78b684dec0923e16",
+      "bytes": 16556,
+      "sha256": "3704a11e927aa03b476d9bd8baab172249687639f8814a7f8ddf4c328088cb7a"
+    }
+  ]
+}

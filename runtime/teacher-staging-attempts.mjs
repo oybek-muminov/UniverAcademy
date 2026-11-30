@@ -54,7 +54,8 @@ export async function runStagingAttempt(tx,actor,action,input,key) {
   const projection=start||isRead?'a.record':`jsonb_build_object('cancelled',a.record->'cancelled',
     'admission',jsonb_build_object('assignmentId',a.record#>'{admission,assignmentId}','groupId',a.record#>'{admission,groupId}'),
     'published',jsonb_build_object('demoId',a.record#>'{published,demoId}','versionId',a.record#>'{published,versionId}')) AS record`;
-  const row=(await ask(tx,`SELECT a.id,a.demo_id,a.group_id,a.version_id,${projection},p.profile->'registration_complete' AS registered,
+  const row=(await ask(tx,`SELECT a.id,a.demo_id,a.group_id,a.version_id,${projection},
+    (COALESCE(a.record ? 'format',false) OR COALESCE((a.record->'published') ? 'format',false)) AS typed_format,p.profile->'registration_complete' AS registered,
     m.epoch,m.active,m.affinity_group_id,g.grant_epoch,g.rostered FROM ua_private.assignments a
     JOIN ua_cabinet.group_requests own ON own.active_group_id=a.group_id
     JOIN ua_private.groups gr ON gr.id=a.group_id AND gr.status='active'
@@ -71,6 +72,7 @@ export async function runStagingAttempt(tx,actor,action,input,key) {
   if (!row.active||!row.rostered||row.affinity_group_id!==row.group_id||String(row.epoch)!==String(row.grant_epoch)||row.record.cancelled)
     fail('EXAM_ACCESS_REVOKED',403);
   if (!row.registered) fail('PROFILE_INCOMPLETE',409);
+  if (row.typed_format===true) fail('TEST_FORMAT_UNSUPPORTED',409);
   const assignmentId=row.id,assignment=row.record;
   if (assignment.published.demoId!==row.demo_id||assignment.published.versionId!==row.version_id||
       assignment.admission.assignmentId!==assignmentId||assignment.admission.groupId!==row.group_id) fail('RESPONSE_INVARIANT_FAILED',500);

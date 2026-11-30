@@ -123,7 +123,7 @@ export function createWorkerCabinetHandler({createApi,loadClient=async()=>(await
       db=createCloudflarePostgres(Client,{connectionString},{signal:controller.signal});
       const options={enabled:true,teacherOrigin,studentOrigin,apiOrigin,...(ownerOrigin?{ownerOrigin}:{}),pool:cabinetPool(db.pool),
         verifier:clerk.verifier,liveness:clerk.liveness,allowLegacyTelegram:mode==='true'};
-      const result=await untilAborted(()=>createApi(options).fetch(body.request),controller.signal);
+      const result=await untilAborted(()=>createApi(options,env).fetch(body.request),controller.signal);
       if(!(result instanceof Response))throw unavailable();
       const headers=new Headers(result.headers);
       for(const [name,val] of Object.entries(noStore))headers.set(name,val);

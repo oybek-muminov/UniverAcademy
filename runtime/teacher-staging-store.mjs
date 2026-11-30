@@ -1,12 +1,13 @@
+import {matchingAttemptSchemaReady} from './teacher-matching-schema.mjs';
 import { studentDirectoryPageSize } from './teacher-student-directory.mjs';
 import {createHash,randomBytes,randomUUID} from 'node:crypto';
 import {fail} from '../supabase/functions/univeracademy-api/fault.ts';
 import {parseTeacherTestText} from './teacher-pilot-text-import.mjs';
 import {cleanText,editableDraft,requireEditable} from './teacher-pilot-import.mjs';
-import {query,need,needId,groupView,createDraft,saveDraft,publish,assign,preview,ownedTest,requireOwnedTest,archivedFilter} from './teacher-staging-content.mjs';
+import {query,need,needId,groupView,createDraft,saveDraft,publish,assign,preview,ownedTest,requireOwnedTest,archivedFilter,runMixedDraftTransport,runMixedDraftImport,runMixedDraftAppend} from './teacher-staging-content.mjs';
 import {dashboard,expireVisible,displayName} from './teacher-staging-dashboard.mjs';
 const hash=s=>createHash('sha256').update(s).digest('hex');
-const actions={teacher:new Set(['dashboard','previewText','availableStudents','createGroup','addMember','removeMember','createInvite','sendInvite','importTest','readDraft','updateDraft','previewTest','publishTest','assignTest','deleteGroup','deleteTest','readMedia','putMedia','requestAccountDeletion']),
+const actions={teacher:new Set(['dashboard','previewText','availableStudents','createGroup','addMember','removeMember','createInvite','sendInvite','importTest','readDraft','updateDraft','appendMatching','publishMatching','assignMatching','previewTest','publishTest','assignTest','deleteGroup','deleteTest','readMedia','putMedia','requestAccountDeletion']),
  student:new Set(['dashboard','acceptInvite','startAttempt','saveAnswer','submitAttempt','resumeAttempt','readMedia']),admin:new Set(['dashboard','approveGroup']),owner:new Set(['dashboard','findStudent','assignTeacher'])};
 const attemptActions=new Set(['startAttempt','saveAnswer','submitAttempt','resumeAttempt']);
 function canonical(v){return JSON.stringify(v,(_,x)=>x && typeof x==='object'&&!Array.isArray(x)?Object.fromEntries(Object.keys(x).sort().map(k=>[k,x[k]])):x);}
@@ -193,10 +194,19 @@ async function retireGroup(tx,g){
 }
 // Deleting a test: never given to a group → gone for good. Already given to a group → archived, so students'
 // results and the finished assignments stay intact; the teacher just stops seeing and editing it.
-async function retireTest(tx,actor,id){
-  const row=need(await query(tx,`SELECT v.demo_id FROM ua_private.test_versions v JOIN ua_cabinet.test_owners t ON t.version_id=v.id
+async function lockRetireTest(tx,actor,id){
+  const [row]=await query(tx,`SELECT v.demo_id,(COALESCE(v.published_snapshot ? 'format',false)) AS typed_publication FROM ua_private.test_versions v JOIN ua_cabinet.test_owners t ON t.version_id=v.id
     JOIN ua_private.demos d ON d.id=v.demo_id WHERE v.id=$1 AND t.teacher_id=$2 AND d.subject_id=ANY($3::text[]) FOR UPDATE OF v`,
-    [needId(id),actor.personId,actor.approvedSubjectIds]));
+    [needId(id),actor.personId,actor.approvedSubjectIds]);
+  if(!row)return null;
+  if(row.typed_publication===true)fail('VERSION_FROZEN',409);
+  // Use a fresh statement after the version lock; neither authored content nor keys are needed.
+  if((await query(tx,`SELECT 1 FROM ua_private.draft_questions WHERE version_id=$1
+    AND (record ? 'type' OR record ? 'version') LIMIT 1`,[id])).length)fail('VERSION_FROZEN',409);
+  return row;
+}
+async function retireTest(tx,actor,id,row){
+  if(!row)fail('NOT_FOUND',404);
   const used=(await query(tx,'SELECT count(*)::int n FROM ua_private.assignments WHERE version_id=$1',[id]))[0].n;
   if(used){
     if(!await archivedFilter(tx,'v'))fail('SERVICE_UNAVAILABLE',503);
@@ -266,10 +276,11 @@ async function authorizeResource(tx,actor,action,input){
   }
   if(action==='updateDraft'){
     if(Object.keys(input).some(k=>!['testId','expectedRevision','draft'].includes(k)))fail('VALIDATION_ERROR',422);
-    const loaded=await ownedTest(tx,actor,input.testId,true);
+    const loaded=await ownedTest(tx,actor,input.testId,true,{rejectTyped:true});
     requireEditable(loaded.t);
     return loaded;
   }
+  if(action==='publishTest')return ownedTest(tx,actor,input.testId,true,{rejectTyped:true});
   return null;
 }
 async function effect(tx,actor,action,input,subjectId,g){
@@ -292,7 +303,7 @@ async function effect(tx,actor,action,input,subjectId,g){
     }
     case 'removeMember':return unenroll(tx,g,input.univeracademy_id);
     case 'deleteGroup':return retireGroup(tx,g);
-    case 'deleteTest':return retireTest(tx,actor,input.testId);
+    case 'deleteTest':return retireTest(tx,actor,input.testId,g);
     case 'requestAccountDeletion':{
       return {id:actor.personId,requested:true,repeated:actor.deletionRequested};
     }
@@ -300,7 +311,7 @@ async function effect(tx,actor,action,input,subjectId,g){
     case 'sendInvite':return invite(tx,actor,g,await byCabinet(tx,input.univeracademy_id),true);
     case 'importTest':{const {subjectId:_,...file}=input;return createDraft(tx,actor,file,subjectId);}
     case 'updateDraft':return saveDraft(tx,actor,g,input);
-    case 'publishTest':return publish(tx,actor,input.testId);
+    case 'publishTest':return publish(tx,actor,input.testId,g);
     case 'assignTest':return assign(tx,actor,g,input.testId,input.startsAt);
     default:fail('FORBIDDEN',403);
   }
@@ -341,25 +352,47 @@ async function assignTeacher(tx,actor,input,receiptKey,payload){
     [receiptKey,actor.personId,'assignTeacher',target.id,0,tx.now]);
   return response;
 }
-export async function runStagingPilot(tx,identity,action,input={},key){
+export async function runStagingPilot(tx,identity,action,input={},key,mixedDraftPort,mixedPublishPort,mixedAttemptPort,matchingDashboard=false,mixedAssignPort,assignmentReady=false){
   if(!tx?.personIds?.includes(identity?.personId))fail('FORBIDDEN',403);
   if(!input||typeof input!=='object'||Array.isArray(input))fail('VALIDATION_ERROR',422);
   const actor=await actorFor(tx,identity);
   if(!actions[actor.role].has(action))fail('FORBIDDEN',403);
+  if(action==='assignMatching'){
+    if(actor.role!=='teacher'||typeof mixedAssignPort!=='function'||assignmentReady!==true)fail('NOT_FOUND',404);
+    return mixedAssignPort(tx,actor,input,key);
+  }
+  if(action==='publishMatching'){
+    if(actor.role!=='teacher'||typeof mixedPublishPort!=='function')fail('NOT_FOUND',404);
+    return mixedPublishPort(tx,actor,input,key);
+  }
+  if(action==='appendMatching'){
+    if(actor.role!=='teacher'||typeof mixedDraftPort!=='function')fail('NOT_FOUND',404);
+    return runMixedDraftAppend(tx,actor,input,key,mixedDraftPort);
+  }
+  if(actor.role==='teacher'&&(action==='readDraft'||action==='updateDraft'||action==='importTest')&&Object.hasOwn(input,'format')){
+    if(Object.getOwnPropertyDescriptor(input,'format')?.value!=='mixed-v1')fail('VALIDATION_ERROR',422);
+    if(typeof mixedDraftPort!=='function')fail('NOT_FOUND',404);
+    if(action==='importTest')return runMixedDraftImport(tx,actor,subjectFor(actor,undefined),input,key,mixedDraftPort);
+    return runMixedDraftTransport(tx,actor,action,input,key,mixedDraftPort);
+  }
   if(action==='dashboard'){
     if(actor.role==='teacher')await activatePending(tx,actor.personId,actor.approvedSubjectIds,actor.personId);
-    return dashboard(tx,actor);
+    return dashboard(tx,actor,matchingDashboard,actor.role==='teacher'&&assignmentReady===true&&await matchingAttemptSchemaReady(tx));
   }
   if(action==='previewText')return parseTeacherTestText(input.text);
   if(action==='findStudent')return findStudent(tx,input);
   if(action==='availableStudents')return availableStudents(tx,actor,input);
   if(action==='readMedia'||action==='putMedia')return media(tx,actor,action,input);
   if(action==='readDraft'){
-    const {s,t}=await ownedTest(tx,actor,input.testId,true);
+    const {s,t}=await ownedTest(tx,actor,input.testId,true,{rejectTyped:true});
     return editableDraft(s,t);
   }
   if(action==='previewTest')return preview(tx,actor,input.testId);
   if(attemptActions.has(action)){
+    if(Object.hasOwn(input,'format')){
+      if(actor.role!=='student'||typeof mixedAttemptPort!=='function')fail('NOT_FOUND',404);
+      return mixedAttemptPort(tx,actor,action,input,key);
+    }
     const {runStagingAttempt}=await import('./teacher-staging-attempts.mjs');
     return runStagingAttempt(tx,actor,action,input,key);
   }
@@ -368,15 +401,16 @@ export async function runStagingPilot(tx,identity,action,input={},key){
   const importSubject=action==='importTest'?subjectFor(actor,input.subjectId):null;
   const receiptKey=actor.personId+'/staging/'+action+'/'+hash(key),payload=hash(canonical(input));
   if(action==='assignTeacher')return assignTeacher(tx,actor,input,receiptKey,payload);
+  const retireRow=action==='deleteTest'?await lockRetireTest(tx,actor,input.testId):null;
   if(action==='deleteGroup'||action==='deleteTest'){
     // A repeated request must still answer after the group or test is already gone.
     const done=(await query(tx,'SELECT payload,response FROM ua_private.staff_receipts WHERE actor_id=$1 AND key=$2',[actor.personId,receiptKey]))[0];
     if(done){if(done.payload!==payload)fail('IDEMPOTENCY_CONFLICT',409);return done.response;}
   }
-  const g=await authorizeResource(tx,actor,action,input);
+  const g=action==='deleteTest'?retireRow:await authorizeResource(tx,actor,action,input);
+  if(action==='assignTest')await requireOwnedTest(tx,actor,input.testId,{ordinaryOnly:true});
   const prior=(await query(tx,'SELECT payload,response FROM ua_private.staff_receipts WHERE actor_id=$1 AND key=$2',[actor.personId,receiptKey]))[0];
   if(prior){
-    if(action==='publishTest'||action==='assignTest')await requireOwnedTest(tx,actor,input.testId);
     if(prior.payload!==payload)fail('IDEMPOTENCY_CONFLICT',409);
     if(action==='createGroup')return groupView(await group(tx,prior.response.id,actor,{requireActive:false,recoverPending:true}));
     if(action==='importTest')await requireOwnedTest(tx,actor,prior.response.id);

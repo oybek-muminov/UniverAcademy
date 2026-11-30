@@ -1,11 +1,17 @@
-import {assignmentSchedule} from './teacher-assignment-schedule.mjs';
-import {randomUUID} from 'node:crypto';
+import {matchingAttemptSchemaReady} from './teacher-matching-schema.mjs';
+import {assignmentSchedule,cabinetTimezone} from './teacher-assignment-schedule.mjs';
+import {createHash,randomUUID} from 'node:crypto';
+import {prepareMixedExamPublication,readMixedExamPublication} from '../packages/test-content/mixed-published-test.mjs';
 import {fail} from '../supabase/functions/univeracademy-api/fault.ts';
 import {encodePublished,decodePublished} from '../supabase/functions/univeracademy-api/storage/attempt-rows.ts';
 import {publishDraft} from '../supabase/functions/univeracademy-api/staff-content.ts';
 import {createTeacherPilotAssignment} from '../supabase/functions/univeracademy-api/pilot-provisioning.ts';
 import {blocksWire} from '../supabase/functions/univeracademy-api/student-wire.ts';
-import {importDraft,replaceDraft,verifyTeacherImage} from './teacher-pilot-import.mjs';
+import {cleanText,importDraft,replaceDraft,verifyTeacherImage} from './teacher-pilot-import.mjs';
+import {validateMixedDraftRows} from '../packages/test-content/mixed-draft-preview.mjs';
+import {planMatchingAppend} from '../packages/test-content/matching-append.mjs';
+import {normalizeMatchingQuestion} from '../packages/test-content/matching-question.mjs';
+import {validatePilotFormulas} from '../packages/test-content/validate-formula.mjs';
 import {validate} from './teacher-staging-contract.mjs';
 
 export const uuid=id=>typeof id==='string' && /^[a-f0-9]{8}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{12}$/.test(id);
@@ -45,8 +51,13 @@ async function insertQuestions(tx,id,questions){
     SELECT $1,(v->>'id')::uuid,(v->>'position')::bigint,v FROM jsonb_array_elements($2::jsonb) v`,
     [id,JSON.stringify(Object.values(questions))]);
 }
+function rejectTypedDraftRows(questions){
+  // The ordinary editor cannot preserve the structure of typed question records.
+  if(questions.some(q=>q!==null&&typeof q==='object'&&(Object.hasOwn(q,'type')||Object.hasOwn(q,'version'))))fail('VALIDATION_ERROR',422);
+}
 export async function saveDraft(tx,actor,loaded,input){
   const {s,t,title,qs}=loaded,{testId,expectedRevision,draft}=input;
+  rejectTypedDraftRows(qs);
   await ownImages(tx,s,actor.personId,imageIds(draft?.questions,draft?.instructions_blocks));
   replaceDraft(s,actor,t,draft,expectedRevision,tx.now);
   const w=t.wire,newTitle=s.demos[w.demo_id].title;
@@ -82,24 +93,289 @@ const notArchived=async(tx,alias)=>{
 export const archivedFilter=notArchived;
 const ownerScope=async tx=>` FROM ua_private.test_versions v JOIN ua_cabinet.test_owners t ON t.version_id=v.id JOIN ua_private.demos d ON d.id=v.demo_id
   WHERE v.id=$1 AND t.teacher_id=$2 AND d.subject_id=ANY($3::text[])`+await notArchived(tx,'v');
-export async function requireOwnedTest(tx,actor,id){
-  need(await query(tx,'SELECT v.id'+await ownerScope(tx),[needId(id),actor.personId,actor.approvedSubjectIds]));
+function requireOrdinarySnapshot(snapshot){
+  if(snapshot!==null&&typeof snapshot==='object'&&Object.hasOwn(snapshot,'format'))
+    fail('TEST_FORMAT_UNSUPPORTED',409);
 }
-export async function ownedTest(tx,actor,id,lock=false){
+export async function requireOwnedTest(tx,actor,id,{ordinaryOnly=false}={}){
+  const select=ordinaryOnly?'SELECT v.id,v.published_snapshot':'SELECT v.id';
+  const row=need(await query(tx,select+await ownerScope(tx)+(ordinaryOnly?' FOR UPDATE OF v':''),
+    [needId(id),actor.personId,actor.approvedSubjectIds]));
+  if(ordinaryOnly)requireOrdinarySnapshot(row.published_snapshot);
+}
+
+const MIXED_FORMAT='mixed-v1';
+const MIXED_BYTES=256*1024;
+const mixedBytes=value=>new TextEncoder().encode(JSON.stringify(value)).byteLength;
+const closed=(value,fields)=>value!==null&&typeof value==='object'&&
+  [Object.prototype,null].includes(Object.getPrototypeOf(value))&&Reflect.ownKeys(value).length===fields.length&&
+  fields.every(key=>{const d=Object.getOwnPropertyDescriptor(value,key);return d?.enumerable&&Object.hasOwn(d,'value');});
+const safeRev=n=>Number.isSafeInteger(n)&&n>=0;
+const canonicalId=value=>uuid(value)&&value.length===36;
+const mixedInputError=()=>fail('VALIDATION_ERROR',422);
+
+// Check the whole authored material before expensive grammar checks or a port call.
+function mixedTree(value,invalid,bound,allowImages=false){
+  let nodes=0,blocks=0;
+  function visit(x,depth){
+    if(++nodes>60000||depth>16)bound();
+    if(x===null||typeof x==='string'||typeof x==='boolean'||Number.isFinite(x))return;
+    if(typeof x!=='object')invalid();
+    const array=Array.isArray(x),proto=Object.getPrototypeOf(x);
+    if(array?proto!==Array.prototype:![Object.prototype,null].includes(proto))invalid();
+    const keys=Reflect.ownKeys(x).filter(key=>!array||key!=='length');
+    if(array&&(keys.length!==x.length||keys.some((key,index)=>key!==String(index))))invalid();
+    const type=Object.getOwnPropertyDescriptor(x,'type')?.value;
+    if(type==='image'&&!allowImages)invalid();
+    if((type==='text'||type==='formula'||type==='image')&&++blocks>2048)bound();
+    for(const key of keys){
+      const d=Object.getOwnPropertyDescriptor(x,key);
+      if(typeof key!=='string'||!d?.enumerable||!Object.hasOwn(d,'value'))invalid();
+      visit(d.value,depth+1);
+    }
+  }
+  visit(value,0);
+}
+function mixedBlock(block){
+  if(block?.type==='text')return closed(block,['type','markdown'])&&typeof block.markdown==='string'&&[...block.markdown].length<=20000;
+  return block?.type==='formula'&&closed(block,['type','latex','display'])&&typeof block.latex==='string'&&
+    block.latex.length<=10000&&['inline','block'].includes(block.display);
+}
+function mixedFormula(block){
+  try{validatePilotFormulas([],[block]);return true;}catch{return false;}
+}
+function mixedImage(block){
+  return closed(block,Object.hasOwn(block,'caption')?['type','asset_id','alt','caption']:['type','asset_id','alt'])&&
+    block.type==='image'&&canonicalId(block.asset_id)&&typeof block.alt==='string'&&[...block.alt].length<=1000&&
+    (!Object.hasOwn(block,'caption')||typeof block.caption==='string'&&[...block.caption].length<=2000);
+}
+function privateMixedBlock(block){return block?.type==='image'?mixedImage(block):mixedBlock(block);}
+function matchingImages(group){
+  return [...group.prompt_blocks,...group.choices.flatMap(choice=>choice.blocks),
+    ...group.items.flatMap(item=>item.prompt_blocks)].filter(block=>block.type==='image').map(block=>block.asset_id);
+}
+async function requireMixedAssets(tx,actor,assetIds,onDenied){
+  const ids=[...new Set(assetIds)];
+  if(!ids.length)return new Set();
+  const found=await query(tx,'SELECT id::text FROM ua_cabinet.media WHERE teacher_id=$1 AND id=ANY($2::uuid[])',[actor.personId,ids]);
+  const permitted=new Set(found.map(row=>row.id));
+  if(found.length!==ids.length||permitted.size!==ids.length||!ids.every(id=>permitted.has(id)))onDenied();
+  return permitted;
+}
+function canonicalMixedDraft(draft,locked,invalid,allowImageRefs=false){
+  const blockAllowed=allowImageRefs?privateMixedBlock:mixedBlock;
+  try{
+    if(!closed(draft,['title','duration_seconds','instructions_blocks','grading_config','rows'])||
+       cleanText(draft.title,160)!==draft.title||!safeRev(draft.duration_seconds)||
+       draft.duration_seconds<1||draft.duration_seconds>86400||
+       !Array.isArray(draft.instructions_blocks)||
+       !closed(draft.grading_config,['individual_enabled'])||typeof draft.grading_config.individual_enabled!=='boolean'||
+       !Array.isArray(draft.rows)||draft.rows.length<1||draft.rows.length>200)invalid();
+    if(!draft.instructions_blocks.every(b=>blockAllowed(b)&&(b.type!=='formula'||mixedFormula(b)))||
+       !validate('Version',{...locked.wire,duration_seconds:draft.duration_seconds,
+         instructions_blocks:draft.instructions_blocks,grading_config:draft.grading_config}))invalid();
+    const rows=validateMixedDraftRows(draft.rows,{
+      individualEnabled:draft.grading_config.individual_enabled,
+      validateOrdinary:q=>validate('QuestionWrite',{...q,expected_revision:0}),
+      validateBlock:blockAllowed,ownsAsset:()=>allowImageRefs,validateFormula:mixedFormula,
+    });
+    return Object.freeze({title:draft.title,duration_seconds:draft.duration_seconds,
+      instructions_blocks:Object.freeze(draft.instructions_blocks.map(b=>Object.freeze({...b}))),
+      grading_config:Object.freeze({...draft.grading_config}),rows});
+  }catch{return invalid();}
+}
+async function lockMixedDraft(tx,actor,id){
+  const row=need(await query(tx,`SELECT v.id::text,v.revision::text,v.status,v.wire,d.subject_id,d.title,(v.published_snapshot IS NOT NULL AND v.published_snapshot <> 'null'::jsonb) AS published`+
+    await ownerScope(tx)+' FOR UPDATE OF v',[id,actor.personId,actor.approvedSubjectIds]));
+  if(row.status!=='draft'||row.published===true)fail('VERSION_FROZEN',409);
+  const revision=Number(row.revision);
+  if(row.id!==id||row.published!==false||row.wire?.id!==id||row.wire.status!==row.status||
+     typeof row.revision!=='string'||String(revision)!==row.revision||!safeRev(revision)||row.wire.revision!==revision||
+     !actor.approvedSubjectIds.includes(row.subject_id)||!validate('Version',row.wire))fail('SERVICE_UNAVAILABLE',503);
+  return {revision,subjectId:row.subject_id,wire:row.wire};
+}
+// Private writer: the teacher command injects it explicitly in isolated configurations.
+export async function publishMatchingInTransaction(tx,actor,input,key){
+  const unavailable=()=>fail('SERVICE_UNAVAILABLE',503);
+  if(!tx?.personIds?.includes(actor?.personId)||actor.role!=='teacher')fail('FORBIDDEN',403);
+  if(!closed(input,['format','testId','expectedRevision'])||input.format!==MIXED_FORMAT||
+     !canonicalId(input.testId)||!canonicalId(key)||!safeRev(input.expectedRevision)||
+     input.expectedRevision===Number.MAX_SAFE_INTEGER)mixedInputError();
+  const setup=await query(tx,"SELECT current_user::text AS role,current_setting('transaction_isolation') AS isolation");
+  if(setup.length!==1||setup[0].role!=='ua_cabinet_stage'||setup[0].isolation!=='read committed')unavailable();
+  const row=need(await query(tx,`SELECT v.id::text,v.revision::text,v.status,v.wire,v.published_snapshot,d.subject_id,d.title`+
+    await ownerScope(tx)+' FOR UPDATE OF v',[input.testId,actor.personId,actor.approvedSubjectIds]));
+  const revision=Number(row.revision), wire=row.wire, id=input.testId;
+  if(row.id!==id||!safeRev(revision)||String(revision)!==row.revision||!validate('Version',wire)||
+    wire.id!==id||wire.revision!==revision||wire.status!==row.status)unavailable();
+  const sha=value=>createHash('sha256').update(value).digest('hex');
+  const receiptKey=actor.personId+'/staging/publishMatching/mixed-v1/'+sha(key);
+  const payload=sha(JSON.stringify([MIXED_FORMAT,id,input.expectedRevision]));
+  await query(tx,'SELECT pg_advisory_xact_lock(hashtextextended($1,0))',['ua.teacher.mixed-receipt:'+receiptKey]);
+  const prior=await query(tx,'SELECT payload,response FROM ua_private.staff_receipts WHERE actor_id=$1 AND key=$2',[actor.personId,receiptKey]);
+  if(prior.length>1)unavailable();
+  const next=input.expectedRevision+1;
+  const view=count=>({format:MIXED_FORMAT,id,revision:next,status:'published',questionCount:count});
+  if(prior.length===1){
+    if(prior[0].payload!==payload)fail('IDEMPOTENCY_CONFLICT',409);
+    const stored=row.published_snapshot,p=prior[0].response,count=stored?.question_count;
+    if(row.status!=='published'||revision!==next||stored?.format!=='mixed-exam-publication-v1'||
+       stored.version_id!==id||stored.demo_id!==wire.demo_id||stored.revision!==revision||
+       !Number.isInteger(count)||count<3||count>600||
+       !closed(p,['format','id','revision','status','questionCount'])||
+       p.format!==MIXED_FORMAT||p.id!==id||p.revision!==next||p.status!=='published'||p.questionCount!==count)unavailable();
+    return view(count);
+  }
+  if(row.status!=='draft'||row.published_snapshot!==null)fail('VERSION_FROZEN',409);
+  if(revision!==input.expectedRevision)fail('RESOURCE_REVISION_CONFLICT',409);
+  if(wire.grading_config.individual_enabled!==false)mixedInputError();
+  const rows=(await query(tx,`SELECT id::text,position::text,record FROM ua_private.draft_questions
+    WHERE version_id=$1 ORDER BY position LIMIT 201`,[id])).map(q=>({id:q.id,position:Number(q.position),record:q.record}));
+  const raw={title:row.title,duration_seconds:wire.duration_seconds,instructions_blocks:wire.instructions_blocks,
+    grading_config:wire.grading_config,rows};
+  mixedTree(raw,unavailable,unavailable,true);
+  if(mixedBytes(raw)>MIXED_BYTES)unavailable();
+  const draft=canonicalMixedDraft(raw,{wire},unavailable,true);
+  const ordinary=draft.rows.filter(r=>r.record.type!=='matching').map(r=>r.record);
+  const assets=await requireMixedAssets(tx,actor,[...imageIds(ordinary,draft.instructions_blocks),
+    ...draft.rows.filter(r=>r.record.type==='matching').flatMap(r=>matchingImages(r.record.group))],
+    ()=>fail('NOT_FOUND',404));
+  let snapshot;
+  try{snapshot=prepareMixedExamPublication({version_id:id,demo_id:wire.demo_id,draft_revision:revision,
+    title:draft.title,duration_seconds:draft.duration_seconds,instructions_blocks:draft.instructions_blocks},draft.rows,{
+      individualEnabled:false,validateOrdinary:q=>validate('QuestionWrite',{...q,expected_revision:0}),
+      validateBlock:privateMixedBlock,validateFormula:mixedFormula,ownsAsset:id=>assets.has(id)});
+  }catch{return mixedInputError();}
+  const changed=await query(tx,`UPDATE ua_private.test_versions SET revision=$2,status='published',wire=$3,published_snapshot=$4
+    WHERE id=$1 AND revision=$5 AND status='draft' AND (published_snapshot IS NULL OR published_snapshot='null'::jsonb)
+    RETURNING id::text`,[id,next,{...wire,status:'published',revision:next},snapshot,revision]);
+  if(changed.length!==1||changed[0].id!==id)fail('RESOURCE_REVISION_CONFLICT',409);
+  const response=view(snapshot.question_count);
+  const check=(result,field)=>{if(result.length!==1||result[0][field]!==receiptKey)unavailable();};
+  check(await query(tx,`INSERT INTO ua_private.staff_audit(command_key,actor_id,action,target_id,revision,at_ms)
+    VALUES($1,$2,$3,$4,$5,$6) RETURNING command_key`,[receiptKey,actor.personId,'publishMatching',id,next,tx.now]),'command_key');
+  check(await query(tx,`INSERT INTO ua_private.staff_receipts(actor_id,key,payload,response)
+    VALUES($1,$2,$3,$4) RETURNING key`,[actor.personId,receiptKey,payload,response]),'key');
+  return response;
+}
+export async function runMixedDraftImport(tx,actor,subjectId,input,key,port){
+  const invalid=mixedInputError, unavailable=()=>fail('SERVICE_UNAVAILABLE',503);
+  const bound=()=>fail('BODY_TOO_LARGE',413);
+  if(!closed(input,['format','draft'])||input.format!==MIXED_FORMAT||!canonicalId(key))invalid();
+  mixedTree(input,invalid,bound);
+  if(mixedBytes(input)>MIXED_BYTES)bound();
+  const ids={id:randomUUID(),demo_id:randomUUID(),version_no:1,status:'draft',revision:0};
+  const draft=canonicalMixedDraft(input.draft,{wire:ids},invalid);
+  if(!draft.rows.some(row=>row.record.type==='matching'))invalid();
+  if(mixedBytes({format:MIXED_FORMAT,id:ids.id,revision:0,draft})>MIXED_BYTES)bound();
+  const wire=Object.freeze({...ids,duration_seconds:draft.duration_seconds,
+    instructions_blocks:draft.instructions_blocks,grading_config:draft.grading_config});
+  const validSummary=out=>closed(out,['format','id','revision'])&&out.format===MIXED_FORMAT&&
+    canonicalId(out.id)&&out.revision===0;
+  const authorizeReplay=async out=>{
+    if(!validSummary(out))unavailable();
+    if((await lockMixedDraft(tx,actor,out.id)).subjectId!==subjectId)fail('NOT_FOUND',404);
+  };
+  const receipt=await port(Object.freeze({action:'importTest',tx,actorId:actor.personId,subjectId,commandKey:key,
+    wire,draft}));
+  if(!closed(receipt,['kind','result'])||!['fresh','replay'].includes(receipt.kind)||!validSummary(receipt.result)||
+    (receipt.kind==='fresh'&&receipt.result.id!==wire.id))unavailable();
+  if(receipt.kind==='replay')await authorizeReplay(receipt.result);
+  return {format:MIXED_FORMAT,id:receipt.result.id,revision:0};
+}
+export async function runMixedDraftAppend(tx,actor,input,key,port){
+  const invalid=mixedInputError, bound=()=>fail('BODY_TOO_LARGE',413);
+  if(!closed(input,['format','testId','expectedRevision','group'])||input.format!==MIXED_FORMAT||
+     !canonicalId(input.testId)||!canonicalId(key)||!safeRev(input.expectedRevision)||
+     input.expectedRevision===Number.MAX_SAFE_INTEGER)invalid();
+  mixedTree(input,invalid,bound,true);
+  if(mixedBytes(input)>MIXED_BYTES)bound();
+  let group;
+  try{group=normalizeMatchingQuestion(input.group,b=>privateMixedBlock(b)&&(b.type!=='formula'||mixedFormula(b)));}
+  catch{return invalid();}
+  const locked=await lockMixedDraft(tx,actor,input.testId);
+  if(locked.wire.grading_config.individual_enabled!==false)invalid();
+  await requireMixedAssets(tx,actor,matchingImages(group),()=>fail('NOT_FOUND',404));
+  const plan=rows=>{
+    try{
+      // Existing references remain untouched; all new group references were checked in the scoped lock.
+      return planMatchingAppend(rows,group,{individualEnabled:false,
+        validateOrdinary:q=>validate('QuestionWrite',{...q,expected_revision:0}),
+        validateBlock:privateMixedBlock,ownsAsset:()=>true,validateFormula:mixedFormula});
+    }catch{return invalid();}
+  };
+  const receipt=await port(Object.freeze({action:'appendMatching',tx,actorId:actor.personId,testId:input.testId,
+    subjectId:locked.subjectId,lockedRevision:locked.revision,expectedRevision:input.expectedRevision,commandKey:key,group,plan}));
+  const out=receipt?.result;
+  if(!closed(receipt,['kind','result'])||!['fresh','replay'].includes(receipt.kind)||
+     !closed(out,['format','id','revision','firstNumber','lastNumber'])||out.format!==MIXED_FORMAT||
+     out.id!==input.testId||out.revision!==input.expectedRevision+1||
+     !safeRev(out.firstNumber)||out.firstNumber<1||out.lastNumber!==out.firstNumber+2||out.lastNumber>600||
+     (receipt.kind==='fresh'?input.expectedRevision!==locked.revision:out.revision>locked.revision))
+    fail('SERVICE_UNAVAILABLE',503);
+  return {format:MIXED_FORMAT,id:out.id,revision:out.revision,firstNumber:out.firstNumber,lastNumber:out.lastNumber};
+}
+export async function runMixedDraftTransport(tx,actor,action,input,key,port){
+  const update=action==='updateDraft', invalid=mixedInputError;
+  const unavailable=()=>fail('SERVICE_UNAVAILABLE',503);
+  const bound=()=>fail('BODY_TOO_LARGE',413);
+  if(!closed(input,update?['format','testId','expectedRevision','draft']:['format','testId'])||
+     input.format!==MIXED_FORMAT||!canonicalId(input.testId)||
+     (update&&(!safeRev(input.expectedRevision)||input.expectedRevision===Number.MAX_SAFE_INTEGER||!canonicalId(key))))invalid();
+  const locked=await lockMixedDraft(tx,actor,input.testId);
+  // The native port may validate stored rows only against this authenticated, locked draft.
+  const validateStoredDraft=value=>{
+    mixedTree(value,unavailable,unavailable,!update);
+    if(mixedBytes(value)>MIXED_BYTES)unavailable();
+    const checked=canonicalMixedDraft(value,locked,unavailable,!update);
+    if(mixedBytes(checked)>MIXED_BYTES)unavailable();
+    return checked;
+  };
+  const context={action,tx,actorId:actor.personId,testId:input.testId,subjectId:locked.subjectId,lockedRevision:locked.revision,validateStoredDraft};
+  if(update){
+    mixedTree(input,invalid,bound);
+    if(mixedBytes(input)>MIXED_BYTES)bound();
+    const draft=canonicalMixedDraft(input.draft,locked,invalid);
+    const receipt=await port(Object.freeze({...context,commandKey:key,expectedRevision:input.expectedRevision,draft}));
+    if(!closed(receipt,['kind','result'])||!['fresh','replay'].includes(receipt.kind))unavailable();
+    const out=receipt.result;
+    if(!closed(out,['format','id','revision'])||out.format!==MIXED_FORMAT||out.id!==input.testId||
+       !safeRev(out.revision)||out.revision!==input.expectedRevision+1||
+       (receipt.kind==='fresh'?input.expectedRevision!==locked.revision:out.revision>locked.revision))unavailable();
+    return {format:MIXED_FORMAT,id:input.testId,revision:out.revision};
+  }
+  const out=await port(Object.freeze(context));
+  if(!closed(out,['format','id','revision','draft'])||out.format!==MIXED_FORMAT||out.id!==input.testId||
+     out.revision!==locked.revision)unavailable();
+  mixedTree(out,unavailable,unavailable,true);
+  if(mixedBytes(out)>MIXED_BYTES)unavailable();
+  const draft=canonicalMixedDraft(out.draft,locked,unavailable,true);
+  const ordinary=draft.rows.filter(row=>row.record.type!=='matching').map(row=>row.record);
+  await requireMixedAssets(tx,actor,[...imageIds(ordinary,draft.instructions_blocks),
+    ...draft.rows.filter(row=>row.record.type==='matching').flatMap(row=>matchingImages(row.record.group))],unavailable);
+  const normalized={format:MIXED_FORMAT,id:input.testId,revision:locked.revision,draft};
+  if(mixedBytes(normalized)>MIXED_BYTES)unavailable();
+  return normalized;
+}
+
+export async function ownedTest(tx,actor,id,lock=false,{rejectTyped=false}={}){
   const row=need(await query(tx,'SELECT v.wire,v.published_snapshot,d.subject_id,d.title'+await ownerScope(tx)+(lock?' FOR UPDATE OF v':''),
     [needId(id),actor.personId,actor.approvedSubjectIds]));
+  requireOrdinarySnapshot(row.published_snapshot);
   // Publication pins the validated authored questions. Reopening/assigning a published version
   // can reuse that same snapshot; drafts still read the editable canonical rows.
   const qs=row.published_snapshot?.questions??(await query(tx,'SELECT record FROM ua_private.draft_questions WHERE version_id=$1 ORDER BY position',[id])).map(q=>q.record);
+  if(rejectTyped&&!row.published_snapshot)rejectTypedDraftRows(qs);
   const s=context(),t={subjectId:row.subject_id,teacherPersonId:actor.personId,wire:row.wire,questionIds:qs.map(q=>q.id),questions:Object.fromEntries(qs.map(q=>[q.id,q]))};
   if(row.published_snapshot)t.publishedSnapshot={...row.published_snapshot,test:decodePublished(row.published_snapshot.test)};
   s.versions[id]=t;s.demos[t.wire.demo_id]={title:row.title,subjectId:t.subjectId};
   await ownImages(tx,s,actor.personId,imageIds(qs,t.wire.instructions_blocks));
   return {s,t,qs,title:row.title};
 }
-export async function publish(tx,actor,id){
-  const {s,t,title}=await ownedTest(tx,actor,id,true);
+export async function publish(tx,actor,id,loaded){
+  const {s,t,title,qs}=loaded??await ownedTest(tx,actor,id,true,{rejectTyped:true});
   if(t.wire.status!=='published'){
+    rejectTypedDraftRows(qs);
     const rev=t.wire.revision;
     publishDraft(s,t,{expected_revision:rev,reason:'O‘qituvchi nashri'},'publish','publish',actor.personId,tx.now,validate,
       asset=>verifyTeacherImage(s,actor,asset));
@@ -147,4 +423,114 @@ export async function assign(tx,actor,g,testId,startsAt){
   const ids=imageIds(t.publishedSnapshot.questions.map(({prompt_blocks,options})=>({prompt_blocks,options})));
   if(ids.length)await query(tx,'INSERT INTO ua_cabinet.assignment_media SELECT $1,unnest($2::uuid[])',[a.id,ids]);
   return {id:a.id,title,groupId:g.id,testId,opensAt:record.admission.opensAt,closesAt:record.admission.closesAt,timezone:a.timezone};
+}
+
+/** Private, not routed: assign an immutable matching publication using the current server roster. */
+export async function assignMatchingInTransaction(tx,actor,input,key){
+  const unavailable=()=>fail('SERVICE_UNAVAILABLE',503);
+  if(actor?.role!=='teacher'||!tx?.personIds?.includes(actor.personId))fail('FORBIDDEN',403);
+  const fields=['format','testId','groupId','expectedRevision'];
+  if(input&&Object.hasOwn(input,'startsAt'))fields.push('startsAt');
+  if(!closed(input,fields)||input.format!==MIXED_FORMAT||!canonicalId(input.testId)||!canonicalId(input.groupId)||
+    !canonicalId(key)||!safeRev(input.expectedRevision)||input.expectedRevision<1||
+    (fields.includes('startsAt')&&!Number.isSafeInteger(input.startsAt)))mixedInputError();
+  const setup=await query(tx,"SELECT current_user::text AS role,current_setting('transaction_isolation') AS isolation");
+  if(setup.length!==1||setup[0].role!=='ua_cabinet_stage'||setup[0].isolation!=='read committed')unavailable();
+  if(!await matchingAttemptSchemaReady(tx))fail('MATCHING_SCHEMA_UNAVAILABLE',503);
+  const {groupId,testId,expectedRevision,startsAt}=input;
+  // Match the cabinet's lock order: group request, active group, then version.
+  const g=need(await query(tx,`SELECT id::text,subject_id FROM ua_cabinet.group_requests
+    WHERE id=$1 AND active_group_id=id AND teacher_id=$2 AND subject_id=ANY($3::text[]) FOR UPDATE`,
+    [groupId,actor.personId,actor.approvedSubjectIds]));
+  const group=need(await query(tx,"SELECT status FROM ua_private.groups WHERE id=$1 FOR UPDATE",[g.id]));
+  if(group.status!=='active')fail('GROUP_ARCHIVED',409);
+  need(await query(tx,`SELECT 1 FROM ua_private.staff_group_scope
+    WHERE person_id=$1 AND group_id=$2 AND revoked_at_ms IS NULL FOR SHARE`,[actor.personId,g.id]));
+  const row=need(await query(tx,`SELECT v.id::text,v.demo_id::text,v.revision::text,v.status,v.published_snapshot,d.subject_id`+
+    await ownerScope(tx)+' FOR UPDATE OF v',[testId,actor.personId,actor.approvedSubjectIds]));
+  if(row.subject_id!==g.subject_id)fail('NOT_FOUND',404);
+  if(row.status!=='published')fail('TEST_NOT_PUBLISHED',409);
+  if(row.published_snapshot?.format!=='mixed-exam-publication-v1')fail('TEST_FORMAT_UNSUPPORTED',409);
+  if(row.revision!==String(expectedRevision))fail('RESOURCE_REVISION_CONFLICT',409);
+  let snapshot;
+  try {
+    mixedTree(row.published_snapshot,unavailable,unavailable,true);
+    if(mixedBytes(row.published_snapshot)>MIXED_BYTES+4096)unavailable();
+    snapshot=readMixedExamPublication(row.published_snapshot,{versionId:row.id,demoId:row.demo_id,revision:expectedRevision},{
+      individualEnabled:false,validateOrdinary:q=>validate('QuestionWrite',{...q,expected_revision:0}),
+      validateBlock:privateMixedBlock,validateFormula:mixedFormula,ownsAsset:()=>true});
+  }catch{return unavailable();}
+  const sha=value=>createHash('sha256').update(value).digest('hex');
+  const receiptKey=actor.personId+'/staging/assignMatching/mixed-v1/'+sha(key);
+  const payload=sha(JSON.stringify([MIXED_FORMAT,groupId,testId,expectedRevision,startsAt??null]));
+  await query(tx,'SELECT pg_advisory_xact_lock(hashtextextended($1,0))',['ua.teacher.mixed-receipt:'+receiptKey]);
+  const prior=await query(tx,'SELECT payload,response FROM ua_private.staff_receipts WHERE actor_id=$1 AND key=$2',[actor.personId,receiptKey]);
+  if(prior.length>1)unavailable();
+  if(prior.length===1&&prior[0].payload!==payload)fail('IDEMPOTENCY_CONFLICT',409);
+  const saved=await query(tx,`SELECT id::text,version_id::text,record->>'format' AS format,
+    record#>'{published,revision}' AS revision,record#>'{admission,opensAt}' AS "opensAt",
+    record#>'{admission,closesAt}' AS "closesAt",record#>>'{reviewGate,timezone}' AS timezone
+    FROM ua_private.assignments WHERE group_id=$1 AND demo_id=$2`,[g.id,row.demo_id]);
+  const view=(id,opensAt,closesAt,timezone)=>({format:MIXED_FORMAT,id,title:snapshot.title,groupId,testId,
+    publicationRevision:expectedRevision,opensAt,closesAt,timezone});
+  if(prior.length===1){
+    const a=saved[0], p=prior[0].response;
+    if(saved.length!==1||a.format!=='mixed-assignment-v1'||a.version_id!==testId||a.revision!==expectedRevision||
+      !canonicalId(a.id)||!safeRev(a.opensAt)||!safeRev(a.closesAt)||a.opensAt>=a.closesAt||a.timezone!==cabinetTimezone)unavailable();
+    const result=view(a.id,a.opensAt,a.closesAt,a.timezone);
+    if(!closed(p,Object.keys(result))||Object.keys(result).some(k=>result[k]!==p[k]))unavailable();
+    return result;
+  }
+  if(saved.length)fail('ASSIGNMENT_CONFLICT',409);
+  const {opens_at,closes_at,timezone}=assignmentSchedule(tx.now,startsAt);
+  const roster=await query(tx,`SELECT p.id::text FROM ua_private.memberships m JOIN ua_private.people p ON p.id=m.person_id
+    WHERE m.active AND m.affinity_group_id=$1 AND p.enabled AND 'student'=ANY(p.roles)
+    AND p.profile->'registration_complete'='true'::jsonb AND p.profile->>'active_group_id'=$1::uuid::text
+    ORDER BY p.id FOR SHARE OF m,p NOWAIT`,[g.id]);
+  if(!roster.length)fail('EMPTY_GROUP',409);
+  const ids=roster.map(p=>p.id);
+  if(ids.some(id=>!canonicalId(id))||new Set(ids).size!==ids.length)unavailable();
+  const visible=await requireMixedAssets(tx,actor,snapshot.learner_asset_ids,unavailable);
+  const id=randomUUID(), opensAt=Date.parse(opens_at), closesAt=Date.parse(closes_at);
+  const record={format:'mixed-assignment-v1',cancelled:false,
+    published:{format:'mixed-publication-pointer-v1',demoId:row.demo_id,versionId:testId,revision:expectedRevision},
+    admission:{assignmentId:id,groupId:g.id,opensAt,closesAt},
+    reviewGate:{id:randomUUID(),status:'blocked',revision:0,barrier_revision:0,barrier_complete:false,
+      eligible_unresolved_count:ids.length,active_count:0,recovery_ready_count:0,timezone,
+      first_opened_at:null,opens_at:null,closes_at:null}};
+  // The assignment points at the publication row; it does not duplicate private answer keys.
+  const check=(rows,field,expected)=>{
+    const ids=new Set(expected);
+    if(rows.length!==ids.size||new Set(rows.map(r=>r[field])).size!==ids.size||
+      rows.some(r=>!ids.has(r[field])))unavailable();
+  };
+  check(await query(tx,`INSERT INTO ua_private.assignments(id,group_id,demo_id,version_id,revision,record)
+    VALUES($1,$2,$3,$4,0,$5) RETURNING id::text`,[id,g.id,row.demo_id,testId,record]),'id',[id]);
+  check(await query(tx,`INSERT INTO ua_private.grants(person_id,assignment_id,rostered,grant_epoch)
+    SELECT m.person_id,$1,true,m.epoch FROM ua_private.memberships m WHERE m.person_id=ANY($2::uuid[])
+    RETURNING person_id::text`,[id,ids]),'person_id',ids);
+  if(visible.size)check(await query(tx,`INSERT INTO ua_cabinet.assignment_media(assignment_id,asset_id)
+    SELECT $1,unnest($2::uuid[]) RETURNING asset_id::text`,[id,[...visible]]),'asset_id',[...visible]);
+  const result=view(id,opensAt,closesAt,timezone);
+  check(await query(tx,`INSERT INTO ua_private.staff_audit(command_key,actor_id,action,target_id,revision,at_ms)
+    VALUES($1,$2,$3,$4,0,$5) RETURNING command_key`,[receiptKey,actor.personId,'assignMatching',id,tx.now]),'command_key',[receiptKey]);
+  check(await query(tx,`INSERT INTO ua_private.staff_receipts(actor_id,key,payload,response)
+    VALUES($1,$2,$3,$4) RETURNING key`,[actor.personId,receiptKey,payload,result]),'key',[receiptKey]);
+  return result;
+}
+
+/** Read only the immutable published version selected by an already scoped assignment. */
+export async function readMatchingPublicationForAttempt(tx,pin){
+  const unavailable=()=>fail('SERVICE_UNAVAILABLE',503);
+  const rows=await query(tx,`SELECT published_snapshot FROM ua_private.test_versions
+    WHERE id=$1 AND demo_id=$2 AND revision=$3 AND status='published'`,[pin.versionId,pin.demoId,pin.revision]);
+  if(rows.length!==1)unavailable();
+  const stored=rows[0].published_snapshot;
+  const validators={individualEnabled:false,validateOrdinary:q=>validate('QuestionWrite',{...q,expected_revision:0}),
+    validateBlock:privateMixedBlock,validateFormula:mixedFormula,ownsAsset:()=>true};
+  try{
+    mixedTree(stored,unavailable,unavailable,true);
+    if(mixedBytes(stored)>MIXED_BYTES+4096)unavailable();
+    return {snapshot:readMixedExamPublication(stored,pin,validators),validators};
+  }catch{return unavailable();}
 }
