@@ -49,9 +49,10 @@ async function createImportedDraft(tx,{actorId,subjectId,commandKey,wire,draft})
     VALUES($1,$2,$3,$4) RETURNING key`,[actorId,key,digest,result]),'key',key);
   return {kind:'fresh',result};
 }
-async function appendMatching(tx,row,{actorId,testId,lockedRevision,expectedRevision,commandKey,group,plan,currentRows}){
-  const key=actorId+'/staging/appendMatching/mixed-v1/'+sha(commandKey);
-  const digest=sha(canonical({format:type,testId,expectedRevision,group}));
+async function changeMatching(tx,row,{action,actorId,testId,lockedRevision,expectedRevision,commandKey,group,groupId,plan,currentRows}){
+  const remove=action==='removeMatching';
+  const key=actorId+'/staging/'+action+'/mixed-v1/'+sha(commandKey);
+  const digest=sha(canonical({format:type,testId,expectedRevision,...(remove?{groupId}:{group})}));
   await query(tx,'SELECT pg_advisory_xact_lock(hashtextextended($1,0))',['ua.teacher.mixed-receipt:'+key]);
   const prior=await query(tx,'SELECT payload,response FROM ua_private.staff_receipts WHERE actor_id=$1 AND key=$2',[actorId,key]);
   if(prior.length>1)fail('RESPONSE_INVARIANT_FAILED',500);
@@ -60,19 +61,27 @@ async function appendMatching(tx,row,{actorId,testId,lockedRevision,expectedRevi
     return {kind:'replay',result:prior[0].response};
   }
   if(lockedRevision!==expectedRevision)fail('RESOURCE_REVISION_CONFLICT',409);
-  const {appendedRow,firstNumber,lastNumber}=plan(await currentRows());
-  if(appendedRow?.id!==group.id)fail('RESPONSE_INVARIANT_FAILED',500);
-  const inserted=await query(tx,`INSERT INTO ua_private.draft_questions(version_id,id,position,record)
-    VALUES($1,$2,$3,$4) RETURNING id::text`,[testId,appendedRow.id,appendedRow.position,appendedRow.record]);
-  if(inserted.length!==1||inserted[0].id!==appendedRow.id)fail('RESPONSE_INVARIANT_FAILED',500);
+  let numbers;
+  if(remove){
+    // The version is locked. Remove only the selected last matching block, never ordinary rows.
+    const deleted=await query(tx,"DELETE FROM ua_private.draft_questions q WHERE q.version_id=$1 AND q.id=$2 AND q.record->>'type'='matching' AND q.record->'version'='1'::jsonb AND q.position=(SELECT max(p.position) FROM ua_private.draft_questions p WHERE p.version_id=$1) AND EXISTS(SELECT 1 FROM ua_private.draft_questions p WHERE p.version_id=$1 AND p.id<>$2) RETURNING q.id::text",[testId,groupId]);
+    if(deleted.length!==1||deleted[0].id!==groupId)fail('MATCHING_REMOVE_UNAVAILABLE',409);
+    numbers={groupId};
+  }else{
+    const {appendedRow,firstNumber,lastNumber}=plan(await currentRows());
+    if(appendedRow?.id!==group.id)fail('RESPONSE_INVARIANT_FAILED',500);
+    const inserted=await query(tx,'INSERT INTO ua_private.draft_questions(version_id,id,position,record) VALUES($1,$2,$3,$4) RETURNING id::text',[testId,appendedRow.id,appendedRow.position,appendedRow.record]);
+    if(inserted.length!==1||inserted[0].id!==appendedRow.id)fail('RESPONSE_INVARIANT_FAILED',500);
+    numbers={firstNumber,lastNumber};
+  }
   const next=lockedRevision+1;
   const updated=await query(tx,`UPDATE ua_private.test_versions SET revision=$2,wire=$3
     WHERE id=$1 AND revision=$4 AND status='draft' AND (published_snapshot IS NULL OR published_snapshot='null'::jsonb) RETURNING id::text`,
     [testId,next,{...row.wire,revision:next},lockedRevision]);
   if(updated.length!==1||updated[0].id!==testId)fail('RESOURCE_REVISION_CONFLICT',409);
-  const result={...summary(testId,next),firstNumber,lastNumber};
+  const result={...summary(testId,next),...numbers};
   const audit=await query(tx,`INSERT INTO ua_private.staff_audit(command_key,actor_id,action,target_id,revision,at_ms)
-    VALUES($1,$2,$3,$4,$5,$6) RETURNING command_key`,[key,actorId,'appendMatching',testId,next,tx.now]);
+    VALUES($1,$2,$3,$4,$5,$6) RETURNING command_key`,[key,actorId,action,testId,next,tx.now]);
   if(audit.length!==1||audit[0].command_key!==key)fail('RESPONSE_INVARIANT_FAILED',500);
   const receipt=await query(tx,`INSERT INTO ua_private.staff_receipts(actor_id,key,payload,response)
     VALUES($1,$2,$3,$4) RETURNING key`,[actorId,key,digest,result]);
@@ -80,13 +89,13 @@ async function appendMatching(tx,row,{actorId,testId,lockedRevision,expectedRevi
   return {kind:'fresh',result};
 }
 export function createMixedDraftPostgresPort() {
-  return async function run({action,tx,actorId,testId,subjectId,lockedRevision,commandKey,expectedRevision,draft,validateStoredDraft,wire:importWire,group,plan}) {
-    if(!tx?.personIds?.includes(actorId) || !['readDraft','updateDraft','importTest','appendMatching'].includes(action)) fail('FORBIDDEN',403);
+  return async function run({action,tx,actorId,testId,subjectId,lockedRevision,commandKey,expectedRevision,draft,validateStoredDraft,wire:importWire,group,groupId,plan}) {
+    if(!tx?.personIds?.includes(actorId) || !['readDraft','updateDraft','importTest','appendMatching','removeMatching'].includes(action)) fail('FORBIDDEN',403);
     const unavailable=()=>fail('SERVICE_UNAVAILABLE',503);
     const mode=await query(tx,"SELECT current_user::text AS role,current_setting('transaction_isolation') AS isolation");
     if(mode.length!==1 || mode[0].role!=='ua_cabinet_stage' || mode[0].isolation!=='read committed') unavailable();
     if(action==='importTest')return createImportedDraft(tx,{actorId,subjectId,commandKey,wire:importWire,draft});
-    if(typeof (action==='appendMatching'?plan:validateStoredDraft)!=='function') unavailable();
+    if(action!=='removeMatching'&&typeof (action==='appendMatching'?plan:validateStoredDraft)!=='function') unavailable();
     // The caller's current approved scope and version lock are prerequisites.
     // Repeat the bound metadata check, never perform a raw lookup by version alone.
     const metadata=await query(tx,`SELECT v.id::text,v.revision::text,v.status,v.wire,d.subject_id,d.title
@@ -103,7 +112,7 @@ export function createMixedDraftPostgresPort() {
     const currentRows=async(limit=null)=> (await query(tx,`SELECT id::text,position::text,record
       FROM ua_private.draft_questions WHERE version_id=$1 ORDER BY position${limit===200?' LIMIT 200':''}`,[testId]))
       .map(q=>({id:q.id,position:number(q.position),record:q.record}));
-    if(action==='appendMatching')return appendMatching(tx,row,{actorId,testId,lockedRevision,expectedRevision,commandKey,group,plan,
+    if(['appendMatching','removeMatching'].includes(action))return changeMatching(tx,row,{action,actorId,testId,lockedRevision,expectedRevision,commandKey,group,groupId,plan,
       currentRows:()=>currentRows(200)});
     const authored=async()=> {
       const value={title:row.title,duration_seconds:row.wire.duration_seconds,

@@ -98,3 +98,20 @@ test('explicit typed publication uses the confirmed revision and replays the sam
   assert.equal(flow.state().published,true);
 });
 
+
+test('undo retries the exact request after uncertainty and retains the ordinary rows',async()=>{
+  const testId=id(432),groupId=id(433),ordinary={id:id(434),record:{}},typed={id:groupId,record:{type:'matching'}};
+  const data={format:'mixed-v1',id:testId,revision:5,draft:{rows:[ordinary,typed],grading_config:{individual_enabled:false}}};
+  const calls=[];let seq=600;
+  const flow=createMatchingAppendFlow({removeEnabled:true,makeKey:()=>id(++seq),request:async(path,body,key)=>{
+    if(path==='commands/readDraft')return data;
+    assert.equal(path,'commands/removeMatching');calls.push({body,key});
+    assert.deepEqual(body,{format:'mixed-v1',testId,groupId,expectedRevision:5});
+    if(calls.length===1)throw Object.assign(Error('Uncertain'),{uncertain:true});
+    data.revision=6;data.draft.rows.pop();
+    return {format:'mixed-v1',id:testId,groupId,revision:6};
+  }});
+  await flow.open(testId);await assert.rejects(flow.remove(),/Uncertain/);assert.equal(flow.reset(),false);
+  assert.equal(await flow.remove(),true);assert.deepEqual(calls[0],calls[1]);
+  assert.deepEqual(data.draft.rows,[ordinary]);assert.equal(flow.state().canRemove,false);
+});

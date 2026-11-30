@@ -4,10 +4,10 @@ import {createHash,randomBytes,randomUUID} from 'node:crypto';
 import {fail} from '../supabase/functions/univeracademy-api/fault.ts';
 import {parseTeacherTestText} from './teacher-pilot-text-import.mjs';
 import {cleanText,editableDraft,requireEditable} from './teacher-pilot-import.mjs';
-import {query,need,needId,groupView,createDraft,saveDraft,publish,assign,preview,ownedTest,requireOwnedTest,archivedFilter,runMixedDraftTransport,runMixedDraftImport,runMixedDraftAppend} from './teacher-staging-content.mjs';
+import {query,need,needId,groupView,createDraft,saveDraft,publish,assign,preview,ownedTest,requireOwnedTest,archivedFilter,runMixedDraftTransport,runMixedDraftImport,runMixedDraftAppend,runMixedDraftRemove} from './teacher-staging-content.mjs';
 import {dashboard,expireVisible,displayName} from './teacher-staging-dashboard.mjs';
 const hash=s=>createHash('sha256').update(s).digest('hex');
-const actions={teacher:new Set(['dashboard','previewText','availableStudents','createGroup','addMember','removeMember','createInvite','sendInvite','importTest','readDraft','updateDraft','appendMatching','publishMatching','assignMatching','previewTest','publishTest','assignTest','deleteGroup','deleteTest','readMedia','putMedia','requestAccountDeletion']),
+const actions={teacher:new Set(['dashboard','previewText','availableStudents','createGroup','addMember','removeMember','createInvite','sendInvite','importTest','readDraft','updateDraft','appendMatching','removeMatching','publishMatching','assignMatching','previewTest','publishTest','assignTest','deleteGroup','deleteTest','readMedia','putMedia','requestAccountDeletion']),
  student:new Set(['dashboard','acceptInvite','startAttempt','saveAnswer','submitAttempt','resumeAttempt','readMedia']),admin:new Set(['dashboard','approveGroup']),owner:new Set(['dashboard','findStudent','assignTeacher'])};
 const attemptActions=new Set(['startAttempt','saveAnswer','submitAttempt','resumeAttempt']);
 function canonical(v){return JSON.stringify(v,(_,x)=>x && typeof x==='object'&&!Array.isArray(x)?Object.fromEntries(Object.keys(x).sort().map(k=>[k,x[k]])):x);}
@@ -365,9 +365,9 @@ export async function runStagingPilot(tx,identity,action,input={},key,mixedDraft
     if(actor.role!=='teacher'||typeof mixedPublishPort!=='function')fail('NOT_FOUND',404);
     return mixedPublishPort(tx,actor,input,key);
   }
-  if(action==='appendMatching'){
+  if(['appendMatching','removeMatching'].includes(action)){
     if(actor.role!=='teacher'||typeof mixedDraftPort!=='function')fail('NOT_FOUND',404);
-    return runMixedDraftAppend(tx,actor,input,key,mixedDraftPort);
+    return (action==='appendMatching'?runMixedDraftAppend:runMixedDraftRemove)(tx,actor,input,key,mixedDraftPort);
   }
   if(actor.role==='teacher'&&(action==='readDraft'||action==='updateDraft'||action==='importTest')&&Object.hasOwn(input,'format')){
     if(Object.getOwnPropertyDescriptor(input,'format')?.value!=='mixed-v1')fail('VALIDATION_ERROR',422);

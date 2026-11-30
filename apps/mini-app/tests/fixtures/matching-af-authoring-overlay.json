@@ -1,0 +1,60 @@
+{
+  "format_version": 1,
+  "base_commit": "8c7821081d1869d176ad45893248a86401e0e8e4",
+  "files": [
+    {
+      "path": "runtime/teacher-matching-append-pilot.mjs",
+      "previous_sha256": "2f4af9a693cd2772bcc415bc9bfd52372c4e416190e84e56c6290a017d3f87da",
+      "bytes": 2271,
+      "sha256": "8079cb6c8f294e769791590e62eb2a8cbcf32dbd34c1988e9ebde9549a09a5bf"
+    },
+    {
+      "path": "runtime/teacher-cabinet-api.mjs",
+      "previous_sha256": "77f0c5f007f73f10b92b0cdf5404b78c5fca6b97500114bd1788f09603d890b0",
+      "bytes": 15186,
+      "sha256": "e67d470460ab4e676502f598b9b90181341e09eda2ab8d3e4c8a3587ea4243e4"
+    },
+    {
+      "path": "runtime/teacher-staging-store.mjs",
+      "previous_sha256": "91575db7235064cc48096023d9dfd13bf5d256b1a2e3918511d909e86576dede",
+      "bytes": 31079,
+      "sha256": "1db381b24151029e1ae5580f8fa2bef73a13fbe2f46d9321b4160bacc17c834e"
+    },
+    {
+      "path": "apps/mini-app/teacher-entrance/staff-transport.mjs",
+      "previous_sha256": "6e298b3ea06f98b8063dd27ccfbd78ce97ff764530e8f92277d66526e2272b07",
+      "bytes": 7852,
+      "sha256": "aa80086c372764d02b66001f6101082ad91f62f24cf2e53ba15925711dfacddd"
+    },
+    {
+      "path": "apps/mini-app/teacher-entrance/staff-views.mjs",
+      "previous_sha256": "2ade0fc60b88b131b984d46280f45e8df002d10bf07ecf97d7ed7fcbb2f62e4d",
+      "bytes": 5342,
+      "sha256": "39228c8cc6fcc9d6c2e5d537db02289a1a7a48992dd0a71ab764ccb03a593f74"
+    },
+    {
+      "path": "apps/teacher-web/src/workspace.mjs",
+      "previous_sha256": "0ede0d60cb90d761b407b271e1a31a78b35af0034a2fef2cbe1f190f2e4eff0c",
+      "bytes": 41208,
+      "sha256": "12ca265a3342b3a1acff514ac42f5939775bc8dc8344165768782d85dd8fe248"
+    },
+    {
+      "path": "runtime/teacher-staging-content.mjs",
+      "previous_sha256": "81f23f53d5f727949d0be99a41decef4c212af66c7b7c553f90c5f1f05af943c",
+      "bytes": 40199,
+      "sha256": "df22324c2e63d6f92f651c6adeaaa8c5cb6551ac6be3afae30d8fb9b8fbf9690"
+    },
+    {
+      "path": "runtime/teacher-mixed-draft-postgres.mjs",
+      "previous_sha256": "86f7db75247ddc20c03950c9ba0fad423d1a07fbf317bbdb46707f39b3ae667a",
+      "bytes": 12388,
+      "sha256": "190ef4349c54e80f4853d367af6d6556d12defaa4aac8513deaa3a21158b0d24"
+    },
+    {
+      "path": "apps/teacher-web/src/matching-append-panel.mjs",
+      "previous_sha256": "ec6ee945e8f6393add89891b55edf75f0e249e8b52b53f456a8cc27243b5c161",
+      "bytes": 14788,
+      "sha256": "5dede5bb2e39b6784aa0279b047cbc4c2637325f91248bb720d4f1c65801d172"
+    }
+  ]
+}

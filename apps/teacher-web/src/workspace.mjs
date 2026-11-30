@@ -770,8 +770,9 @@ export function mountTeacherWorkspace(root, options) {
       if(disposed)return;
       matchingPane=mountMatchingAppend(el('edit-saved'),{
         request,upload,publishEnabled:Object.getOwnPropertyDescriptor(options,'matchingPublishEnabled')?.value===true,
-        canTarget:id=>(options.matchingAppendTestId===undefined||
-          id===options.matchingAppendTestId&&dashboard?.matchingAppendTestId===id)&&!disposed&&id!==editingId&&!writing&&!drafts?.read?.(id)&&
+        removeEnabled:options.matchingDraftAuthoringEnabled===true,
+        canTarget:id=>(options.matchingDraftAuthoringEnabled===true?dashboard?.matchingDraftAuthoringEnabled===true:
+          options.matchingAppendTestId===undefined||id===options.matchingAppendTestId&&dashboard?.matchingAppendTestId===id)&&!disposed&&id!==editingId&&!writing&&!drafts?.read?.(id)&&
           activeTab==='drafts'&&el('saved-test').value===id&&
           dashboard?.tests.some(test=>test.id===id&&test.status==='draft'),
         onSaved:()=>{void refresh();},

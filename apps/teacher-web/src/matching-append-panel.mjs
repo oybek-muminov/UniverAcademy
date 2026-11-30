@@ -6,8 +6,8 @@ const blocks=(text,formula='')=>[
   ...(text.trim()?[{type:'text',markdown:text.trim()}]:[]),
   ...(formula.trim()?[{type:'formula',latex:formula.trim(),display:'block'}]:[]),
 ];
-export function createMatchingAppendFlow({request,upload,publishEnabled=false,makeKey=()=>crypto.randomUUID()}){
-  let target,pending,busy=false,disposed=false,receipt,publishRequest,publishReady,published;
+export function createMatchingAppendFlow({request,upload,publishEnabled=false,removeEnabled=false,makeKey=()=>crypto.randomUUID()}){
+  let target,pending,busy=false,disposed=false,receipt,publishRequest,publishReady,published,removeRequest;
   const check=()=>{if(disposed)fail('Oyna yopildi.');};
   const next=()=>{const value=makeKey();if(!uuid(value))fail('So‘rovni boshlashda xato.');return value;};
   const read=async id=>{
@@ -18,24 +18,25 @@ export function createMatchingAppendFlow({request,upload,publishEnabled=false,ma
       fail('Qoralamani ochib bo‘lmadi yoki uning baholash turi mos emas.');
     return data;
   };
+  const lastBlock=data=>{const rows=data.draft.rows,last=rows.at(-1);return rows.length>1&&last?.record?.type==="matching"&&uuid(last.id)?last.id:undefined;};
   async function open(id){
     check();
     if(busy||pending||!uuid(id))return;
     busy=true;
-    try{const data=await read(id);target={id,revision:data.revision};receipt=null;
+    try{const data=await read(id);target={id,revision:data.revision,lastMatching:lastBlock(data)};receipt=null;
       publishReady=data.draft.rows.some(row=>row.record?.type==='matching')?data.revision:undefined;}
     finally{busy=false;}
   }
   async function save(form){
     check();
-    if(!target||busy||publishRequest||published)return;
+    if(!target||busy||publishRequest||removeRequest||published)return;
     busy=true;
     try{
       if(receipt){
         const data=await read(target.id);
         if(data.revision<receipt.revision||!data.draft.rows.some(row=>row.id===receipt.groupId&&row.record?.type==='matching'))
           fail('Saqlangan blokni hali o‘qib bo‘lmadi.');
-        publishReady=data.revision;
+        publishReady=data.revision;target.lastMatching=lastBlock(data);
         const {firstNumber,lastNumber}=receipt;
         return {firstNumber,lastNumber};
       }
@@ -81,13 +82,42 @@ export function createMatchingAppendFlow({request,upload,publishEnabled=false,ma
       const data=await read(target.id);
       if(data.revision<receipt.revision||!data.draft.rows.some(row=>row.id===receipt.groupId&&row.record?.type==='matching'))
         fail('Saqlangan blokni hali o‘qib bo‘lmadi.');
-      publishReady=data.revision;
+      publishReady=data.revision;target.lastMatching=lastBlock(data);
       return {firstNumber,lastNumber};
+    }finally{busy=false;}
+  }
+  async function remove(){
+    check();
+    if(removeEnabled!==true||!target?.lastMatching||busy||pending||publishRequest||published)return;
+    busy=true;
+    try{
+      removeRequest??={key:next(),body:Object.freeze({format,testId:target.id,expectedRevision:publishReady??target.revision,groupId:target.lastMatching}),unknown:false};
+      let result;
+      try{result=await request("commands/removeMatching",removeRequest.body,removeRequest.key);}
+      catch(error){
+        if(!removeRequest.unknown&&error?.uncertain!==true&&Number.isInteger(error?.status)&&error.status>=400&&error.status<500){
+          removeRequest=undefined;target.lastMatching=undefined;
+        }else removeRequest.unknown=true;
+        throw error;
+      }
+      check();
+      const sent=removeRequest.body;
+      if(!result||Object.keys(result).sort().join(",")!=="format,groupId,id,revision"||result.format!==format||
+        result.id!==sent.testId||result.groupId!==sent.groupId||result.revision!==sent.expectedRevision+1){
+        removeRequest.unknown=true;fail("Server javobi tasdiqlanmadi.");
+      }
+      removeRequest.unknown=true;
+      const data=await read(sent.testId);
+      if(data.revision<result.revision||data.draft.rows.some(row=>row.id===sent.groupId))fail("O‘chirishni qayta tekshiring.");
+      target={id:sent.testId,revision:data.revision,lastMatching:lastBlock(data)};
+      publishReady=data.draft.rows.some(row=>row.record?.type==="matching")?data.revision:undefined;
+      removeRequest=undefined;receipt=undefined;
+      return true;
     }finally{busy=false;}
   }
   async function publish(){
     check();
-    if(publishEnabled!==true||!target||busy||pending||published||!Number.isSafeInteger(publishReady))return;
+    if(publishEnabled!==true||!target||busy||pending||removeRequest||published||!Number.isSafeInteger(publishReady))return;
     busy=true;
     try{
       publishRequest??={body:Object.freeze({format,testId:target.id,expectedRevision:publishReady}),key:next(),unknown:false};
@@ -111,14 +141,15 @@ export function createMatchingAppendFlow({request,upload,publishEnabled=false,ma
       return {questionCount:result.questionCount};
     }finally{busy=false;}
   }
-  return {open,save,publish,state:()=>({target:target?.id,busy,pending:!!pending,stale:!!pending?.stale,rejected:!!pending?.rejected,receipt:!!receipt,canPublish:publishEnabled===true&&Number.isSafeInteger(publishReady)&&!pending&&!published,
-      publishing:!!publishRequest,published:!!published}),
-    reset(){check();if(!busy&&!publishRequest&&(!pending||pending.rejected)){target=undefined;pending=undefined;receipt=undefined;publishReady=undefined;published=false;return true;}return false;},
+  return {open,save,publish,remove,state:()=>({target:target?.id,busy,pending:!!pending,stale:!!pending?.stale,rejected:!!pending?.rejected,receipt:!!receipt,canPublish:publishEnabled===true&&Number.isSafeInteger(publishReady)&&!pending&&!published,
+      publishing:!!publishRequest,published:!!published,removing:!!removeRequest,
+      canRemove:removeEnabled===true&&!!target?.lastMatching&&!pending&&!publishRequest&&!published}),
+    reset(){check();if(!busy&&!publishRequest&&!removeRequest&&(!pending||pending.rejected)){target=undefined;pending=undefined;receipt=undefined;publishReady=undefined;published=false;return true;}return false;},
     dispose(){disposed=true;target=undefined;pending=undefined;receipt=undefined;}};
 }
 
-export function mountMatchingAppend(anchor,{request,upload,canTarget,onSaved,publishEnabled=false}){
-  const doc=anchor.ownerDocument,win=doc.defaultView,flow=createMatchingAppendFlow({request,upload,publishEnabled});
+export function mountMatchingAppend(anchor,{request,upload,canTarget,onSaved,publishEnabled=false,removeEnabled=false}){
+  const doc=anchor.ownerDocument,win=doc.defaultView,flow=createMatchingAppendFlow({request,upload,publishEnabled,removeEnabled});
   const node=(tag,text)=>{const e=doc.createElement(tag);if(text)e.textContent=text;return e;};
   const trigger=node('button','Moslashtirish bloki qo‘shish');trigger.type='button';trigger.hidden=true;
   const form=node('form');form.hidden=true;form.append(node('h3','Moslashtirish bloki'));
@@ -136,7 +167,10 @@ export function mountMatchingAppend(anchor,{request,upload,canTarget,onSaved,pub
   const submit=node('button','Blokni qoralamaga qo‘shish'),close=node('button','Yopish'),status=node('p');
   submit.type='submit';close.type='button';status.setAttribute('role','status');
   const publish=node('button','Butun imtihonni nashr qilish');publish.type='button';publish.hidden=true;
-  form.append(fields,submit,publish,close,status);anchor.after(trigger,form);
+  const remove=node('button','Oxirgi A–F blokini olib tashlash');remove.type='button';remove.hidden=true;
+  const note=removeEnabled&&!publishEnabled?node('p','A–F blokini qoralamaga saqlash mumkin. A–F imtihonini nashr qilish bu yerda hali yoqilmagan.'):null;
+  if(note)form.append(note);
+  form.append(fields,submit,publish,remove,close,status);anchor.after(trigger,form);
   let id,opening,disposed=false;
   function sync(){
     const s=flow.state(),same=!!id&&canTarget(id)&&s.target===id;
@@ -145,10 +179,12 @@ export function mountMatchingAppend(anchor,{request,upload,canTarget,onSaved,pub
     form.hidden=!(same||(!!opening&&opening===id));
     fields.disabled=s.busy||s.pending||s.receipt;
     submit.disabled=!same||s.busy||s.rejected;
-    close.disabled=s.busy||(s.pending&&!s.rejected)||s.publishing;
-    fields.disabled||=s.publishing||s.published;
-    submit.disabled||=s.publishing||s.published;
-    publish.hidden=!s.canPublish;publish.disabled=!same||s.busy;
+    close.disabled=s.busy||(s.pending&&!s.rejected)||s.publishing||s.removing;
+    fields.disabled||=s.publishing||s.published||s.removing;
+    submit.disabled||=s.publishing||s.published||s.removing;
+    publish.hidden=!s.canPublish;publish.disabled=!same||s.busy||s.removing;
+    remove.hidden=!s.canRemove;remove.disabled=!same||s.busy;
+    remove.textContent=s.removing?"Olib tashlashni qayta tekshirish":"Oxirgi A–F blokini olib tashlash";
     publish.textContent=s.publishing?'Shu nashrni qayta tekshirish':'Butun imtihonni nashr qilish';
     submit.textContent=s.receipt?'Saqlangan blokni qayta tekshirish':s.pending?'Shu yuborishni qayta tekshirish':'Blokni qoralamaga qo‘shish';
   }
@@ -176,6 +212,14 @@ export function mountMatchingAppend(anchor,{request,upload,canTarget,onSaved,pub
       (error.message||'Blokni saqlab bo‘lmadi.');}
     finally{if(!disposed)sync();}
   };
+  remove.onclick=async()=>{
+    if(disposed||!id||!canTarget(id)||flow.state().target!==id||!flow.state().canRemove)return;
+    if(!flow.state().removing&&!win.confirm("Faqat oxirgi A–F bloki olib tashlansinmi? Oddiy savollar o‘zgarmaydi."))return;
+    const selected=id,work=flow.remove();sync();
+    try{if(await work&&!disposed){form.reset();status.textContent="Oxirgi A–F bloki olib tashlandi.";onSaved?.(selected);}}
+    catch(error){if(!disposed)status.textContent=error.message||"Blokni olib tashlab bo‘lmadi.";}
+    finally{if(!disposed)sync();}
+  };
   publish.onclick=async()=>{
     if(disposed||!id||!canTarget(id)||flow.state().target!==id||!flow.state().canPublish)return;
     if(!flow.state().publishing&&!win.confirm('Saqlangan imtihonning barcha savollarini bitta nusxa qilib nashr qilasizmi?'))return;
@@ -187,7 +231,7 @@ export function mountMatchingAppend(anchor,{request,upload,canTarget,onSaved,pub
     }catch(error){if(!disposed)status.textContent=error.message||'Imtihonni nashr qilib bo‘lmadi.';}
     finally{if(!disposed)sync();}
   };
-  const unload=event=>{const s=flow.state();if(s.busy||s.pending||s.publishing){event.preventDefault();event.returnValue='';}};
+  const unload=event=>{const s=flow.state();if(s.busy||s.pending||s.publishing||s.removing){event.preventDefault();event.returnValue='';}};
   win.addEventListener('beforeunload',unload);
   return {setTarget(value){id=value;sync();},hasTarget(value){return !!value&&(opening===value||flow.state().target===value);},
     dispose(){disposed=true;flow.dispose();win.removeEventListener('beforeunload',unload);trigger.remove();form.remove();}};

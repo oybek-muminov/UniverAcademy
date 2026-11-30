@@ -806,6 +806,8 @@ const MATCHING_AF_SHA256 = '08668e1993a835dd72b7bc855f644471176e10949f4428f27df9
 applySourceTransition('matching-af-overlay.json', MATCHING_AF_SHA256, 'b3171b10ca290fb25bd093b5499df485d210cf3c', 'MATCHING_AF');
 const MATCHING_AF_LEGACY_REPLAY_SHA256 = 'c2d2cfe029d2cfab89d03d974113b5627ba071b6874bbd8f3b57d4fc1844d560';
 applySourceTransition('matching-af-legacy-replay-overlay.json', MATCHING_AF_LEGACY_REPLAY_SHA256, '1dff64cfb445f5b2b1a00114ed842eea94280b03', 'MATCHING_AF_LEGACY_REPLAY');
+const MATCHING_AF_AUTHORING_SHA256 = 'a8cf3ad8c1ee214cd0fff467cbbcc0ac0509eaf97d64080dc63a264afd2b92c4';
+applySourceTransition('matching-af-authoring-overlay.json', MATCHING_AF_AUTHORING_SHA256, '8c7821081d1869d176ad45893248a86401e0e8e4', 'MATCHING_AF_AUTHORING');
 for (const file of selected.values()) {
   const bytes = readTarget(file.path);
   if (currentRuntimePaths.includes(file.path)) {

@@ -100,6 +100,34 @@ test('real loopback PostgreSQL publishes, assigns, attempts, grades and expires 
   assert.equal(rows.length,33);
   const opened=await good(pilotStaff.command('readDraft',{format,testId}));
   assert.deepEqual(opened.draft.rows.at(-1).record.group,group);
+  // Broad authoring still uses teacher authentication, subject, draft ownership and the same version lock.
+  const broad=matchingAppendPilot({UA_MATCHING_DRAFT_AUTHORING:'true'});
+  const broadApi=withExactRetry(createCabinetApi({...base,...broad}));
+  const broadStaff=routes(broadApi,'teacher',token);
+  const broadOther=routes(broadApi,'teacher',await clerk.sign(differentTeacher.subject));
+  for(const staff of [broadStaff,broadOther])assert.equal((await good(staff.dashboard())).matchingDraftAuthoringEnabled,true);
+  assert.equal((await broadOther.command('readDraft',{format,testId})).status,404);
+  assert.equal((await broadOther.command('appendMatching',append)).status,404);
+  assert.equal((await broadOther.command('removeMatching',{format,testId,expectedRevision:added.revision,groupId:group.id})).status,404);
+  assert.equal((await pilotStaff.command('removeMatching',{format,testId,expectedRevision:added.revision,groupId:group.id})).status,404);
+  const short=await good(broadStaff.command('importTest',{title:'Brand new synthetic test',duration_seconds:300,
+    questions:[{text:'Keep ordinary question exactly',options:['A','B','C','D'],correctIndex:0}]}));
+  const shortRows=async()=> (await admin.query('SELECT id,position,record FROM ua_private.draft_questions WHERE version_id=$1 ORDER BY position',[short.id])).rows;
+  const ordinaryOnly=await shortRows();
+  const shortAppend={...append,testId:short.id,expectedRevision:short.revision};
+  const shortAdded=await good(broadStaff.command('appendMatching',shortAppend));
+  assert.deepEqual([shortAdded.firstNumber,shortAdded.lastNumber],[2,4]);
+  const tentative={format,testId:short.id,expectedRevision:shortAdded.revision,groupId:group.id};
+  assert.equal((await broadStaff.command('removeMatching',{...tentative,groupId:ordinaryOnly[0].id})).status,409);
+  assert.equal((await broadStaff.command('removeMatching',{...tentative,expectedRevision:short.revision})).status,409);
+  assert.equal((await broadStaff.command('publishMatching',{format,testId:short.id})).status,404);
+  const removeKey=randomUUID();
+  const removed=await good(broadStaff.command('removeMatching',tentative,removeKey));
+  assert.equal(removed.revision,shortAdded.revision+1);
+  assert.deepEqual(await good(broadStaff.command('removeMatching',tentative,removeKey)),removed);
+  assert.deepEqual(await shortRows(),ordinaryOnly);
+  assert.deepEqual(await readRows(),rows);
+  assert.equal((await good(broadStaff.command('readDraft',{testId:short.id}))).revision,removed.revision);
   const syntheticProof=await createClerkVerifier(clerk.verifier)(token);
   const runner=createClerkPersonTransactions({pool,verifier:clerk.verifier});
   const stage=(callback)=>runner.run(syntheticProof,new AbortController().signal,async scope=>{

@@ -35,3 +35,15 @@ test('only this one owned draft can add 33-35; readback and exact replay remain 
   assert.equal((await opts.mixedDraftPort(context)).kind,'replay');
   assert.deepEqual([reads,writes],[1,1]);
 });
+
+test('platform draft flag is trusted and does not enable publishing or arbitrary updates',async()=>{
+  for(const env of [Object.create({UA_MATCHING_DRAFT_AUTHORING:'true'}),{UA_MATCHING_DRAFT_AUTHORING:true},{UA_MATCHING_DRAFT_AUTHORING:'TRUE'}])
+    assert.deepEqual(matchingAppendPilot(env,()=>assert.fail()),{});
+  const opts=matchingAppendPilot({UA_MATCHING_DRAFT_AUTHORING:'true'},()=>async value=>value);
+  assert.equal(opts.mixedDraftAuthoringEnabled,true);
+  assert.equal(opts.mixedAppendScope,undefined);
+  for(const action of ['readDraft','appendMatching','removeMatching'])
+    assert.equal((await opts.mixedDraftPort({action})).action,action);
+  for(const action of ['updateDraft','publishMatching','assignMatching','importTest'])
+    await assert.rejects(opts.mixedDraftPort({action}),{status:404});
+});

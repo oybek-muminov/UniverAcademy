@@ -50,8 +50,10 @@ export function teacherView(host, port, first, lifecycle) {
     });
   }
   const matchingAppendTestId=uuid(first?.matchingAppendTestId)?first.matchingAppendTestId:undefined;
+  const generalMatching=Object.getOwnPropertyDescriptor(first??{},'matchingDraftAuthoringEnabled')?.value===true;
   const unmount = mountTeacherWorkspace(host, {
-    matchingAppendEnabled:matchingAppendTestId!==undefined,matchingAppendTestId,
+    matchingAppendEnabled:generalMatching||matchingAppendTestId!==undefined,matchingAppendTestId,
+    matchingDraftAuthoringEnabled:generalMatching,
     readDashboard() {
       if (first) { const value = first; first = null; return value; }
       return lifecycle.dashboard();

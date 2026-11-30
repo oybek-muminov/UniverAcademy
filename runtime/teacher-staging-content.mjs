@@ -198,7 +198,7 @@ async function lockMixedDraft(tx,actor,id){
   if(row.id!==id||row.published!==false||row.wire?.id!==id||row.wire.status!==row.status||
      typeof row.revision!=='string'||String(revision)!==row.revision||!safeRev(revision)||row.wire.revision!==revision||
      !actor.approvedSubjectIds.includes(row.subject_id)||!validate('Version',row.wire))fail('SERVICE_UNAVAILABLE',503);
-  return {revision,subjectId:row.subject_id,wire:row.wire};
+  return {revision,subjectId:row.subject_id,wire:row.wire,title:row.title};
 }
 // Private writer: the teacher command injects it explicitly in isolated configurations.
 export async function publishMatchingInTransaction(tx,actor,input,key){
@@ -305,9 +305,14 @@ export async function runMixedDraftAppend(tx,actor,input,key,port){
   const plan=rows=>{
     try{
       // Existing references remain untouched; all new group references were checked in the scoped lock.
-      return planMatchingAppend(rows,group,{individualEnabled:false,
+      const next=planMatchingAppend(rows,group,{individualEnabled:false,
         validateOrdinary:q=>validate('QuestionWrite',{...q,expected_revision:0}),
         validateBlock:privateMixedBlock,ownsAsset:()=>true,validateFormula:mixedFormula});
+      const draft={title:locked.title,duration_seconds:locked.wire.duration_seconds,instructions_blocks:locked.wire.instructions_blocks,
+        grading_config:locked.wire.grading_config,rows:next.rows};
+      mixedTree(draft,invalid,invalid,true);
+      if(mixedBytes(draft)>MIXED_BYTES||mixedBytes({format:MIXED_FORMAT,id:input.testId,revision:locked.revision+1,draft})>MIXED_BYTES)invalid();
+      return next;
     }catch{return invalid();}
   };
   const receipt=await port(Object.freeze({action:'appendMatching',tx,actorId:actor.personId,testId:input.testId,
@@ -320,6 +325,22 @@ export async function runMixedDraftAppend(tx,actor,input,key,port){
      (receipt.kind==='fresh'?input.expectedRevision!==locked.revision:out.revision>locked.revision))
     fail('SERVICE_UNAVAILABLE',503);
   return {format:MIXED_FORMAT,id:out.id,revision:out.revision,firstNumber:out.firstNumber,lastNumber:out.lastNumber};
+}
+export async function runMixedDraftRemove(tx,actor,input,key,port){
+  if(!closed(input,['format','testId','expectedRevision','groupId'])||input.format!==MIXED_FORMAT||
+    !canonicalId(input.testId)||!canonicalId(input.groupId)||!canonicalId(key)||!safeRev(input.expectedRevision)||
+    input.expectedRevision===Number.MAX_SAFE_INTEGER)mixedInputError();
+  const locked=await lockMixedDraft(tx,actor,input.testId);
+  const receipt=await port(Object.freeze({action:'removeMatching',tx,actorId:actor.personId,testId:input.testId,
+    subjectId:locked.subjectId,lockedRevision:locked.revision,expectedRevision:input.expectedRevision,
+    commandKey:key,groupId:input.groupId}));
+  const out=receipt?.result;
+  if(!closed(receipt,['kind','result'])||!['fresh','replay'].includes(receipt.kind)||
+    !closed(out,['format','id','revision','groupId'])||out.format!==MIXED_FORMAT||out.id!==input.testId||
+    out.groupId!==input.groupId||out.revision!==input.expectedRevision+1||
+    (receipt.kind==='fresh'?input.expectedRevision!==locked.revision:out.revision>locked.revision))
+    fail('SERVICE_UNAVAILABLE',503);
+  return out;
 }
 export async function runMixedDraftTransport(tx,actor,action,input,key,port){
   const update=action==='updateDraft', invalid=mixedInputError;
