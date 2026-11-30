@@ -23,7 +23,13 @@ export function createClerkPersonTransactions({pool,verifier}:Pick<Options,"pool
   return {
     async run<T>(proof: Parameters<Runner["run"]>[0],signal:AbortSignal,read:(scope:IdentityScope)=>Promise<T>){
       signal.throwIfAborted();
-      const hostNow=()=>{const now=verifier.now();if(!Number.isSafeInteger(now)||now<0)fail("SERVICE_UNAVAILABLE",503);return now;};
+      let lastHost=-1;
+      const hostNow=()=>{
+        const now=verifier.now();
+        if(!Number.isSafeInteger(now)||now<0||now<lastHost)fail("SERVICE_UNAVAILABLE",503);
+        lastHost=now;
+        return now;
+      };
       checkClerkProof(proof,hostNow());
       let lease=proof.expiresAt, lastDb=-1, completed=false;
       return new PostgresTransactions(pool).runPrepared({
@@ -42,9 +48,11 @@ export function createClerkPersonTransactions({pool,verifier}:Pick<Options,"pool
         beforeCommit:()=>{
           signal.throwIfAborted();
           const now=hostNow();
-          if(!completed||now<lastDb) fail("SERVICE_UNAVAILABLE",503);
+          // Separate integer millisecond clocks can disagree by one tick.
+          // The newer timestamp still governs expiry; the lease is never extended.
+          if(!completed||now<lastDb-1) fail("SERVICE_UNAVAILABLE",503);
           checkClerkProof(proof,now);
-          if(now>=lease) fail("CLERK_SESSION_REVOKED",401);
+          if(Math.max(now,lastDb)>=lease) fail("CLERK_SESSION_REVOKED",401);
         },
       }, async tx=>{
         signal.throwIfAborted();
@@ -65,6 +73,7 @@ export function createClerkPersonTransactions({pool,verifier}:Pick<Options,"pool
           if(result.rows.length!==1) fail("RESPONSE_INVARIANT_FAILED",500);
           const at=integer(result.rows[0].now_ms);
           if(at<lastDb||at>8_640_000_000_000_000) fail("SERVICE_UNAVAILABLE",503);
+          hostNow();
           lastDb=at;
           return at;
         };
