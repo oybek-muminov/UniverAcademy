@@ -1,0 +1,18 @@
+{
+  "format_version": 1,
+  "base_commit": "1dff64cfb445f5b2b1a00114ed842eea94280b03",
+  "files": [
+    {
+      "path": "runtime/teacher-staging-content.mjs",
+      "previous_sha256": "3266229d8d6b7be50fa7766dc74a25883e3a5b1b602d3764930dd4f78f5f0c46",
+      "bytes": 38640,
+      "sha256": "81f23f53d5f727949d0be99a41decef4c212af66c7b7c553f90c5f1f05af943c"
+    },
+    {
+      "path": "runtime/teacher-staging-store.mjs",
+      "previous_sha256": "1bf321e0c38deadf670b66e433d6260322ac21f0a778b4c8820e834df7cf32ba",
+      "bytes": 30967,
+      "sha256": "91575db7235064cc48096023d9dfd13bf5d256b1a2e3918511d909e86576dede"
+    }
+  ]
+}

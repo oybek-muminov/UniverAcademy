@@ -28,6 +28,13 @@ function fake({questions=[ordinary],scoped=true,approved=true,archive=false}={})
         result=approved?[{roles:['teacher'],approved_subjects:['physics'],group_ids:[],subject_ids:[]}]:[];
       } else if(text==="SELECT to_regclass('ua_cabinet.test_archive') IS NOT NULL AS ready"){
         calls.push('archive_schema');assert.deepEqual(values,[]);result=[{ready:true}];
+      } else if(text.startsWith('SELECT v.id,v.published_snapshot IS NOT NULL AS has_snapshot,')){
+        calls.push('meta');assert.match(text,/FOR UPDATE OF v$/);assert.match(text,/NOT EXISTS.*test_archive/);
+        assert.deepEqual(values,[id,teacher,['physics']]);
+        result=scoped&&!archive?[{id,has_snapshot:row.published_snapshot!==null,typed_publication:row.published_snapshot!==null&&Object.hasOwn(row.published_snapshot,'format')}]:[];
+      } else if(text.startsWith('SELECT 1 FROM ua_private.draft_questions')&&text.includes("record ? 'version'")){
+        calls.push('markers');assert.deepEqual(values,[id]);
+        result=rows.some(r=>r!==null&&typeof r==='object'&&(Object.hasOwn(r,'type')||Object.hasOwn(r,'version')))?[{found:1}]:[];
       } else if(text.startsWith('SELECT v.wire,v.published_snapshot,d.subject_id,d.title')){
         calls.push('lock');assert.match(text,/FOR UPDATE OF v$/);assert.match(text,/NOT EXISTS.*test_archive/);
         assert.deepEqual(values,[id,teacher,['physics']]);result=scoped&&!archive?[row]:[];
@@ -75,7 +82,7 @@ for(const action of Object.keys(inputs)){
           assert.equal(error.status,422);assert.equal(error.code,'VALIDATION_ERROR');
           assert.ok(!String(error).includes(storedSecret));return true;
         });
-        assert.deepEqual(f.calls.filter(x=>x!=='archive_schema'),['actor','lock','questions']);
+        assert.deepEqual(f.calls.filter(x=>x!=='archive_schema'),action==='publishTest'?['actor','meta','markers']:['actor','lock','questions']);
         assert.deepEqual(f.row,before);assert.equal(f.receipts.size,count);
       }
     }
@@ -85,7 +92,7 @@ for(const action of Object.keys(inputs)){
     for(const [config,status] of [[{approved:false},403],[{scoped:false},404],[{archive:true},404]]){
       const f=fake({...config,questions:[{id:tagId,position:1,type:'matching'}]});
       await assert.rejects(f.run(action),{status});
-      assert.deepEqual(f.calls.filter(x=>x!=='archive_schema'),status===403?['actor']:['actor','lock']);
+      assert.deepEqual(f.calls.filter(x=>x!=='archive_schema'),status===403?['actor']:['actor',action==='publishTest'?'meta':'lock']);
     }
   });
 }
@@ -125,8 +132,8 @@ test('ordinary four-choice save, replay, stale rejection, publication and replay
   const published=await f.run('publishTest');
   assert.equal(published.revision,3);assert.equal(published.status,'published');
   assert.deepEqual(f.row.published_snapshot.questions[0].options.map(o=>o.id),options.map(o=>o.id));
-  assert.deepEqual(f.calls,['actor','lock','questions','receipt','publish','write_receipt','write_audit']);
+  assert.deepEqual(f.calls,['actor','meta','markers','receipt','lock','questions','publish','write_receipt','write_audit']);
   f.calls.length=0;
   assert.deepEqual(await f.run('publishTest'),published);
-  assert.deepEqual(f.calls,['actor','lock','receipt']);
+  assert.deepEqual(f.calls,['actor','meta','receipt']);
 });

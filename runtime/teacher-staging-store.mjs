@@ -280,7 +280,7 @@ async function authorizeResource(tx,actor,action,input){
     requireEditable(loaded.t);
     return loaded;
   }
-  if(action==='publishTest')return ownedTest(tx,actor,input.testId,true,{rejectTyped:true});
+  if(action==='publishTest')await requireOwnedTest(tx,actor,input.testId,{ordinaryOnly:true,rejectTypedDraft:true});
   return null;
 }
 async function effect(tx,actor,action,input,subjectId,g){
@@ -311,7 +311,7 @@ async function effect(tx,actor,action,input,subjectId,g){
     case 'sendInvite':return invite(tx,actor,g,await byCabinet(tx,input.univeracademy_id),true);
     case 'importTest':{const {subjectId:_,...file}=input;return createDraft(tx,actor,file,subjectId);}
     case 'updateDraft':return saveDraft(tx,actor,g,input);
-    case 'publishTest':return publish(tx,actor,input.testId,g);
+    case 'publishTest':return publish(tx,actor,input.testId);
     case 'assignTest':return assign(tx,actor,g,input.testId,input.startsAt);
     default:fail('FORBIDDEN',403);
   }

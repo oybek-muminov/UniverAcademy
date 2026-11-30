@@ -17,6 +17,11 @@ test('legacy teacher paths decline a tagged publication before reading question 
     assert.deepEqual(values,[version,actor.personId,['physics']]);
     assert.match(text,/FOR UPDATE OF v$/);
     assert.match(text,/NOT EXISTS.*test_archive/);
+    if(text.startsWith('SELECT v.id,v.published_snapshot IS NOT NULL AS has_snapshot,')){
+      assert.match(text,/AS typed_publication/);
+      assert.doesNotMatch(text,/^SELECT v.id,v.published_snapshot\s+FROM/);
+      return {rows:[{id:version,has_snapshot:true,typed_publication:true}]};
+    }
     return {rows:[{id:version,published_snapshot:snapshot}]};
   }}};
   await assert.rejects(requireOwnedTest(tx,actor,version,{ordinaryOnly:true}),result);

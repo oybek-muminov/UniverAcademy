@@ -97,11 +97,17 @@ function requireOrdinarySnapshot(snapshot){
   if(snapshot!==null&&typeof snapshot==='object'&&Object.hasOwn(snapshot,'format'))
     fail('TEST_FORMAT_UNSUPPORTED',409);
 }
-export async function requireOwnedTest(tx,actor,id,{ordinaryOnly=false}={}){
-  const select=ordinaryOnly?'SELECT v.id,v.published_snapshot':'SELECT v.id';
+export async function requireOwnedTest(tx,actor,id,{ordinaryOnly=false,rejectTypedDraft=false}={}){
+  const select=ordinaryOnly?`SELECT v.id,v.published_snapshot IS NOT NULL AS has_snapshot,
+    COALESCE(jsonb_typeof(v.published_snapshot)='object' AND v.published_snapshot ? 'format',false) AS typed_publication`:'SELECT v.id';
   const row=need(await query(tx,select+await ownerScope(tx)+(ordinaryOnly?' FOR UPDATE OF v':''),
     [needId(id),actor.personId,actor.approvedSubjectIds]));
-  if(ordinaryOnly)requireOrdinarySnapshot(row.published_snapshot);
+  if(ordinaryOnly&&row.typed_publication!==false)fail('TEST_FORMAT_UNSUPPORTED',409);
+  // The version lock is held. Inspect only the discriminator, not the authored questions.
+  // This must precede receipt lookup; an old receipt cannot bypass the typed-draft fence.
+  if(rejectTypedDraft&&row.has_snapshot===false&&(await query(tx,`SELECT 1 FROM ua_private.draft_questions
+    WHERE version_id=$1 AND (record ? 'type' OR record ? 'version') LIMIT 1`,[id])).length)
+    fail('VALIDATION_ERROR',422);
 }
 
 const MIXED_FORMAT='mixed-v1';
