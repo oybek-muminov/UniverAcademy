@@ -4,6 +4,7 @@ import {ratio} from '../supabase/functions/univeracademy-api/ordinary.ts';
 import {encodeOrdinary,decodeRatio} from '../supabase/functions/univeracademy-api/storage/attempt-rows.ts';
 import {blocksWire} from '../supabase/functions/univeracademy-api/student-wire.ts';
 import {planMixedAnswerSave,projectMixedPublishedContent,scoreMixedPublishedContent} from '../packages/test-content/mixed-published-test.mjs';
+import {assessmentLayout} from '../packages/test-content/assessment-layout.mjs';
 import {query,readMatchingPublicationForAttempt,uuid} from './teacher-staging-content.mjs';
 import {CommittedAttemptError,stagingOrdinaryScore} from './teacher-staging-attempts.mjs';
 
@@ -89,6 +90,7 @@ async function resultFor(tx,b){
 }
 
 function view(b,snapshot,validators,now){
+  const {scoreSlots}=assessmentLayout(snapshot.content.rows);
   const active=b.status==='in_progress', allowed=new Set(snapshot.learner_asset_ids);
   const deadlineAt=new Date(b.deadlineAt).toISOString();
   const projectBlocks=blocks=>blocksWire(blocks,assetId=>{
@@ -96,20 +98,23 @@ function view(b,snapshot,validators,now){
     return {asset_id:assetId,url:'/api/v1/student/pilot/media/'+assetId,content_type:'image/png',expires_at:deadlineAt};
   });
   return {format,id:b.id,status:b.status,deadlineAt,serverNow:now,questionCount:snapshot.question_count,
+    ...(scoreSlots!==snapshot.question_count?{scoreCount:scoreSlots}:{}),
     instructions:active?projectBlocks(snapshot.instructions_blocks):[],
     questions:active?projectMixedPublishedContent(snapshot.content,snapshot.version_id,{...validators,projectBlocks}):[],
     answers:active?b.answers:[]};
 }
 
-export async function runMixedStagingAttempt(tx,actor,action,input,key){
-  const shape=Object.hasOwn(shapes,action)?shapes[action]:null;
+export async function runMixedStagingAttempt(tx,actor,action,input,key,capability='legacy'){
+  const written=action==='saveAnswer'&&input&&Object.hasOwn(input,'writtenValues');
+  const shape=Object.hasOwn(shapes,action)?(written?shapes[action].map(k=>k==='optionId'?'writtenValues':k):shapes[action]):null;
   if(actor?.role!=='student'||!tx?.personIds?.includes(actor.personId))fail('FORBIDDEN',403);
   if(!shape||!fields(input,['format',...shape])||input.format!==format)fail('VALIDATION_ERROR',422);
   const start=action==='startAttempt', read=action==='resumeAttempt', save=action==='saveAnswer';
   const person=actor.personId, wanted=start?input.assignmentId:input.attemptId;
   if(!id(wanted)||!read&&(typeof key!=='string'||!/^[A-Za-z0-9_.:-]{1,128}$/.test(key))||
-    save&&(!id(input.questionId)||input.itemId!==null&&!id(input.itemId)||input.optionId!==null&&!id(input.optionId)||
+    save&&(!id(input.questionId)||input.itemId!==null&&!id(input.itemId)||(!written&&input.optionId!==null&&!id(input.optionId))||
     !safe(input.expectedRevision)||input.expectedRevision===Number.MAX_SAFE_INTEGER))fail('VALIDATION_ERROR',422);
+  if(written&&capability!=='unified')fail('TEST_CLIENT_UPDATE_REQUIRED',409);
   const lookup=start?'a.id=$1':'a.id=(SELECT assignment_id FROM ua_private.attempts WHERE id=$1 AND person_id=$2)';
   const a=(await query(tx,`SELECT a.id,a.demo_id,a.group_id,a.version_id,a.record,
     p.profile->'registration_complete' AS registered,p.profile->>'active_group_id' AS profile_group,
@@ -124,6 +129,9 @@ export async function runMixedStagingAttempt(tx,actor,action,input,key){
     a.epoch!==a.grant_epoch||a.record.cancelled!==false)fail('EXAM_ACCESS_REVOKED',403);
   if(a.registered!==true)fail('PROFILE_INCOMPLETE',409);
   const {snapshot,validators}=await paper(tx,a);
+  const needsUnified=snapshot.content.rows.some(({record})=>record.type==='written'||
+    record.type==='matching'&&(record.group.items.length!==3||record.group.choices.length!==6));
+  if(needsUnified&&capability!=='unified')fail('TEST_CLIENT_UPDATE_REQUIRED',409);
   const pin=a.record.published,w=a.record.admission;
   const series=await currentSeries(tx,person,a.demo_id);
   if(!start&&series?.current_attempt_id!==wanted)fail('ATTEMPT_SUPERSEDED',409);
@@ -157,7 +165,8 @@ export async function runMixedStagingAttempt(tx,actor,action,input,key){
     else if(b.status!=='in_progress')fail('ATTEMPT_TERMINAL',409);
     else {
       let next;
-      const command={question_id:input.questionId,item_id:input.itemId,choice_id:input.optionId,expected_revision:input.expectedRevision};
+      const command={question_id:input.questionId,item_id:input.itemId,
+        ...(written?{written_values:input.writtenValues}:{choice_id:input.optionId}),expected_revision:input.expectedRevision};
       try{next=planMixedAnswerSave(snapshot.content,snapshot.version_id,b.answers,command,validators);}
       catch(e){
         if(e.message==='MIXED_ANSWER_REVISION_CONFLICT')fail('REVISION_CONFLICT',409);
@@ -168,8 +177,11 @@ export async function runMixedStagingAttempt(tx,actor,action,input,key){
       payload=next.answer;
     }
     if(!payload||payload.question_id!==input.questionId||payload.item_id!==input.itemId||
-      payload.choice_id!==input.optionId||payload.revision!==input.expectedRevision+1)invariant();
-    payload={format,question_id:payload.question_id,item_id:payload.item_id,choice_id:payload.choice_id,revision:payload.revision};
+      (written?JSON.stringify(payload.written_values?.map(x=>[x.field_id,x.value]))!==
+        JSON.stringify(input.writtenValues?.map(x=>[x.field_id,x.value])):payload.choice_id!==input.optionId)||
+      payload.revision!==input.expectedRevision+1)invariant();
+    payload={format,question_id:payload.question_id,item_id:payload.item_id,revision:payload.revision,
+      ...(written?{written_values:payload.written_values}:{choice_id:payload.choice_id})};
   }else{
     payload=view(b,snapshot,validators,now);
     if(b.status!=='in_progress')payload.result=await resultFor(tx,b);

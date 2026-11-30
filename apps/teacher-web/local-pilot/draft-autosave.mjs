@@ -24,6 +24,16 @@ function validBlock(block) {
   return false;
 }
 function validQuestion(question) {
+  if(question?.type==='matching'){
+    const g=question.group;return question.version===1&&g?.type==='matching'&&typeof question.id==='string'&&
+      array(g.prompt_blocks,128)&&g.prompt_blocks.every(validBlock)&&array(g.choices,26)&&
+      g.choices.every(c=>typeof c?.id==='string'&&typeof c.label==='string'&&array(c.blocks,128)&&c.blocks.every(validBlock))&&
+      array(g.items,26)&&g.items.every(i=>typeof i?.id==='string'&&typeof i.correct_choice_id==='string'&&array(i.prompt_blocks,128)&&i.prompt_blocks.every(validBlock));
+  }
+  if(question?.type==='written')return question.version===1&&typeof question.id==='string'&&array(question.prompt_blocks,128)&&
+    question.prompt_blocks.every(validBlock)&&array(question.parts,8)&&question.parts.every(p=>typeof p?.id==='string'&&typeof p.label==='string'&&
+    array(p.prompt_blocks,128)&&p.prompt_blocks.every(validBlock)&&array(p.fields,6)&&p.fields.every(f=>typeof f?.id==='string'&&typeof f.label==='string'&&
+      typeof f.unit==='string'&&['number','text'].includes(f.mode)&&array(f.accepted,12)&&f.accepted.every(x=>typeof x==='string')));
   return question !== null && typeof question === 'object' && typeof question.id === 'string' &&
     array(question.prompt_blocks, 100) && question.prompt_blocks.every(validBlock) &&
     array(question.explanation_blocks, 100) && question.explanation_blocks.every(validBlock) &&
@@ -41,8 +51,11 @@ function validSnapshot(value) {
 export function meaningful(snapshot) {
   const text = block => block.type === 'text' ? block.markdown : block.type === 'formula' ? block.latex : 'image';
   const filled = blocks => blocks.some(block => text(block).trim() !== '');
-  return snapshot.title.trim() !== '' || snapshot.questions.some(question =>
-    filled(question.prompt_blocks) || filled(question.explanation_blocks) || question.options.some(option => filled(option.blocks)));
+  return snapshot.title.trim()!==''||snapshot.questions.some(q=>{
+    if(q.type==='matching')return filled(q.group.prompt_blocks)||q.group.choices.some(c=>filled(c.blocks))||q.group.items.some(i=>filled(i.prompt_blocks)||i.correct_choice_id);
+    if(q.type==='written')return filled(q.prompt_blocks)||q.parts.some(p=>filled(p.prompt_blocks)||p.fields.some(f=>f.unit||f.label||f.accepted.some(x=>x.trim())));
+    return filled(q.prompt_blocks)||filled(q.explanation_blocks)||q.options.some(o=>filled(o.blocks));
+  });
 }
 
 const unavailable = Object.freeze({

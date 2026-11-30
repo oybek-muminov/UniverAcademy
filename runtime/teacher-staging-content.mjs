@@ -8,7 +8,7 @@ import {publishDraft} from '../supabase/functions/univeracademy-api/staff-conten
 import {createTeacherPilotAssignment} from '../supabase/functions/univeracademy-api/pilot-provisioning.ts';
 import {blocksWire} from '../supabase/functions/univeracademy-api/student-wire.ts';
 import {cleanText,importDraft,replaceDraft,verifyTeacherImage} from './teacher-pilot-import.mjs';
-import {validateMixedDraftRows} from '../packages/test-content/mixed-draft-preview.mjs';
+import {validateMixedDraftRows,projectMixedDraftPreview} from '../packages/test-content/mixed-draft-preview.mjs';
 import {planMatchingAppend} from '../packages/test-content/matching-append.mjs';
 import {normalizeMatchingQuestion} from '../packages/test-content/matching-question.mjs';
 import {validatePilotFormulas} from '../packages/test-content/validate-formula.mjs';
@@ -160,6 +160,13 @@ function matchingImages(group){
   return [...group.prompt_blocks,...group.choices.flatMap(choice=>choice.blocks),
     ...group.items.flatMap(item=>item.prompt_blocks)].filter(block=>block.type==='image').map(block=>block.asset_id);
 }
+function draftImageIds(draft){
+  const ordinary=draft.rows.filter(row=>!Object.hasOwn(row.record,'type')).map(row=>row.record);
+  const typed=draft.rows.filter(row=>Object.hasOwn(row.record,'type')).flatMap(({record})=>record.type==='matching'?
+    matchingImages(record.group):[...record.prompt_blocks,...record.parts.flatMap(part=>part.prompt_blocks)]
+      .filter(b=>b.type==='image').map(b=>b.asset_id));
+  return [...imageIds(ordinary,draft.instructions_blocks),...typed];
+}
 async function requireMixedAssets(tx,actor,assetIds,onDenied){
   const ids=[...new Set(assetIds)];
   if(!ids.length)return new Set();
@@ -168,7 +175,7 @@ async function requireMixedAssets(tx,actor,assetIds,onDenied){
   if(found.length!==ids.length||permitted.size!==ids.length||!ids.every(id=>permitted.has(id)))onDenied();
   return permitted;
 }
-function canonicalMixedDraft(draft,locked,invalid,allowImageRefs=false){
+function canonicalMixedDraft(draft,locked,invalid,allowImageRefs=false,allowWritten=false){
   const blockAllowed=allowImageRefs?privateMixedBlock:mixedBlock;
   try{
     if(!closed(draft,['title','duration_seconds','instructions_blocks','grading_config','rows'])||
@@ -181,7 +188,7 @@ function canonicalMixedDraft(draft,locked,invalid,allowImageRefs=false){
        !validate('Version',{...locked.wire,duration_seconds:draft.duration_seconds,
          instructions_blocks:draft.instructions_blocks,grading_config:draft.grading_config}))invalid();
     const rows=validateMixedDraftRows(draft.rows,{
-      individualEnabled:draft.grading_config.individual_enabled,
+      individualEnabled:draft.grading_config.individual_enabled,allowWritten,
       validateOrdinary:q=>validate('QuestionWrite',{...q,expected_revision:0}),
       validateBlock:blockAllowed,ownsAsset:()=>allowImageRefs,validateFormula:mixedFormula,
     });
@@ -227,7 +234,7 @@ export async function publishMatchingInTransaction(tx,actor,input,key){
     const stored=row.published_snapshot,p=prior[0].response,count=stored?.question_count;
     if(row.status!=='published'||revision!==next||stored?.format!=='mixed-exam-publication-v1'||
        stored.version_id!==id||stored.demo_id!==wire.demo_id||stored.revision!==revision||
-       !Number.isInteger(count)||count<3||count>600||
+       !Number.isInteger(count)||count<1||count>600||
        !closed(p,['format','id','revision','status','questionCount'])||
        p.format!==MIXED_FORMAT||p.id!==id||p.revision!==next||p.status!=='published'||p.questionCount!==count)unavailable();
     return view(count);
@@ -241,15 +248,12 @@ export async function publishMatchingInTransaction(tx,actor,input,key){
     grading_config:wire.grading_config,rows};
   mixedTree(raw,unavailable,unavailable,true);
   if(mixedBytes(raw)>MIXED_BYTES)unavailable();
-  const draft=canonicalMixedDraft(raw,{wire},unavailable,true);
-  const ordinary=draft.rows.filter(r=>r.record.type!=='matching').map(r=>r.record);
-  const assets=await requireMixedAssets(tx,actor,[...imageIds(ordinary,draft.instructions_blocks),
-    ...draft.rows.filter(r=>r.record.type==='matching').flatMap(r=>matchingImages(r.record.group))],
-    ()=>fail('NOT_FOUND',404));
+  const draft=canonicalMixedDraft(raw,{wire},unavailable,true,true);
+  const assets=await requireMixedAssets(tx,actor,draftImageIds(draft),()=>fail('NOT_FOUND',404));
   let snapshot;
   try{snapshot=prepareMixedExamPublication({version_id:id,demo_id:wire.demo_id,draft_revision:revision,
     title:draft.title,duration_seconds:draft.duration_seconds,instructions_blocks:draft.instructions_blocks},draft.rows,{
-      individualEnabled:false,validateOrdinary:q=>validate('QuestionWrite',{...q,expected_revision:0}),
+      individualEnabled:false,allowWritten:true,validateOrdinary:q=>validate('QuestionWrite',{...q,expected_revision:0}),
       validateBlock:privateMixedBlock,validateFormula:mixedFormula,ownsAsset:id=>assets.has(id)});
   }catch{return mixedInputError();}
   const changed=await query(tx,`UPDATE ua_private.test_versions SET revision=$2,status='published',wire=$3,published_snapshot=$4
@@ -264,15 +268,16 @@ export async function publishMatchingInTransaction(tx,actor,input,key){
     VALUES($1,$2,$3,$4) RETURNING key`,[actor.personId,receiptKey,payload,response]),'key');
   return response;
 }
-export async function runMixedDraftImport(tx,actor,subjectId,input,key,port){
+export async function runMixedDraftImport(tx,actor,subjectId,input,key,port,unified=false){
   const invalid=mixedInputError, unavailable=()=>fail('SERVICE_UNAVAILABLE',503);
   const bound=()=>fail('BODY_TOO_LARGE',413);
-  if(!closed(input,['format','draft'])||input.format!==MIXED_FORMAT||!canonicalId(key))invalid();
-  mixedTree(input,invalid,bound);
+  if(!closed(input,unified&&Object.hasOwn(input,'subjectId')?['format','draft','subjectId']:['format','draft'])||input.format!==MIXED_FORMAT||!canonicalId(key))invalid();
+  mixedTree(input,invalid,bound,unified);
   if(mixedBytes(input)>MIXED_BYTES)bound();
   const ids={id:randomUUID(),demo_id:randomUUID(),version_no:1,status:'draft',revision:0};
-  const draft=canonicalMixedDraft(input.draft,{wire:ids},invalid);
-  if(!draft.rows.some(row=>row.record.type==='matching'))invalid();
+  const draft=canonicalMixedDraft(input.draft,{wire:ids},invalid,unified,unified);
+  if(!draft.rows.some(row=>row.record.type==='matching'||unified&&row.record.type==='written'))invalid();
+  if(unified)await requireMixedAssets(tx,actor,draftImageIds(draft),()=>fail('NOT_FOUND',404));
   if(mixedBytes({format:MIXED_FORMAT,id:ids.id,revision:0,draft})>MIXED_BYTES)bound();
   const wire=Object.freeze({...ids,duration_seconds:draft.duration_seconds,
     instructions_blocks:draft.instructions_blocks,grading_config:draft.grading_config});
@@ -321,7 +326,7 @@ export async function runMixedDraftAppend(tx,actor,input,key,port){
   if(!closed(receipt,['kind','result'])||!['fresh','replay'].includes(receipt.kind)||
      !closed(out,['format','id','revision','firstNumber','lastNumber'])||out.format!==MIXED_FORMAT||
      out.id!==input.testId||out.revision!==input.expectedRevision+1||
-     !safeRev(out.firstNumber)||out.firstNumber<1||out.lastNumber!==out.firstNumber+2||out.lastNumber>600||
+     !safeRev(out.firstNumber)||out.firstNumber<1||out.lastNumber!==out.firstNumber+group.items.length-1||out.lastNumber>600||
      (receipt.kind==='fresh'?input.expectedRevision!==locked.revision:out.revision>locked.revision))
     fail('SERVICE_UNAVAILABLE',503);
   return {format:MIXED_FORMAT,id:out.id,revision:out.revision,firstNumber:out.firstNumber,lastNumber:out.lastNumber};
@@ -342,7 +347,7 @@ export async function runMixedDraftRemove(tx,actor,input,key,port){
     fail('SERVICE_UNAVAILABLE',503);
   return out;
 }
-export async function runMixedDraftTransport(tx,actor,action,input,key,port){
+export async function runMixedDraftTransport(tx,actor,action,input,key,port,unified=false){
   const update=action==='updateDraft', invalid=mixedInputError;
   const unavailable=()=>fail('SERVICE_UNAVAILABLE',503);
   const bound=()=>fail('BODY_TOO_LARGE',413);
@@ -352,17 +357,21 @@ export async function runMixedDraftTransport(tx,actor,action,input,key,port){
   const locked=await lockMixedDraft(tx,actor,input.testId);
   // The native port may validate stored rows only against this authenticated, locked draft.
   const validateStoredDraft=value=>{
-    mixedTree(value,unavailable,unavailable,!update);
+    mixedTree(value,unavailable,unavailable,unified||!update);
     if(mixedBytes(value)>MIXED_BYTES)unavailable();
-    const checked=canonicalMixedDraft(value,locked,unavailable,!update);
+    const checked=canonicalMixedDraft(value,locked,unavailable,unified||!update,unified);
     if(mixedBytes(checked)>MIXED_BYTES)unavailable();
     return checked;
   };
-  const context={action,tx,actorId:actor.personId,testId:input.testId,subjectId:locked.subjectId,lockedRevision:locked.revision,validateStoredDraft};
+  const context={action,tx,actorId:actor.personId,testId:input.testId,subjectId:locked.subjectId,lockedRevision:locked.revision,validateStoredDraft,...(unified?{unified:true}:{})};
   if(update){
-    mixedTree(input,invalid,bound);
+    mixedTree(input,invalid,bound,unified);
     if(mixedBytes(input)>MIXED_BYTES)bound();
-    const draft=canonicalMixedDraft(input.draft,locked,invalid);
+    const draft=canonicalMixedDraft(input.draft,locked,invalid,unified,unified);
+    if(unified){
+      if(mixedBytes({format:MIXED_FORMAT,id:input.testId,revision:input.expectedRevision+1,draft})>MIXED_BYTES)bound();
+      await requireMixedAssets(tx,actor,draftImageIds(draft),()=>fail('NOT_FOUND',404));
+    }
     const receipt=await port(Object.freeze({...context,commandKey:key,expectedRevision:input.expectedRevision,draft}));
     if(!closed(receipt,['kind','result'])||!['fresh','replay'].includes(receipt.kind))unavailable();
     const out=receipt.result;
@@ -376,16 +385,14 @@ export async function runMixedDraftTransport(tx,actor,action,input,key,port){
      out.revision!==locked.revision)unavailable();
   mixedTree(out,unavailable,unavailable,true);
   if(mixedBytes(out)>MIXED_BYTES)unavailable();
-  const draft=canonicalMixedDraft(out.draft,locked,unavailable,true);
-  const ordinary=draft.rows.filter(row=>row.record.type!=='matching').map(row=>row.record);
-  await requireMixedAssets(tx,actor,[...imageIds(ordinary,draft.instructions_blocks),
-    ...draft.rows.filter(row=>row.record.type==='matching').flatMap(row=>matchingImages(row.record.group))],unavailable);
+  const draft=canonicalMixedDraft(out.draft,locked,unavailable,true,unified);
+  await requireMixedAssets(tx,actor,draftImageIds(draft),unavailable);
   const normalized={format:MIXED_FORMAT,id:input.testId,revision:locked.revision,draft};
   if(mixedBytes(normalized)>MIXED_BYTES)unavailable();
   return normalized;
 }
 
-export async function ownedTest(tx,actor,id,lock=false,{rejectTyped=false}={}){
+export async function ownedTest(tx,actor,id,lock=false,{rejectTyped=false,typedDraftPreview=false}={}){
   const row=need(await query(tx,'SELECT v.wire,v.published_snapshot,d.subject_id,d.title'+await ownerScope(tx)+(lock?' FOR UPDATE OF v':''),
     [needId(id),actor.personId,actor.approvedSubjectIds]));
   requireOrdinarySnapshot(row.published_snapshot);
@@ -396,7 +403,10 @@ export async function ownedTest(tx,actor,id,lock=false,{rejectTyped=false}={}){
   const s=context(),t={subjectId:row.subject_id,teacherPersonId:actor.personId,wire:row.wire,questionIds:qs.map(q=>q.id),questions:Object.fromEntries(qs.map(q=>[q.id,q]))};
   if(row.published_snapshot)t.publishedSnapshot={...row.published_snapshot,test:decodePublished(row.published_snapshot.test)};
   s.versions[id]=t;s.demos[t.wire.demo_id]={title:row.title,subjectId:t.subjectId};
-  await ownImages(tx,s,actor.personId,imageIds(qs,t.wire.instructions_blocks));
+  if(typedDraftPreview&&qs.some(q=>Object.hasOwn(q,'type'))){
+    const rows=qs.map(record=>({id:record.id,position:record.position,record}));
+    await ownImages(tx,s,actor.personId,draftImageIds({rows,instructions_blocks:t.wire.instructions_blocks}));
+  }else await ownImages(tx,s,actor.personId,imageIds(qs,t.wire.instructions_blocks));
   return {s,t,qs,title:row.title};
 }
 export async function publish(tx,actor,id,loaded){
@@ -414,8 +424,19 @@ export async function publish(tx,actor,id,loaded){
 }
 function visibleText(blocks){return blocks.map(b=>b.markdown??b.latex??b.alt).join('\n');}
 export async function preview(tx,actor,id){
-  const {s,t,qs,title}=await ownedTest(tx,actor,id);
+  const {s,t,qs,title}=await ownedTest(tx,actor,id,false,{typedDraftPreview:true});
   const project=asset=>{verifyTeacherImage(s,actor,asset);return {asset_id:asset,content_type:'image/png',expires_at:new Date(tx.now+86400000).toISOString(),url:'/api/v1/teacher/pilot/media/'+asset};};
+  if(qs.some(q=>Object.hasOwn(q,'type'))){
+    const rows=qs.map(record=>({id:record.id,position:record.position,record}));
+    const projected=projectMixedDraftPreview(rows,{individualEnabled:false,allowWritten:true,
+      validateOrdinary:q=>validate('QuestionWrite',{...q,expected_revision:0}),validateBlock:privateMixedBlock,
+      validateFormula:mixedFormula,ownsAsset:id=>{verifyTeacherImage(s,actor,id);return true;},
+      projectBlocks:list=>blocksWire(list,project)});
+    return {...summary(t,title),instructions_blocks:blocksWire(t.wire.instructions_blocks,project),rows:projected.map(record=>({
+      id:record.id,position:record.position,record:record.type==='matching'?{type:'matching',group:{
+        prompt_blocks:record.prompt_blocks,choices:record.choices,items:record.items}}:record
+    }))};
+  }
   return {...summary(t,title),instructions_blocks:blocksWire(t.wire.instructions_blocks,project),questions:qs.map(q=>{
     const blocks=blocksWire(q.prompt_blocks,project);
     return {id:q.id,text:visibleText(blocks),blocks,prompt_blocks:blocks,options:q.options.map(o=>{
@@ -453,7 +474,7 @@ export async function assign(tx,actor,g,testId,startsAt){
 }
 
 /** Private, not routed: assign an immutable matching publication using the current server roster. */
-export async function assignMatchingInTransaction(tx,actor,input,key){
+export async function assignMatchingInTransaction(tx,actor,input,key,{unified=false}={}){
   const unavailable=()=>fail('SERVICE_UNAVAILABLE',503);
   if(actor?.role!=='teacher'||!tx?.personIds?.includes(actor.personId))fail('FORBIDDEN',403);
   const fields=['format','testId','groupId','expectedRevision'];
@@ -463,7 +484,7 @@ export async function assignMatchingInTransaction(tx,actor,input,key){
     (fields.includes('startsAt')&&!Number.isSafeInteger(input.startsAt)))mixedInputError();
   const setup=await query(tx,"SELECT current_user::text AS role,current_setting('transaction_isolation') AS isolation");
   if(setup.length!==1||setup[0].role!=='ua_cabinet_stage'||setup[0].isolation!=='read committed')unavailable();
-  if(!await matchingAttemptSchemaReady(tx))fail('MATCHING_SCHEMA_UNAVAILABLE',503);
+  if(!await matchingAttemptSchemaReady(tx,{unified}))fail('MATCHING_SCHEMA_UNAVAILABLE',503);
   const {groupId,testId,expectedRevision,startsAt}=input;
   // Match the cabinet's lock order: group request, active group, then version.
   const g=need(await query(tx,`SELECT id::text,subject_id FROM ua_cabinet.group_requests
@@ -484,7 +505,7 @@ export async function assignMatchingInTransaction(tx,actor,input,key){
     mixedTree(row.published_snapshot,unavailable,unavailable,true);
     if(mixedBytes(row.published_snapshot)>MIXED_BYTES+4096)unavailable();
     snapshot=readMixedExamPublication(row.published_snapshot,{versionId:row.id,demoId:row.demo_id,revision:expectedRevision},{
-      individualEnabled:false,validateOrdinary:q=>validate('QuestionWrite',{...q,expected_revision:0}),
+      individualEnabled:false,allowWritten:true,validateOrdinary:q=>validate('QuestionWrite',{...q,expected_revision:0}),
       validateBlock:privateMixedBlock,validateFormula:mixedFormula,ownsAsset:()=>true});
   }catch{return unavailable();}
   const sha=value=>createHash('sha256').update(value).digest('hex');
@@ -553,7 +574,7 @@ export async function readMatchingPublicationForAttempt(tx,pin){
     WHERE id=$1 AND demo_id=$2 AND revision=$3 AND status='published'`,[pin.versionId,pin.demoId,pin.revision]);
   if(rows.length!==1)unavailable();
   const stored=rows[0].published_snapshot;
-  const validators={individualEnabled:false,validateOrdinary:q=>validate('QuestionWrite',{...q,expected_revision:0}),
+  const validators={individualEnabled:false,allowWritten:true,validateOrdinary:q=>validate('QuestionWrite',{...q,expected_revision:0}),
     validateBlock:privateMixedBlock,validateFormula:mixedFormula,ownsAsset:()=>true};
   try{
     mixedTree(stored,unavailable,unavailable,true);

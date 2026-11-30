@@ -1,7 +1,7 @@
 import {useEffect, useRef, useState} from 'react';
 import type {ReactNode} from 'react';
 import {MATCHING_FORMAT} from './staging-matching.ts';
-import type {MixedAnswer,MixedAttempt,MixedCommands,MixedQuestion} from './staging-matching.ts';
+import type {MixedAnswer,MixedAttempt,MixedCommands,MixedQuestion,WrittenValue} from './staging-matching.ts';
 type OpenAttempt=(PilotAttempt & {format?:undefined})|MixedAttempt;
 import {readStagingInvite} from './staging-student-port.ts';
 import type {EntryGroupDashboard, PilotAttempt, PilotCommands, PilotDashboard, PilotResult, QuestionBlock, StagingStudentPort} from './staging-student-port.ts';
@@ -29,8 +29,8 @@ function MatchingPage({question,first,answers,disabled,port,selected}:{
   return <section className="matching-exam-block" aria-label={'Moslashtirish savollari '+first+' dan '+(first+question.items.length-1)+' gacha'}>
     <h3>{first}&ndash;{first+question.items.length-1}. Moslashtiring</h3>
     <Rich blocks={question.prompt_blocks} port={port}/>
-    <p>Har bir savolga A&ndash;F variantlaridan birini tanlang. Bir variant bir necha marta tanlanishi mumkin.</p>
-    <ol className="matching-exam-choices" aria-label="Umumiy A–F variantlari">
+    <p>Har bir savolga {question.choices[0].label}&ndash;{question.choices.at(-1)?.label} variantlaridan birini tanlang. Bir variant bir necha marta tanlanishi mumkin.</p>
+    <ol className="matching-exam-choices" aria-label={'Umumiy '+question.choices[0].label+'-'+question.choices.at(-1)?.label+' variantlari'}>
       {question.choices.map(choice=><li key={choice.id}><strong>{choice.label}.</strong> <Rich blocks={choice.blocks} port={port}/></li>)}
     </ol>
     {question.items.map((item,i)=><fieldset className="matching-exam-item" key={item.id} disabled={disabled}>
@@ -42,7 +42,35 @@ function MatchingPage({question,first,answers,disabled,port,selected}:{
     </fieldset>)}
   </section>;
 }
+
+function WrittenPage({question,first,attemptId,answers,pending,disabled,port,changed,save}:{
+  question:Extract<MixedQuestion,{type:'written'}>;first:number;attemptId:string;answers:MixedAnswer[];
+  pending:Record<string,WrittenValue[]>;disabled:boolean;port:StagingStudentPort;
+  changed(key:string,values:WrittenValue[]):void;save(partId:string,values:WrittenValue[]):void;
+}){
+  return <section className="matching-exam-block" aria-label={first+'-savol: yozma javob'}>
+    <h3>{first}. Yozma javob</h3><Rich blocks={question.prompt_blocks} port={port}/>
+    {question.parts.map(p=>{
+      const key=attemptId+'/'+question.id+'/'+p.id;
+      const saved=answers.find(a=>a.question_id===question.id&&a.item_id===p.id)?.written_values;
+      const values=pending[key]??saved??p.fields.map(f=>({field_id:f.id,value:null}));
+      return <fieldset disabled={disabled} key={p.id} className="matching-exam-item">
+        <legend>{first}({p.label})</legend><Rich blocks={p.prompt_blocks} port={port}/>
+        {p.fields.map((f,i)=><label key={f.id}>{f.label||'Javob'}{f.unit?' ('+f.unit+')':''}
+          <input type="text" inputMode={f.mode==='number'?'decimal':'text'} maxLength={160}
+            value={values[i].value??''} onChange={event=>{
+              const value=event.currentTarget.value||null;
+              changed(key,values.map((v,k)=>k===i?{field_id:f.id,value}:v));
+            }}/></label>)}
+        <button type="button" className="secondary" disabled={!pending[key]} onClick={()=>save(p.id,values)}>Javobni saqlash</button>
+        <small role="status">{pending[key]?'Saqlanmagan':saved?'Saqlandi':''}</small>
+      </fieldset>;
+    })}
+  </section>;
+}
+
 const messages: Record<string,string> = {
+  TEST_CLIENT_UPDATE_REQUIRED:'Testni ishlash uchun ilovani qayta oching va so‘nggi versiyani yuklang.',
   ADMISSION_CLOSED:'Hozir bu testni boshlash mumkin emas. Guruh jadvalini yangilang.',
   INVALID_INVITE:'Taklif topilmadi yoki bu hisob uchun berilmagan.',
   INVITE_EXPIRED:'Taklif muddati tugagan. O‘qituvchidan yangi taklif so‘rang.',
@@ -63,6 +91,7 @@ export default function StagingStudentPanel({port,person,onAuthLost,onJoined,ord
   const [attemptTitle,setAttemptTitle] = useState('');
   const [startIntent,setStartIntent] = useState<PilotDashboard['assignments'][number]|null>(null);
   const [questionIndex,setQuestionIndex] = useState(0);
+  const [pendingWritten,setPendingWritten]=useState<Record<string,WrittenValue[]>>({});
   const [invite,setInvite] = useState(() => readStagingInvite()), [notice,setNotice] = useState(''), [busy,setBusy] = useState(false);
   const [previouslyGrouped,setPreviouslyGrouped] = useState(false);
   const [confirm,setConfirm] = useState(false), [needsRead,setNeedsRead] = useState(false);
@@ -191,7 +220,7 @@ export default function StagingStudentPanel({port,person,onAuthLost,onJoined,ord
     if (!Array.isArray(data.questions) || !data.questions.length || !Array.isArray(data.answers)) {
       throw new StudentFailure('protocol','RESPONSE_INVARIANT_FAILED');
     }
-    if (attempt?.id !== data.id) setQuestionIndex(0);
+    if(attempt?.id!==data.id){setQuestionIndex(0);setPendingWritten({});}
     if (title) setAttemptTitle(title);
     setStartIntent(null);
     setClock({serverNow:Number.isSafeInteger(data.serverNow) ? data.serverNow! : Date.now(),receivedAt:performance.now()});
@@ -202,13 +231,16 @@ export default function StagingStudentPanel({port,person,onAuthLost,onJoined,ord
     const numbered:Array<{q:MixedQuestion;first:number;last:number;done:boolean}>=[];
     let first=1;
     const savedByQuestion=new Map<string,number>();
-    for(const a of attempt.answers)if(a.choice_id!==null)savedByQuestion.set(a.question_id,(savedByQuestion.get(a.question_id)??0)+1);
+    const answered=(a:MixedAnswer)=>a.written_values?a.written_values.every(v=>v.value!==null&&v.value.trim()!==''):a.choice_id!==null;
+    for(const a of attempt.answers)if(answered(a))savedByQuestion.set(a.question_id,(savedByQuestion.get(a.question_id)??0)+1);
     for(const q of attempt.questions){
       const size=q.type==='matching'?q.items.length:1;
-      numbered.push({q,first,last:first+size-1,done:savedByQuestion.get(q.id)===size});
+      const slots=q.type==='written'?q.parts.length:size;
+      numbered.push({q,first,last:first+size-1,done:savedByQuestion.get(q.id)===slots});
       first+=size;
     }
-    const count=attempt.questionCount, saved=attempt.answers.filter(a=>a.choice_id!==null).length;
+    const count=attempt.scoreCount??attempt.questionCount, saved=attempt.answers.filter(answered).length;
+    const hasUnsaved=Object.keys(pendingWritten).some(k=>k.startsWith(attempt.id+'/'));
     const index=Math.min(questionIndex,numbered.length-1), page=numbered[index], q=page.q;
     const locked=busy||needsRead||confirm||timeIsUp;
     async function saveMixed(itemId:string|null,optionId:string|null) {
@@ -216,6 +248,16 @@ export default function StagingStudentPanel({port,person,onAuthLost,onJoined,ord
       const current=attempt.answers.find(a=>a.question_id===q.id&&a.item_id===itemId);
       const ack=await matchingCommand('saveAnswer',{attemptId:attempt.id,questionId:q.id,itemId,optionId,expectedRevision:current?.revision??0});
       setAttempt({...attempt,answers:[...attempt.answers.filter(a=>a.question_id!==q.id||a.item_id!==itemId),ack]});
+      setNotice('Javob saqlandi.');
+    }
+    async function saveWritten(partId:string,values:WrittenValue[]){
+      if(!attempt||attempt.format!==MATCHING_FORMAT||locked||q.type!=='written')return;
+      const key=attempt.id+'/'+q.id+'/'+partId;
+      const current=attempt.answers.find(a=>a.question_id===q.id&&a.item_id===partId);
+      const ack=await matchingCommand('saveAnswer',{attemptId:attempt.id,questionId:q.id,itemId:partId,writtenValues:values,
+        expectedRevision:current?.revision??0});
+      setAttempt({...attempt,answers:[...attempt.answers.filter(a=>a.question_id!==q.id||a.item_id!==partId),ack]});
+      setPendingWritten(all=>{const next={...all};delete next[key];return next;});
       setNotice('Javob saqlandi.');
     }
     return <section className="card">{feedback}<h2>{attemptTitle||'Guruh testi'}</h2>
@@ -229,6 +271,9 @@ export default function StagingStudentPanel({port,person,onAuthLost,onJoined,ord
       </nav>
       {q.type==='matching'?<MatchingPage key={q.id} question={q} first={page.first} answers={attempt.answers}
         disabled={locked} port={port} selected={(item,choice)=>void run(()=>saveMixed(item,choice))}/>:
+        q.type==='written'?<WrittenPage question={q} first={page.first} attemptId={attempt.id} answers={attempt.answers} pending={pendingWritten}
+          changed={(key,values)=>setPendingWritten(all=>({...all,[key]:values}))} disabled={locked} port={port}
+          save={(id,values)=>void run(()=>saveWritten(id,values))}/>:
         <fieldset key={q.id} disabled={locked}><legend>{page.first}. <Rich blocks={q.prompt_blocks} port={port}/></legend>
           {q.options.map(opt=><label className="option" key={opt.id}><input type="radio" name={q.id}
             checked={attempt.answers.some(a=>a.question_id===q.id&&a.item_id===null&&a.choice_id===opt.id)}
@@ -241,7 +286,7 @@ export default function StagingStudentPanel({port,person,onAuthLost,onJoined,ord
       {confirm?<><p>Testni yakunlaysizmi? {saved} ta javob saqlangan. {count-saved} ta savol javobsiz.</p>
         <button disabled={busy||timeIsUp} onClick={()=>void run(async()=>adopt(await matchingCommand('submitAttempt',{attemptId:attempt.id})))}>
           Ha, javoblarni yuborish</button><button disabled={busy} onClick={()=>setConfirm(false)}>Testga qaytish</button></>:
-        <button disabled={locked} onClick={()=>setConfirm(true)}>Testni yakunlash</button>}
+        <button disabled={locked} onClick={()=>hasUnsaved?setNotice('Avval yozma javoblaringizni saqlang.'):setConfirm(true)}>Testni yakunlash</button>}
       <button disabled={busy} onClick={()=>void run(async()=>adopt(await readAttempt(attempt.id,attempt.format)))}>Saqlangan javoblarni yangilash</button>
       <button disabled={busy} onClick={()=>void run(refresh)}>Kabinetga qaytish</button></section>;
   }

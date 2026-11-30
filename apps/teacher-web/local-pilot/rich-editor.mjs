@@ -1,5 +1,6 @@
 import { hoursFromSeconds, secondsFromHours } from '../../../packages/test-content/duration.mjs';
 import { meaningful } from './draft-autosave.mjs';
+import {newTypedEditorQuestion,editorLayout,buildTypedEditorQuestion,typedEditorFields} from './typed-editor-fields.mjs';
 
 function node(tag, text) {
   const item = document.createElement(tag);
@@ -60,6 +61,41 @@ export function showStudentView(box, draft, renderBlocks, signal) {
     renderPreview(instructions, draft.instructions_blocks);
     box.append(instructions);
   }
+
+  if(Array.isArray(draft.rows)){
+    const rows=draft.rows.map(row=>row.record),layout=editorLayout(rows);
+    for(const [i,q] of rows.entries()){
+      const line=layout.items[i],group=document.createElement('fieldset');
+      group.append(node('legend',String(line.firstNumber)+(line.lastNumber>line.firstNumber?'–'+line.lastNumber:'')+'-savol'));
+      const content=blocks=>{const el=document.createElement('div');el.className='preview-blocks';renderPreview(el,blocks);return el;};
+      if(q.type==='matching'){
+        group.append(content(q.group.prompt_blocks));
+        for(const option of q.group.choices){
+          const row=document.createElement('div');row.append(node('strong',option.label+') '),content(option.blocks));group.append(row);
+        }
+        for(const [idx,item] of q.group.items.entries()){
+          const input=document.createElement('select');
+          for(const label of ['Tanlang',...q.group.choices.map(x=>x.label)])input.append(new Option(label,label));
+          group.append(node('p',(line.firstNumber+idx)+'-savol'),content(item.prompt_blocks),labelled('Javob',input));
+        }
+      }else if(q.type==='written'){
+        group.append(content(q.prompt_blocks));
+        for(const part of q.parts){
+          group.append(node('p',line.firstNumber+'('+part.label+')'),content(part.prompt_blocks));
+          for(const field of part.fields){
+            const input=document.createElement('input');input.type='text';input.inputMode=field.mode==='number'?'decimal':'text';
+            group.append(labelled((field.label||'Javob')+(field.unit?' ('+field.unit+')':''),input));
+          }
+        }
+      }else{
+        group.append(content(q.prompt_blocks));
+        for(const choice of q.options){const input=document.createElement('input');input.type='radio';input.name=box.id+'-'+i;
+          const label=labelled('',input);label.append(content(choice.blocks));group.append(label);}
+      }
+      box.append(group);
+    }
+    return;
+  }
   let number=1;
   for (const [index, question] of draft.questions.entries()) {
     if(question.type==='matching'){
@@ -78,6 +114,7 @@ export function showStudentView(box, draft, renderBlocks, signal) {
       }
       box.append(group);continue;
     }
+
     const field = document.createElement('fieldset');
     field.append(node('legend', number++ + '-savol'));
     const content = document.createElement('div');
@@ -123,6 +160,8 @@ function makeLayout(root) {
   nav.className = 'line-form editor-nav';
   nav.append(labelled('Savol', item('select', 'editor-question')),
     action('add-question', 'Savol qo‘shish'), action('remove-question', 'Savolni o‘chirish'));
+  const addMenu=item('div','editor-question-types');addMenu.hidden=true;
+  addMenu.append(action('add-ordinary','4 variantli'),action('add-matching','Moslashtirish'),action('add-written','Yopiq (yozma javob)'));
   const buttons = document.createElement('div');
   buttons.className = 'editor-actions actions';
   const save = action('save-editor', 'Test qoralamasini saqlash', 'submit');
@@ -132,7 +171,7 @@ function makeLayout(root) {
   hint.className = 'hint';
   const fields = item('fieldset', 'editor-controls');
   fields.setAttribute('aria-label', 'Test mazmuni');
-  fields.append(meta, nav, hint, item('div', 'question-fields'));
+  fields.append(meta, nav, addMenu, hint, item('div', 'question-fields'));
   const restore = item('div', 'restore-banner');
   restore.hidden = true;
   restore.setAttribute('role', 'alert');
@@ -144,7 +183,7 @@ function makeLayout(root) {
 }
 
 // The host supplies the official block renderer, scoped media upload and a QuestionWrite draft saver.
-export function mountTeacherEditor(root, {renderBlocks, mountVisualFormula, uploadImage, readDraft, saveDraft, onTargetChange, onNewTest, previewStudent, notify: notice, drafts = null, autosaveMs = 1000}) {
+export function mountTeacherEditor(root, {renderBlocks, mountVisualFormula, uploadImage, readDraft, saveDraft, onTargetChange, onNewTest, previewStudent, notify: notice, drafts = null, autosaveMs = 1000, unified = false}) {
   makeLayout(root);
   const el = id => root.querySelector('#' + id);
   let questions = [newQuestion()];
@@ -288,12 +327,17 @@ export function mountTeacherEditor(root, {renderBlocks, mountVisualFormula, uplo
   }
   function drawEditor() {
     const question = questions[current];
-    const options = questions.map((q, i) => new Option((i + 1) + '-savol', q.id));
+    const layout=editorLayout(questions);
+    const options=questions.map((q,i)=>{const row=layout.items[i];return new Option((row.firstNumber===row.lastNumber?row.firstNumber:row.firstNumber+'–'+row.lastNumber)+'-savol',q.id);});
     el('editor-question').replaceChildren(...options);
     el('editor-question').value = question.id;
     el('remove-question').disabled = questions.length === 1;
     el('add-question').disabled = questions.length >= 200;
     const fields = [];
+    if(unified&&question.type){
+      el('question-fields').replaceChildren(...typedEditorFields(question,layout.items[current].firstNumber,{node,button,labelled,blockGroup,changed,draw:drawEditor}));
+      return;
+    }
     if (metadata.grading_config?.individual_enabled) {
       const points = document.createElement('input');
       points.id = 'question-points'; points.inputMode = 'decimal'; points.required = true;
@@ -321,6 +365,7 @@ export function mountTeacherEditor(root, {renderBlocks, mountVisualFormula, uplo
     }
     if ([...uploads].some(upload => questions.includes(upload.question))) throw Error('Rasm yuklanishini kuting.');
     const result = questions.map((question, i) => {
+      if(unified&&question.type){try{return buildTypedEditorQuestion(question,question.position,populated);}catch(error){current=i;drawEditor();throw error;}}
       const prompt = populated(question.prompt_blocks);
       const options = question.options.map(option => ({ ...option, blocks: populated(option.blocks) }));
       const explanation = populated(question.explanation_blocks);
@@ -336,20 +381,32 @@ export function mountTeacherEditor(root, {renderBlocks, mountVisualFormula, uplo
         issue = 'Har bir rasmning qisqa tavsifini kiriting.';
       }
       if (issue) { current = i; drawEditor(); throw Error((i + 1) + '-savol. ' + issue); }
-      return { ...question, position: i + 1, prompt_blocks: prompt, options, explanation_blocks: explanation };
+      return { ...question, position: unified?question.position:i+1, prompt_blocks: prompt, options, explanation_blocks: explanation };
     });
+    if(unified&&(target?.unified||result.some(q=>q.type))){const rows=result.map(q=>{const {expected_revision:_,...record}=q;return {id:q.id,position:q.position,record};});
+      return {title,duration_seconds:duration,instructions_blocks:metadata.instructions_blocks??[],grading_config:metadata.grading_config??{individual_enabled:false},rows};}
     return { ...metadata, title, duration_seconds: duration, questions: result };
   }
   el('editor-question').onchange = event => {
     current = questions.findIndex(question => question.id === event.target.value);
     drawEditor(); notice();
   };
-  el('add-question').onclick = () => {
-    if (questions.length >= 200) return;
-    questions.push(newQuestion());
+  const addQuestion=type=>{
+    if(questions.length>=200)return;
+    const next=type==='ordinary'?newQuestion():newTypedEditorQuestion(type);
+    if(unified&&type!=='ordinary'&&!target&&questions.length===1&&!questions[0].type&&
+      !populated(questions[0].prompt_blocks).length&&!questions[0].options.some(x=>populated(x.blocks).length))questions=[next];
+    else{next.position=unified?(questions.at(-1)?.position??0)+1:questions.length+1;questions.push(next);}
+    el('editor-question-types').hidden=true;
     current = questions.length - 1;
     changed(); drawEditor(); notice();
   };
+  el('add-question').onclick=()=>{
+    if(!unified||metadata.grading_config?.individual_enabled){addQuestion('ordinary');return;}
+    el('editor-question-types').hidden=!el('editor-question-types').hidden;
+    if(!el('editor-question-types').hidden)el('add-ordinary').focus();
+  };
+  for(const type of ['ordinary','matching','written'])el('add-'+type).onclick=()=>addQuestion(type);
   el('remove-question').onclick = () => {
     if (questions.length < 2) return;
     questions.splice(current, 1);
@@ -384,16 +441,16 @@ export function mountTeacherEditor(root, {renderBlocks, mountVisualFormula, uplo
     el('editor-title').value = preview.title;
     originalSeconds = preview.duration_seconds ?? 1800;
     el('editor-duration').value = hoursFromSeconds(originalSeconds);
-    questions = preview.questions.map(source => {
+    questions = (unified&&Array.isArray(preview.rows)?preview.rows.map(row=>row.record):preview.questions).map((source,index) => {
       if (source.prompt_blocks) return structuredClone(source);
-      const q = newQuestion();
+      const q = newQuestion();q.position=index+1;
       q.prompt_blocks[0].markdown = source.text;
       source.options.forEach((text, i) => { q.options[i].blocks[0].markdown = text; });
       q.correct_option_id = q.options[source.correctIndex].id;
       return q;
     });
     current = Math.min(index, questions.length - 1);
-    target = reference;
+    target = reference&&{...reference,unified:Array.isArray(preview.rows)};
     dirty = false;
     slot = reference?.id ?? 'new';
     drawEditor(); syncControls();
@@ -420,7 +477,10 @@ export function mountTeacherEditor(root, {renderBlocks, mountVisualFormula, uplo
       (stale ? ' Diqqat: bu qoralama serverda keyin o‘zgargan, saqlashda to‘qnashuv chiqishi mumkin.' : ''));
     const done = () => { waitingForChoice = false; banner.hidden = true; banner.replaceChildren(); };
     banner.append(text,
-      button('Davom ettirish', () => { done(); applyCopy(saved); }),
+      button('Davom ettirish', () => {
+        if(unified&&stale){notice('', 'Serverda yangiroq qoralama bor. Eski nusxa saqlandi, uni ustiga yozmayman.');return;}
+        done(); applyCopy(saved);
+      }),
       button('O‘chirib tashlash', () => { store.remove(slot); done(); say(''); }));
     banner.hidden = false;
   }
@@ -430,6 +490,8 @@ export function mountTeacherEditor(root, {renderBlocks, mountVisualFormula, uplo
     el('editor-title').value = saved.title;
     el('editor-duration').value = saved.durationText;
     questions = saved.questions;
+    if(unified&&questions.every(q=>!q.type)&&new Set(questions.map(q=>q.position)).size!==questions.length)
+      questions=questions.map((q,i)=>({...q,position:i+1}));
     current = 0;
     dirty = true;
     drawEditor(); syncControls();
@@ -465,7 +527,7 @@ export function mountTeacherEditor(root, {renderBlocks, mountVisualFormula, uplo
           !Number.isSafeInteger(receipt.revision) || receipt.revision <= target.revision))) throw Error('Qoralama versiyasini tekshirib bo‘lmadi.');
         // Import generates canonical question and option IDs. Bind the acknowledged
         // test immediately so even a failed follow-up read cannot create a duplicate.
-        target = {id:receipt.id, revision: creating ? null : receipt.revision};
+        target = {id:receipt.id, revision:creating?null:receipt.revision,unified:receipt.format==='mixed-v1'||target?.unified===true};
         dirty = false;
         // The server now holds this version, so the browser copy of it is no longer needed.
         discardCopy(); slot = receipt.id; say('Serverga saqlandi.');

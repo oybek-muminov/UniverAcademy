@@ -1,5 +1,8 @@
 import { projectMixedDraftPreview, validateMixedDraftRows } from './mixed-draft-preview.mjs';
 
+import {checkWrittenPart} from './written-question.mjs';
+import {assessmentLayout} from './assessment-layout.mjs';
+
 const format = 'mixed-published-v1';
 const id = value => typeof value === 'string' && value.length === 36 &&
   /^[a-f0-9]{8}(?:-[a-f0-9]{4}){3}-[a-f0-9]{12}$/.test(value);
@@ -16,7 +19,7 @@ const exact = (value, keys) => value !== null && typeof value === 'object' &&
 function validatedRows(rows, validators) {
   if (validators?.individualEnabled !== false || !Array.isArray(rows) || rows.length < 1 || rows.length > 200) invalid();
   const checked = validateMixedDraftRows(rows, validators);
-  if (!checked.some(row => row.record.type === 'matching')) invalid();
+  if (!checked.some(row => ['matching','written'].includes(row.record.type))) invalid();
   return checked;
 }
 
@@ -41,6 +44,10 @@ function publishedAnswerIndex(content,expectedVersionId,validators){
   const questions=new Map();
   let maximum=0;
   for(const {id:questionId,record} of read(content,expectedVersionId,validators)){
+    if(record.type==='written'){
+      const items=new Map(record.parts.map(part=>[part.id,part]));maximum+=items.size;
+      questions.set(questionId,{items,written:true});continue;
+    }
     const matching=record.type==='matching';
     const choices=new Set((matching?record.group.choices:record.options).map(choice=>choice.id));
     const items=new Map(matching?record.group.items.map(item=>[item.id,item.correct_choice_id])
@@ -52,8 +59,20 @@ function publishedAnswerIndex(content,expectedVersionId,validators){
 }
 
 function validateAnswer(index,answer,fields){
-  if(!exact(answer,fields))invalidAnswer();
+  if(!answer||typeof answer!=='object'||!ownData(answer,'question_id')||!ownData(answer,'item_id'))invalidAnswer();
   const q=index.questions.get(answer.question_id);
+  if(q?.written){
+    if(!exact(answer,fields.map(key=>key==='choice_id'?'written_values':key)))invalidAnswer();
+    const part=q.items.get(answer.item_id), values=answer.written_values;
+    if(!part||!Array.isArray(values)||Object.getPrototypeOf(values)!==Array.prototype||
+      values.length!==part.fields.length||Reflect.ownKeys(values).length!==values.length+1)invalidAnswer();
+    for(let i=0;i<values.length;i++){
+      if(!ownData(values,i)||!exact(values[i],['field_id','value'])||values[i].field_id!==part.fields[i].id||
+        values[i].value!==null&&(typeof values[i].value!=='string'||values[i].value.length>160||/[\p{Cc}\p{Cf}]/u.test(values[i].value)))invalidAnswer();
+    }
+    return part;
+  }
+  if(!exact(answer,fields))invalidAnswer();
   if(!q?.items.has(answer.item_id)||(answer.choice_id!==null&&!q.choices.has(answer.choice_id)))invalidAnswer();
   return q.items.get(answer.item_id);
 }
@@ -73,11 +92,14 @@ function visitAnswers(index,answers,fields,visit){
 }
 
 const answerFields=['question_id','item_id','choice_id'];
+const freezeValues=values=>Object.freeze(values.map(x=>Object.freeze({...x})));
 // Ordinary questions and each matching item are worth one point. Missing or null is unanswered.
 export function scoreMixedPublishedContent(content,expectedVersionId,answers,validators){
   const index=publishedAnswerIndex(content,expectedVersionId,validators);
   let correct=0;
-  visitAnswers(index,answers,answerFields,(a,expected)=>{if(a.choice_id===expected)correct++;});
+  visitAnswers(index,answers,answerFields,(a,expected)=>{
+    if(Object.hasOwn(a,'written_values')?checkWrittenPart(expected,a.written_values):a.choice_id===expected)correct++;
+  });
   return Object.freeze({correct,maximum:index.maximum});
 }
 
@@ -93,11 +115,12 @@ export function planMixedAnswerSave(content,expectedVersionId,previous,command,v
   visitAnswers(index,previous,[...answerFields,'revision'],(a,_,i)=>{
     if(!Number.isSafeInteger(a.revision)||a.revision<1)invalidAnswer();
     if(a.question_id===command.question_id&&a.item_id===command.item_id)found=i;
-    answers.push(Object.freeze({...a}));
+    answers.push(Object.freeze({...a,...(Object.hasOwn(a,'written_values')?{written_values:freezeValues(a.written_values)}:{})}));
   });
   if((answers[found]?.revision??0)!==expected)throw new RangeError('MIXED_ANSWER_REVISION_CONFLICT');
-  const {question_id,item_id,choice_id}=command;
-  const answer=Object.freeze({question_id,item_id,choice_id,revision:expected+1});
+  const {question_id,item_id}=command;
+  const value=Object.hasOwn(command,'written_values')?{written_values:freezeValues(command.written_values)}:{choice_id:command.choice_id};
+  const answer=Object.freeze({question_id,item_id,...value,revision:expected+1});
   if(found<0)answers.push(answer);
   else answers[found]=answer;
   return Object.freeze({answer,answers:Object.freeze(answers)});
@@ -138,17 +161,18 @@ export function prepareMixedExamPublication(metadata,rows,validators) {
   const assets=new Set();
   const visit=list=>{for(const b of list)if(b.type==='image')assets.add(b.asset_id);};
   visit(instructions);
-  let count=0;
+  const count=assessmentLayout(content.rows).questionCount;
   for(const {record} of content.rows){
     if(record.type==='matching'){
       const {group}=record;visit(group.prompt_blocks);
       for(const choice of group.choices)visit(choice.blocks);
       for(const item of group.items)visit(item.prompt_blocks);
-      count+=group.items.length;
+    }else if(record.type==='written'){
+      visit(record.prompt_blocks);
+      for(const part of record.parts)visit(part.prompt_blocks);
     }else{
       visit(record.prompt_blocks);
       for(const option of record.options)visit(option.blocks);
-      count++;
     }
   }
   return Object.freeze({format:'mixed-exam-publication-v1',version_id:metadata.version_id,demo_id:metadata.demo_id,

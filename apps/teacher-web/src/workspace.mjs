@@ -198,6 +198,7 @@ export function mountTeacherWorkspace(root, options) {
   readDashboard, readAvailableStudents, request, upload, renderBlocks, mountTeacherEditor, showStudentView,
   mountVisualFormula, inviteLink, sentMessage, hashNavigation = false, drafts = null, signOut = null,
   }=options;
+  const unifiedEditor=Object.getOwnPropertyDescriptor(options,'unifiedEditorAuthoringEnabled')?.value===true;
   const matchingAssignment=()=>Object.getOwnPropertyDescriptor(options,'matchingAssignmentEnabled')?.value===true&&
     dashboard?.matchingAssignmentEnabled===true;
   const controls = new Map([...root.querySelectorAll('[id]')].map(item => [item.id, item]));
@@ -303,6 +304,8 @@ export function mountTeacherWorkspace(root, options) {
     let data;
     try {
       data = await request('commands/' + action, input, key);
+      if(action==='publishMatching'&&(data?.format!==matchingFormat||data?.id!==input.testId||data?.status!=='published'||data?.revision!==input.expectedRevision+1||!Number.isInteger(data?.questionCount)||data.questionCount<1||data.questionCount>600))
+        throw Object.assign(Error('Nashr tasdiqlanmadi. Shu amalni qayta tekshiring.'),{uncertain:true});
       if(action==='assignMatching'&&!confirmedMatchingAssignment(data,input)){
         throw Object.assign(Error('Tayinlash tasdiqlanmadi. Xuddi shu tanlov bilan qayta tekshiring.'),{uncertain:true});
       }
@@ -685,10 +688,24 @@ export function mountTeacherWorkspace(root, options) {
       return { tab:'drafts', test:data.id };
     });
   };
-  el('publish-button').onclick = () => {
+  el('publish-button').onclick = async () => {
     const testId = el('saved-test').value;
     if (matchingPane?.hasTarget(testId)) return notice('', 'Avval moslashtirish oynasini yoping.');
     if (!editor.readyToPublish(testId)) return notice('', 'Nashr qilishdan oldin qoralamadagi o‘zgarishlarni saqlang.');
+    if(unifiedEditor&&matchingAssignment()){
+      const epoch=savedSelection;
+      let record;
+      try{record=await request('commands/readDraft',{format:matchingFormat,testId},crypto.randomUUID());}
+      catch(error){return notice('',error.message);}
+      if(disposed||writing||activeTab!=='drafts'||savedSelection!==epoch||el('saved-test').value!==testId||!editor.readyToPublish(testId))return;
+      if(record?.id!==testId||record.format!==matchingFormat||!Number.isSafeInteger(record.revision)||record.revision<0||!Array.isArray(record.draft?.rows))
+        return notice('', 'Nashr qilinadigan qoralama tasdiqlanmadi.');
+      if(record.draft.rows.some(row=>['matching','written'].includes(row?.record?.type))){
+        if(!window.confirm('Barcha savollarni bitta imtihon sifatida nashr qilasizmi?'))return;
+        return command('publishMatching',{format:matchingFormat,testId,expectedRevision:record.revision},'Test nashr qilindi.',
+          ()=>{editor.published(testId);return {tab:'published',test:testId};});
+      }
+    }
     command('publishTest', { testId }, 'Test nashr qilindi.', () => { editor.published(testId); return {tab:'published', test:testId}; });
   };
   el('assign-form').onsubmit = event => {
@@ -749,28 +766,27 @@ export function mountTeacherWorkspace(root, options) {
   refresh();
   el('view-saved').onclick = () => {
     const testId = el('saved-test').value;
-    if(testId)void modal.open(el('view-saved'),async()=>{
-      if(activeTab==='drafts'&&options.matchingDraftAuthoringEnabled===true&&dashboard?.matchingDraftAuthoringEnabled===true){
-        try{return savedMixedTeacherPreview(await request('commands/readDraft',{format:matchingFormat,testId},crypto.randomUUID()),testId);}
-        catch(error){if(error?.status!==413&&error?.status!==503)throw error;}
-      }
-      return request('commands/previewTest',{testId},crypto.randomUUID());
-    });
+    if (testId) void modal.open(el('view-saved'), () => request('commands/previewTest', {testId}, crypto.randomUUID()));
   };
   el('view-file').onclick = () => { if (preview) void modal.open(el('view-file'), () => preview); };
 
   function createEditor() {
     return mountTeacherEditor(el('question-editor'), {
-      renderBlocks, mountVisualFormula, uploadImage: upload, notify: notice, previewStudent: modal.open, drafts,
+      renderBlocks, mountVisualFormula, uploadImage: upload, notify: notice, previewStudent: modal.open, drafts,unified:unifiedEditor,
       onNewTest() { displayTab('new'); },
       async readDraft(testId) {
-        const result = await request('commands/readDraft', {testId}, crypto.randomUUID());
+        const result = await request('commands/readDraft', {testId,...(unifiedEditor?{format:matchingFormat}:{})}, crypto.randomUUID());
         if (result?.id !== testId || !Number.isSafeInteger(result.revision) || result.revision < 0) throw Error('Qoralamani ochib bo‘lmadi.');
+        if(unifiedEditor){
+          if(result.format!==matchingFormat||!Array.isArray(result.draft?.rows)||!result.draft.rows.length)throw Error('Aralash qoralamani ochib bo‘lmadi.');
+          return result;
+        }
         return {...result, draft:filePreview(result.draft)};
       },
       saveDraft(draft, target) {
         const action = target ? 'updateDraft' : 'importTest';
-        const input = target ? {testId: target.id, expectedRevision: target.revision, draft} : draft;
+        const typed=Array.isArray(draft.rows),format=typed?{format:matchingFormat}:{};
+        const input=target?{...format,testId:target.id,expectedRevision:target.revision,draft}:typed?{...format,draft}:draft;
         return command(action, input, 'Test qoralamasi saqlandi.', data => ({tab:'drafts', test:data.id}));
       },
       onTargetChange(id) {
@@ -793,7 +809,7 @@ export function mountTeacherWorkspace(root, options) {
     if (selectedDraft()) void editor.openSaved(id, selectedDraft);
   };
   el('edit-file').onclick = () => { if (preview) editor.openFile(preview); };
-  if(Object.getOwnPropertyDescriptor(options,'matchingAppendEnabled')?.value===true){
+  if(!unifiedEditor&&Object.getOwnPropertyDescriptor(options,'matchingAppendEnabled')?.value===true){
     void import('./matching-append-panel.mjs').then(({mountMatchingAppend})=>{
       if(disposed)return;
       matchingPane=mountMatchingAppend(el('edit-saved'),{

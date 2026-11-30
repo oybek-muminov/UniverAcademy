@@ -116,7 +116,7 @@ export function createOwnerPort(options: OwnerPortOptions) {
   }
   const context = (assignmentId: string, metadata?: StudentSchema['Meta']) => ({ assignmentId, ...options.view(assignmentId, metadata) });
   const stagingPilot = options.mode === 'production' && options.stagingPilotEnabled ?
-    (person:string) => createStagingStudentPort({baseUrl:options.baseUrl, person, current:transport.person, access:transport.withAccess, fetcher}) : undefined;
+    (person:string) => createStagingStudentPort({baseUrl:options.baseUrl, person, current:transport.person, access:transport.withAccess, fetcher,mixedV2:true}) : undefined;
   const port: StudentPort = {
     ...(stagingPilot ? {stagingPilot} : {}),
     profile: () => transport.withAccess(async access => (await call(client => client.me(access))).data).then(projectProfile),

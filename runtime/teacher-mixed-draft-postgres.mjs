@@ -89,7 +89,7 @@ async function changeMatching(tx,row,{action,actorId,testId,lockedRevision,expec
   return {kind:'fresh',result};
 }
 export function createMixedDraftPostgresPort() {
-  return async function run({action,tx,actorId,testId,subjectId,lockedRevision,commandKey,expectedRevision,draft,validateStoredDraft,wire:importWire,group,groupId,plan}) {
+  return async function run({action,tx,actorId,testId,subjectId,lockedRevision,commandKey,expectedRevision,draft,validateStoredDraft,wire:importWire,group,groupId,plan,unified=false}) {
     if(!tx?.personIds?.includes(actorId) || !['readDraft','updateDraft','importTest','appendMatching','removeMatching'].includes(action)) fail('FORBIDDEN',403);
     const unavailable=()=>fail('SERVICE_UNAVAILABLE',503);
     const mode=await query(tx,"SELECT current_user::text AS role,current_setting('transaction_isolation') AS isolation");
@@ -135,8 +135,15 @@ export function createMixedDraftPostgresPort() {
       return {kind:'replay',result:prior[0].response};
     }
     if(lockedRevision!==expectedRevision) fail('RESOURCE_REVISION_CONFLICT',409);
-    // Rename affects sibling versions; do not make that change in this slice.
-    if(checked.title!==row.title) fail('DEMO_TITLE_SHARED',409);
+    // Titles belong to the demo, so lock it before renaming and refuse shared siblings.
+    if(checked.title!==row.title){
+      if(!unified)fail('DEMO_TITLE_SHARED',409);
+      const demoId=row.wire.demo_id;
+      const demo=await query(tx,'SELECT id FROM ua_private.demos WHERE id=$1 FOR UPDATE',[demoId]);
+      if(demo.length!==1)fail('DEMO_TITLE_SHARED',409);
+      const update=await query(tx,'UPDATE ua_private.demos d SET title=$2 WHERE d.id=$1 AND NOT EXISTS (SELECT 1 FROM ua_private.test_versions v WHERE v.demo_id=d.id AND v.id<>$3) RETURNING id',[demoId,checked.title,testId]);
+      if(update.length!==1)fail('DEMO_TITLE_SHARED',409);
+    }
     const next=lockedRevision+1;
     if(!Number.isSafeInteger(next)) fail('RESPONSE_INVARIANT_FAILED',500);
     const wire={...row.wire,revision:next,duration_seconds:checked.duration_seconds,
@@ -145,14 +152,20 @@ export function createMixedDraftPostgresPort() {
       WHERE id=$1 AND revision=$4 AND status='draft' AND (published_snapshot IS NULL OR published_snapshot='null'::jsonb) RETURNING id::text`,
       [testId,next,wire,lockedRevision]);
     if(updated.length!==1 || updated[0].id!==testId) fail('RESOURCE_REVISION_CONFLICT',409);
-    const removed=await query(tx,'DELETE FROM ua_private.draft_questions WHERE version_id=$1 RETURNING id::text',[testId]);
-    const oldIds=new Set(before.rows.map(q=>q.id));
+    const beforeById=new Map(before.rows.map(q=>[q.id,q]));
+    const afterById=new Map(checked.rows.map(q=>[q.id,q]));
+    const difference=(entries,other)=>entries.filter(q=>!other.has(q.id)||canonical(q)!==canonical(other.get(q.id)));
+    const toDelete=unified?difference(before.rows,afterById):before.rows;
+    const toInsert=unified?difference(checked.rows,beforeById):checked.rows;
+    const oldIds=new Set(toDelete.map(q=>q.id));
+    const removed=unified?(oldIds.size?await query(tx,'DELETE FROM ua_private.draft_questions WHERE version_id=$1 AND id=ANY($2::uuid[]) RETURNING id::text',[testId,[...oldIds]]):[]):
+      await query(tx,'DELETE FROM ua_private.draft_questions WHERE version_id=$1 RETURNING id::text',[testId]);
     if(removed.length!==oldIds.size || new Set(removed.map(q=>q.id)).size!==oldIds.size ||
       removed.some(q=>!oldIds.has(q.id))) fail('RESOURCE_REVISION_CONFLICT',409);
-    const inserted=await query(tx,`INSERT INTO ua_private.draft_questions(version_id,id,position,record)
+    const inserted=toInsert.length?await query(tx,`INSERT INTO ua_private.draft_questions(version_id,id,position,record)
       SELECT $1,(v->>'id')::uuid,(v->>'position')::bigint,v->'record'
-      FROM jsonb_array_elements($2::jsonb) v RETURNING id::text`,[testId,JSON.stringify(checked.rows)]);
-    const newIds=new Set(checked.rows.map(q=>q.id));
+      FROM jsonb_array_elements($2::jsonb) v RETURNING id::text`,[testId,JSON.stringify(toInsert)]):[];
+    const newIds=new Set(toInsert.map(q=>q.id));
     if(inserted.length!==newIds.size || new Set(inserted.map(q=>q.id)).size!==newIds.size ||
       inserted.some(q=>!newIds.has(q.id))) fail('RESPONSE_INVARIANT_FAILED',500);
     const result=summary(testId,next);

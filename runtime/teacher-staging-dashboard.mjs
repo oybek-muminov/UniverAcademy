@@ -98,7 +98,9 @@ export async function dashboard(tx,actor,matchingDashboard=false,assignmentReady
   const testRows=teacher?await query(tx,`SELECT v.id,d.title,v.status,d.subject_id "subjectId",(v.wire->>'duration_seconds')::int duration_seconds,
     v.published_snapshot->>'format' AS "publicationTag",v.revision::text AS "publicationRevision",
     v.published_snapshot->'question_count' AS "publicationCount",
-    (SELECT count(*)::int FROM ua_private.draft_questions q WHERE q.version_id=v.id) "questionCount"
+    (SELECT COALESCE(sum(CASE WHEN q.record->>'type'='matching' AND jsonb_typeof(q.record#>'{group,items}')='array'
+      THEN jsonb_array_length(q.record#>'{group,items}') ELSE 1 END),0)::int
+      FROM ua_private.draft_questions q WHERE q.version_id=v.id) "questionCount"
     FROM ua_cabinet.test_owners o JOIN ua_private.test_versions v ON v.id=o.version_id JOIN ua_private.demos d ON d.id=v.demo_id
     WHERE o.teacher_id=$1 AND d.subject_id=ANY($2::text[]) ${await archivedFilter(tx,'v')} ORDER BY v.id`,[person,actor.approvedSubjectIds]):[];
   const tests=testRows.map(({publicationTag,publicationRevision,publicationCount,...row})=>{
@@ -106,7 +108,7 @@ export async function dashboard(tx,actor,matchingDashboard=false,assignmentReady
     const revision=Number(publicationRevision);
     if(publicationTag!=='mixed-exam-publication-v1'||row.status!=='published'||!Number.isSafeInteger(revision)||
       revision<1||String(revision)!==publicationRevision||!Number.isSafeInteger(publicationCount)||
-      publicationCount<3||publicationCount>600)return {...row,format:'unsupported'};
+      publicationCount<1||publicationCount>600)return {...row,format:'unsupported'};
     return {...row,format:'mixed-v1',publicationRevision:revision,questionCount:publicationCount};
   });
   if(teacher&&assignmentReady)base.matchingAssignmentEnabled=true;

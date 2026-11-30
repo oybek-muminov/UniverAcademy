@@ -54,6 +54,8 @@ export function teacherView(host, port, first, lifecycle) {
   const unmount = mountTeacherWorkspace(host, {
     matchingAppendEnabled:generalMatching||matchingAppendTestId!==undefined,matchingAppendTestId,
     matchingDraftAuthoringEnabled:generalMatching,
+    matchingAssignmentEnabled:Object.getOwnPropertyDescriptor(first??{},'matchingAssignmentEnabled')?.value===true,
+    unifiedEditorAuthoringEnabled:Object.getOwnPropertyDescriptor(first??{},'unifiedEditorAuthoringEnabled')?.value===true,
     readDashboard() {
       if (first) { const value = first; first = null; return value; }
       return lifecycle.dashboard();

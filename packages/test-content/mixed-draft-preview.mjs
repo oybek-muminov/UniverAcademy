@@ -1,5 +1,8 @@
 import {decodeMatchingDraftRecord, projectMatchingDraftPreview} from './matching-draft-record.mjs';
 
+import {normalizeWrittenRecord,projectWrittenRecord} from './written-question.mjs';
+import {assessmentLayout} from './assessment-layout.mjs';
+
 const uuid = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/;
 const owns = (object,key) => Object.hasOwn(object,key);
 const bad = () => { throw new TypeError('INVALID_MIXED_DRAFT'); };
@@ -65,6 +68,11 @@ function validate(rows, options) {
     const record = row.record;
     if (!record || typeof record !== 'object' || Array.isArray(record)) bad();
     if (owns(record,'type') || owns(record,'version')) {
+      if(record.type==='written'&&options.allowWritten===true&&!options.individualEnabled){
+        if(record.id!==row.id||record.position!==row.position)bad();
+        normalizeWrittenRecord(record,block=>authored(block,options));
+        continue;
+      }
       if (options.individualEnabled || record.type !== 'matching' || record.version !== 1) bad();
       decodeMatchingDraftRecord(row,block => authored(block,options));
       continue;
@@ -87,6 +95,7 @@ function validate(rows, options) {
     for (const block of [...record.prompt_blocks,...record.explanation_blocks]) authored(block,options);
     approved(options.validateOrdinary,record);
   }
+  assessmentLayout(safe);
   return Object.freeze([...safe].sort((a,b)=>a.position-b.position));
 }
 
@@ -125,6 +134,7 @@ export function projectMixedDraftPreview(rows, options) {
     return Object.freeze(validated.map(row => {
       const {id,position,record} = row;
       if (record.type === 'matching') return copy(projectMatchingDraftPreview(row,block=>authored(block,options),render));
+      if(record.type==='written')return copy(projectWrittenRecord(record,render));
       return copy({id,position,prompt_blocks:render(record.prompt_blocks),
         options:record.options.map(option=>({id:option.id,blocks:render(option.blocks)}))});
     }));

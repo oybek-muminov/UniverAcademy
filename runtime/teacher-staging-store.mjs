@@ -352,7 +352,7 @@ async function assignTeacher(tx,actor,input,receiptKey,payload){
     [receiptKey,actor.personId,'assignTeacher',target.id,0,tx.now]);
   return response;
 }
-export async function runStagingPilot(tx,identity,action,input={},key,mixedDraftPort,mixedPublishPort,mixedAttemptPort,matchingDashboard=false,mixedAssignPort,assignmentReady=false){
+export async function runStagingPilot(tx,identity,action,input={},key,mixedDraftPort,mixedPublishPort,mixedAttemptPort,matchingDashboard=false,mixedAssignPort,assignmentReady=false,unifiedAuthoring=false,studentCapability='legacy'){
   if(!tx?.personIds?.includes(identity?.personId))fail('FORBIDDEN',403);
   if(!input||typeof input!=='object'||Array.isArray(input))fail('VALIDATION_ERROR',422);
   const actor=await actorFor(tx,identity);
@@ -372,12 +372,12 @@ export async function runStagingPilot(tx,identity,action,input={},key,mixedDraft
   if(actor.role==='teacher'&&(action==='readDraft'||action==='updateDraft'||action==='importTest')&&Object.hasOwn(input,'format')){
     if(Object.getOwnPropertyDescriptor(input,'format')?.value!=='mixed-v1')fail('VALIDATION_ERROR',422);
     if(typeof mixedDraftPort!=='function')fail('NOT_FOUND',404);
-    if(action==='importTest')return runMixedDraftImport(tx,actor,subjectFor(actor,undefined),input,key,mixedDraftPort);
-    return runMixedDraftTransport(tx,actor,action,input,key,mixedDraftPort);
+    if(action==='importTest')return runMixedDraftImport(tx,actor,subjectFor(actor,unifiedAuthoring?input.subjectId:undefined),input,key,mixedDraftPort,unifiedAuthoring);
+    return runMixedDraftTransport(tx,actor,action,input,key,mixedDraftPort,unifiedAuthoring);
   }
   if(action==='dashboard'){
     if(actor.role==='teacher')await activatePending(tx,actor.personId,actor.approvedSubjectIds,actor.personId);
-    return dashboard(tx,actor,matchingDashboard,actor.role==='teacher'&&assignmentReady===true&&await matchingAttemptSchemaReady(tx));
+    return dashboard(tx,actor,matchingDashboard,actor.role==='teacher'&&assignmentReady===true&&await matchingAttemptSchemaReady(tx,{unified:unifiedAuthoring}));
   }
   if(action==='previewText')return parseTeacherTestText(input.text);
   if(action==='findStudent')return findStudent(tx,input);
@@ -391,7 +391,7 @@ export async function runStagingPilot(tx,identity,action,input={},key,mixedDraft
   if(attemptActions.has(action)){
     if(Object.hasOwn(input,'format')){
       if(actor.role!=='student'||typeof mixedAttemptPort!=='function')fail('NOT_FOUND',404);
-      return mixedAttemptPort(tx,actor,action,input,key);
+      return mixedAttemptPort(tx,actor,action,input,key,studentCapability);
     }
     const {runStagingAttempt}=await import('./teacher-staging-attempts.mjs');
     return runStagingAttempt(tx,actor,action,input,key);

@@ -810,6 +810,8 @@ const MATCHING_AF_AUTHORING_SHA256 = 'a8cf3ad8c1ee214cd0fff467cbbcc0ac0509eaf97d
 applySourceTransition('matching-af-authoring-overlay.json', MATCHING_AF_AUTHORING_SHA256, '8c7821081d1869d176ad45893248a86401e0e8e4', 'MATCHING_AF_AUTHORING');
 const MATCHING_DRAFT_PREVIEW_SHA256 = '122842bc762782124b22ea17f750bed07bf0913e52febd1fbcdfccb23b9977b1';
 applySourceTransition('teacher-matching-preview-overlay.json', MATCHING_DRAFT_PREVIEW_SHA256, '1eac7db12731dd71fa6add48493fff6e1e945344', 'MATCHING_DRAFT_PREVIEW');
+const UNIFIED_ASSESSMENT_SHA256 = '342aad0ec43dc0f32832725baba6be8d97088a9e2398983688a1af93922d21fb';
+applySourceTransition('teacher-unified-assessment-overlay.json', UNIFIED_ASSESSMENT_SHA256, '2d773cdc5676e7e8931a24d2f92957b3133969d3', 'UNIFIED_ASSESSMENT');
 for (const file of selected.values()) {
   const bytes = readTarget(file.path);
   if (currentRuntimePaths.includes(file.path)) {

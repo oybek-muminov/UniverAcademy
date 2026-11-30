@@ -4,6 +4,7 @@ import {readFile} from 'node:fs/promises';
 import test from 'node:test';
 import pg from 'pg';
 import {runMixedStagingAttempt} from '../../runtime/teacher-mixed-attempts.mjs';
+import {matchingAttemptSchemaReady} from '../../runtime/teacher-matching-schema.mjs';
 import {matchingAppendPilot} from '../../runtime/teacher-matching-append-pilot.mjs';
 import {createCabinetApi} from '../../runtime/teacher-cabinet-api.mjs';
 import {createMixedDraftPostgresPort} from '../../runtime/teacher-mixed-draft-postgres.mjs';
@@ -28,6 +29,22 @@ test('real loopback PostgreSQL publishes, assigns, attempts, grades and expires 
   await migration('delete-archive/001_up.sql');
   const review=await readFile(new URL('../../supabase/proposals/teacher-mixed-attempts.review.sql',import.meta.url),'utf8');
   await assert.rejects(admin.query(review),/isolated fixture only/);
+  // Verify the exact forward proposal from a replay of the deployed baseline.
+  // A drifted trigger must refuse it; the successful preflight is rolled back
+  // before the independent A–F compatibility and unified lifecycle scenarios.
+  const forward=await readFile(new URL('../../supabase/proposals/teacher-unified-attempts-forward.review.sql',import.meta.url),'utf8');
+  await admin.query('BEGIN');
+  try {
+    await admin.query('ALTER TABLE ua_private.attempts DISABLE TRIGGER immutable_history');
+    await assert.rejects(admin.query(forward),/exact reviewed legacy baseline/);
+  } finally { await admin.query('ROLLBACK'); }
+  await admin.query('BEGIN');
+  try {
+    await admin.query(forward);
+    assert.equal(await matchingAttemptSchemaReady({client:admin},{unified:true}),true);
+  } finally { await admin.query('ROLLBACK'); }
+  assert.equal(await matchingAttemptSchemaReady({client:admin},{unified:true}),false);
+
 
   const url=await createServiceLogin(cluster,'qa_matching_publication',[
     {role:'ua_api_login',inherit:true,set:false},{role:'ua_cabinet_stage',inherit:false,set:true}]);
@@ -128,6 +145,41 @@ test('real loopback PostgreSQL publishes, assigns, attempts, grades and expires 
   assert.deepEqual(await shortRows(),ordinaryOnly);
   assert.deepEqual(await readRows(),rows);
   assert.equal((await good(broadStaff.command('readDraft',{testId:short.id}))).revision,removed.revision);
+
+  // Unified editor performs a revision-checked delta, not a rewrite of the original questions.
+  const unifiedOptions=matchingAppendPilot({UA_UNIFIED_EDITOR_AUTHORING:'true'});
+  const unifiedApi=withExactRetry(createCabinetApi({...base,...unifiedOptions}));
+  const unified=routes(unifiedApi,'teacher',token);
+  const unifiedOutside=routes(unifiedApi,'teacher',await clerk.sign(differentTeacher.subject));
+  assert.equal((await good(unified.dashboard())).unifiedEditorAuthoringEnabled,true);
+  const seed2=await good(unified.command('importTest',{title:'Unified synthetic exam',duration_seconds:120,
+    questions:Array.from({length:32},(_,n)=>({text:'Old '+(n+1),options:['A','B','C','D'],correctIndex:0}))}));
+  const storage=async()=> (await admin.query('SELECT ctid::text,id,position,record FROM ua_private.draft_questions WHERE version_id=$1 ORDER BY position',[seed2.id])).rows;
+  const oldRows=await storage();
+  const currentDraft=await good(unified.command('readDraft',{format,testId:seed2.id}));
+  const flexible={...group,id:randomUUID(),choices:choices.slice(0,3),items:Array.from({length:6},(_,i)=>({
+    id:randomUUID(),position:i+1,prompt_blocks:[text('Item '+(i+1))],correct_choice_id:choices[0].id}))};
+  const matchingRow={type:'matching',version:1,id:flexible.id,position:33,group:flexible};
+  const writtenRow={type:'written',version:1,id:randomUUID(),position:34,prompt_blocks:[],parts:[
+    {id:randomUUID(),label:'a',prompt_blocks:[text('Pair')],fields:[
+      {id:randomUUID(),label:'Object',mode:'number',unit:'cm',accepted:['10,5']},
+      {id:randomUUID(),label:'Image',mode:'number',unit:'cm',accepted:['21']}]},
+    {id:randomUUID(),label:'b',prompt_blocks:[text('Direction')],fields:[
+      {id:randomUUID(),label:'',mode:'text',unit:'',accepted:['Right']}]}
+  ]};
+  const draft={...currentDraft.draft,rows:[...currentDraft.draft.rows,...[matchingRow,writtenRow].map(record=>({id:record.id,position:record.position,record}))]};
+  const change={format,testId:seed2.id,expectedRevision:currentDraft.revision,draft};
+  assert.equal((await unifiedOutside.command('updateDraft',change)).status,404);
+  const changeKey=randomUUID();
+  const result=await good(unified.command('updateDraft',change,changeKey));
+  assert.equal(result.revision,currentDraft.revision+1);
+  assert.deepEqual(await good(unified.command('updateDraft',change,changeKey)),result);
+  assert.equal((await unified.command('updateDraft',change)).status,409);
+  assert.deepEqual((await storage()).slice(0,32),oldRows);
+  assert.deepEqual((await good(unified.command('readDraft',{format,testId:seed2.id}))).draft.rows,draft.rows);
+  const writtenOnly={...draft,title:'New synthetic written exam',rows:[{id:writtenRow.id,position:1,record:{...writtenRow,position:1}}]};
+  const typedImport=await good(unified.command('importTest',{format,subjectId:'physics',draft:writtenOnly}));
+  assert.equal((await good(unified.command('readDraft',{format,testId:typedImport.id}))).draft.rows[0].record.type,'written');
   const syntheticProof=await createClerkVerifier(clerk.verifier)(token);
   const runner=createClerkPersonTransactions({pool,verifier:clerk.verifier});
   const stage=(callback)=>runner.run(syntheticProof,new AbortController().signal,async scope=>{
@@ -312,4 +364,47 @@ test('real loopback PostgreSQL publishes, assigns, attempts, grades and expires 
   assert.equal((await late.json()).error.code,'ATTEMPT_EXPIRED');
   assert.equal((await admin.query('SELECT count(*)::int n FROM ua_private.ordinary_results')).rows[0].n,2);
   assert.deepEqual(await readRows(),rows);
+  const proposal=await readFile(new URL('../../supabase/proposals/teacher-unified-attempts.review.sql',import.meta.url),'utf8');
+  await assert.rejects(admin.query(proposal),/exact isolated baseline/);
+  await admin.query("SET ua.review_unified_attempts_install='isolated-fixture';"+proposal);
+  const [readiness]=await admin.query("SELECT true AS found").then(x=>x.rows);
+  assert.equal(readiness.found,true);
+  const currentConfig={...paired,...unifiedOptions,
+    mixedAssignPort:(tx,actor,input,key)=>assignMatchingInTransaction(tx,actor,input,key,{unified:true})};
+  const currentApi=withExactRetry(createCabinetApi(currentConfig));
+  const currentTeacher=routes(currentApi,'teacher',token);
+  assert.equal((await good(currentTeacher.dashboard())).matchingAssignmentEnabled,true);
+  const revision=(await good(currentTeacher.command('readDraft',{format,testId:seed2.id}))).revision;
+  const unifiedPublished=await good(currentTeacher.command('publishMatching',{format,testId:seed2.id,expectedRevision:revision}));
+  assert.equal(unifiedPublished.questionCount,39);
+  const second=await good(currentTeacher.command('assignMatching',{format,testId:seed2.id,groupId:classroom.id,expectedRevision:unifiedPublished.revision}));
+  const older=routes(currentApi,'student',pupil.token);
+  assert.ok(!(await good(older.call('dashboard','GET',undefined,capable))).assignments.some(row=>row.id===second.id));
+  const oldStart=await older.command('startAttempt',{format,assignmentId:second.id});
+  assert.equal(oldStart.status,409);assert.equal((await oldStart.json()).error.code,'TEST_CLIENT_UPDATE_REQUIRED');
+  const upgraded=routes({fetch(req){
+    const headers=new Headers(req.headers);headers.set('Accept','application/json; ua-matching=v2');
+    return currentApi.fetch(new Request(req,{headers}));
+  }},'student',pupil.token);
+  assert.ok((await good(upgraded.dashboard())).assignments.some(row=>row.id===second.id));
+  const open=await good(upgraded.command('startAttempt',{format,assignmentId:second.id}));
+  assert.equal(open.questions.length,34);assert.equal(open.questionCount,39);assert.equal(open.scoreCount,40);
+  assert.equal(open.questions[32].choices.length,3);assert.equal(open.questions[32].items.length,6);
+  assert.equal(open.questions[33].parts[0].fields.length,2);
+  assert.doesNotMatch(JSON.stringify(open),/correct_choice_id|correct_option_id|accepted/);
+  const ordinary=oldRows[0].record;
+  const save2=(answer)=>good(upgraded.command('saveAnswer',{format,attemptId:open.id,expectedRevision:0,...answer}));
+  await save2({questionId:ordinary.id,itemId:null,optionId:ordinary.correct_option_id});
+  await save2({questionId:flexible.id,itemId:flexible.items[0].id,optionId:choices[0].id});
+  const [firstPart,secondPart]=writtenRow.parts;
+  const values=firstPart.fields.map((f,i)=>({field_id:f.id,value:i===0?'10.5':'21.0'}));
+  const answer=await save2({questionId:writtenRow.id,itemId:firstPart.id,writtenValues:values});
+  assert.deepEqual(answer.written_values,values);
+  await save2({questionId:writtenRow.id,itemId:secondPart.id,writtenValues:[{field_id:secondPart.fields[0].id,value:'RIGHT'}]});
+  const resumed=await good(upgraded.command('resumeAttempt',{format,attemptId:open.id}));
+  assert.equal(resumed.answers.length,4);
+  const final=await good(upgraded.command('submitAttempt',{format,attemptId:open.id}));
+  assert.deepEqual(final.result,{earned:'4.0',maximum:'40.0',percentage:'10.00'});
+  assert.deepEqual((await storage()).slice(0,32),oldRows);
+
 });

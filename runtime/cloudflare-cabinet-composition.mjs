@@ -3,7 +3,25 @@ import { privatePng } from '../packages/test-content/worker-private-image.mjs';
 import { createCabinetApi } from './teacher-cabinet-api.mjs';
 import { createWorkerCabinetHandler } from './cloudflare-cabinet.mjs';
 
+import {assignMatchingInTransaction,publishMatchingInTransaction} from './teacher-staging-content.mjs';
+import {runMixedStagingAttempt} from './teacher-mixed-attempts.mjs';
+import {matchingAttemptSchemaReady} from './teacher-matching-schema.mjs';
+import {fail} from '../supabase/functions/univeracademy-api/fault.ts';
+
+function unifiedExamOptions(env){
+  if(Object.getOwnPropertyDescriptor(env??{},'UA_UNIFIED_EDITOR_AUTHORING')?.value!=='true'||
+    Object.getOwnPropertyDescriptor(env??{},'UA_UNIFIED_EXAMS_ENABLED')?.value!=='true')return {};
+  const schema={unified:true};
+  return {mixedAttemptEnabled:true,mixedAssignEnabled:true,mixedPublishEnabled:true,
+    mixedAttemptPort:runMixedStagingAttempt,
+    mixedAssignPort:(tx,actor,input,key)=>assignMatchingInTransaction(tx,actor,input,key,schema),
+    async mixedPublishPort(tx,actor,input,key){
+      if(!await matchingAttemptSchemaReady(tx,schema))fail('MATCHING_SCHEMA_UNAVAILABLE',503);
+      return publishMatchingInTransaction(tx,actor,input,key);
+    }};
+}
+
 // Only the factory is shared. Each fetch owns its database and Clerk resources.
 export const cabinet = createWorkerCabinetHandler({
-  createApi: (options,env) => createCabinetApi({...options,...matchingAppendPilot(env)}, privatePng),
+  createApi: (options,env) => createCabinetApi({...options,...matchingAppendPilot(env),...unifiedExamOptions(env)}, privatePng),
 });

@@ -1,5 +1,5 @@
 // Offline matching contract; live import, media authorization and attempt wiring are separate.
-const choicesLabels = 'ABCDEF';
+import {matchingChoiceLabels as choicesLabels,matchingPartLimit} from './assessment-layout.mjs';
 const uuid = value => typeof value === 'string' && /^[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}$/.test(value);
 const string = value => typeof value === 'string';
 const invalid = scope => { throw new TypeError('Invalid matching ' + scope); };
@@ -50,7 +50,9 @@ function copyBlock(value, learner) {
 export function normalizeMatchingQuestion(value, validateBlock) {
   if (typeof validateBlock !== 'function' ||
       !record(value, ['type','version','id','prompt_blocks','choices','items']) ||
-      value.type !== 'matching' || value.version !== 1 || !dense(value.choices, 6) || !dense(value.items, 3)) {
+      value.type !== 'matching' || value.version !== 1 || !dense(value.choices,value.choices?.length) ||
+      value.choices.length<2 || value.choices.length>choicesLabels.length ||
+      !dense(value.items,value.items?.length) || value.items.length<1 || value.items.length>matchingPartLimit) {
     invalid('group');
   }
   const ids = new Set();

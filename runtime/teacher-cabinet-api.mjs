@@ -171,6 +171,7 @@ export function createCabinetApi(options, normalizeImage) {
       }
       const appendScope=Object.getOwnPropertyDescriptor(options,'mixedAppendScope')?.value;
       const draftAuthoring=Object.getOwnPropertyDescriptor(options,'mixedDraftAuthoringEnabled')?.value===true;
+      const unifiedAuthoring=Object.getOwnPropertyDescriptor(options,'unifiedEditorAuthoringEnabled')?.value===true;
       if(role==='teacher'&&(['appendMatching','removeMatching'].includes(action)||(['updateDraft','readDraft','importTest'].includes(action)&&Object.hasOwn(input,'format')))){
         if(input.format!=='mixed-v1')fail('VALIDATION_ERROR',422);
         if(appendScope&&(!['appendMatching','readDraft'].includes(action)||input.testId!==appendScope.testId))fail('NOT_FOUND',404);
@@ -181,14 +182,16 @@ export function createCabinetApi(options, normalizeImage) {
         mixedDraftPort=Object.getOwnPropertyDescriptor(options,'mixedDraftPort')?.value;
         if(typeof mixedDraftPort!=='function')fail('NOT_FOUND',404);
       }
+      const matchingAccept=req.headers.get('accept');
+      const unifiedStudent=matchingAccept==='application/json; ua-matching=v2';
       const matchingDashboard=role==='student'&&action==='dashboard'&&attemptReady&&
-        req.headers.get('accept')==='application/json; ua-matching=v1';
+        (unifiedStudent||!unifiedAuthoring&&matchingAccept==='application/json; ua-matching=v1');
       const pool=transactionPoolPort(options.pool);
       const operation=async(tx,actor)=>{
         if(appendScope&&mixedDraftPort&&actor.personId!==appendScope.teacherId)fail('NOT_FOUND',404);
         if(action==='putMedia') input={id:randomUUID(),contentType:'image/png',bytes:await normalizeImage(input.raw,input.type)};
-        const data=await runStagingPilot(tx,actor,action,input,key,mixedDraftPort,mixedPublishPort,mixedAttemptPort,matchingDashboard,mixedAssignPort,assignmentReady);
-        if(action==='dashboard'&&draftAuthoring&&actor.role==='teacher')return {...data,matchingDraftAuthoringEnabled:true};
+        const data=await runStagingPilot(tx,actor,action,input,key,mixedDraftPort,mixedPublishPort,mixedAttemptPort,matchingDashboard,mixedAssignPort,assignmentReady,unifiedAuthoring,unifiedStudent?'unified':'legacy');
+        if(action==='dashboard'&&draftAuthoring&&actor.role==='teacher')return {...data,matchingDraftAuthoringEnabled:true,...(unifiedAuthoring?{unifiedEditorAuthoringEnabled:true}:{})};
         if(action==='dashboard'&&appendScope&&actor.role==='teacher'&&actor.personId===appendScope.teacherId&&
           data.tests?.some(row=>row.id===appendScope.testId&&row.status==='draft'))return {...data,matchingAppendTestId:appendScope.testId};
         if(action==='createInvite'||action==='sendInvite') return {...data,telegramUrl:'https://t.me/univeracademybot?start='+encodeURIComponent(data.token)};

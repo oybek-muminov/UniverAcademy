@@ -1,5 +1,5 @@
 import { StudentFailure } from './transport.ts';
-import {decodeMixedAnswer,decodeMixedAttempt,MATCHING_ACCEPT,MATCHING_FORMAT} from './staging-matching.ts';
+import {decodeMixedAnswer,decodeMixedAttempt,MATCHING_ACCEPT,MATCHING_FORMAT,UNIFIED_MATCHING_ACCEPT} from './staging-matching.ts';
 import type {MixedCommands} from './staging-matching.ts';
 import type {FailureKind} from './transport.ts';
 
@@ -35,18 +35,19 @@ export function readStagingInvite(url = globalThis.location?.href):string|null {
   return values.length === 1 && token.length === 36 && /^grp_[A-Za-z0-9_-]{32}$/.test(token) ? token : null;
 }
 export function createStagingStudentPort(config: {
-  baseUrl:string; person:string; mixedV1?:boolean; current:()=>string|null; access:Access; fetcher:(request:Request)=>Promise<Response>;
+  baseUrl:string; person:string; mixedV1?:boolean; mixedV2?:boolean; current:()=>string|null; access:Access; fetcher:(request:Request)=>Promise<Response>;
 }) {
   const base = new URL(config.baseUrl);
   if (base.protocol !== 'https:' || base.pathname !== '/api/v1' || base.username || base.password || base.search || base.hash) throw invalid();
-  const matching=Object.getOwnPropertyDescriptor(config,'mixedV1')?.value===true;
+  const unified=Object.getOwnPropertyDescriptor(config,'mixedV2')?.value===true;
+  const matching=unified||Object.getOwnPropertyDescriptor(config,'mixedV1')?.value===true;
   const prefix = base.origin + '/api/v1/student/pilot/';
   const check = () => { if (!config.person || config.current() !== config.person) throw new StudentFailure('auth','ACCESS_SUPERSEDED'); };
   async function call<T>(path:string, decode:(response:Response)=>Promise<T>, body?:object,key?:string,signal?:AbortSignal) {
     check();
     return config.access(async bearer => {
       check();
-      const headers = new Headers({Authorization: 'Bearer ' + bearer, Accept: path==='dashboard'&&matching?MATCHING_ACCEPT:'application/json'});
+      const headers = new Headers({Authorization: 'Bearer ' + bearer, Accept: unified&&(path==='dashboard'||body&&Object.hasOwn(body,'format'))?UNIFIED_MATCHING_ACCEPT:path==='dashboard'&&matching?MATCHING_ACCEPT:'application/json'});
       if (body) { headers.set('Content-Type','application/json'); headers.set('Idempotency-Key',key!); }
       const timeout = AbortSignal.timeout(15000);
       const response = await config.fetcher(new Request(prefix + path, {method: body ? 'POST' : 'GET',headers,
@@ -95,7 +96,7 @@ export function createStagingStudentPort(config: {
       return call('commands/'+action,async response=>{
         const value=await json<unknown>(response);
         if(action==='saveAnswer')return decodeMixedAnswer(value,body as MixedCommands['saveAnswer'][0]) as MixedCommands[K][1];
-        const attempt=decodeMixedAttempt(value,'attemptId' in body ? body.attemptId : undefined);
+        const attempt=decodeMixedAttempt(value,'attemptId' in body ? body.attemptId : undefined,unified);
         if(action==='submitAttempt'&&attempt.status==='in_progress')throw invalid();
         return attempt as MixedCommands[K][1];
       },{...body,format:MATCHING_FORMAT},key);
