@@ -1,0 +1,18 @@
+{
+  "format_version": 1,
+  "base_commit": "1eac7db12731dd71fa6add48493fff6e1e945344",
+  "files": [
+    {
+      "path": "apps/teacher-web/local-pilot/rich-editor.mjs",
+      "previous_sha256": "abbf512bdc1c872db41a50f29e9f7ae38019fba7f76367978aa8bc93b5447f07",
+      "bytes": 23949,
+      "sha256": "64d3626e7f00457e9a7602e4f14f302ec928d4cacb82f46b4d85dace1170cda2"
+    },
+    {
+      "path": "apps/teacher-web/src/workspace.mjs",
+      "previous_sha256": "12ca265a3342b3a1acff514ac42f5939775bc8dc8344165768782d85dd8fe248",
+      "bytes": 43019,
+      "sha256": "d70093316a3a0f1d333ad08b8d8cac301bdddfe5d1511322b10d17f4075bb3ef"
+    }
+  ]
+}

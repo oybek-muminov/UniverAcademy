@@ -808,6 +808,8 @@ const MATCHING_AF_LEGACY_REPLAY_SHA256 = 'c2d2cfe029d2cfab89d03d974113b5627ba071
 applySourceTransition('matching-af-legacy-replay-overlay.json', MATCHING_AF_LEGACY_REPLAY_SHA256, '1dff64cfb445f5b2b1a00114ed842eea94280b03', 'MATCHING_AF_LEGACY_REPLAY');
 const MATCHING_AF_AUTHORING_SHA256 = 'a8cf3ad8c1ee214cd0fff467cbbcc0ac0509eaf97d64080dc63a264afd2b92c4';
 applySourceTransition('matching-af-authoring-overlay.json', MATCHING_AF_AUTHORING_SHA256, '8c7821081d1869d176ad45893248a86401e0e8e4', 'MATCHING_AF_AUTHORING');
+const MATCHING_DRAFT_PREVIEW_SHA256 = '122842bc762782124b22ea17f750bed07bf0913e52febd1fbcdfccb23b9977b1';
+applySourceTransition('teacher-matching-preview-overlay.json', MATCHING_DRAFT_PREVIEW_SHA256, '1eac7db12731dd71fa6add48493fff6e1e945344', 'MATCHING_DRAFT_PREVIEW');
 for (const file of selected.values()) {
   const bytes = readTarget(file.path);
   if (currentRuntimePaths.includes(file.path)) {

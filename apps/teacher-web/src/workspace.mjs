@@ -1,5 +1,27 @@
 import { hoursFromSeconds, normalizeFileDuration } from '../../../packages/test-content/duration.mjs';
 
+// A saved draft is read through the teacher-authorized route. Project only learner-visible fields.
+export function savedMixedTeacherPreview(packet,expectedId){
+  const draft=packet?.draft;
+  if(packet?.format!=='mixed-v1'||packet.id!==expectedId||!Array.isArray(draft?.rows)||!draft.rows.length||
+    !Array.isArray(draft.instructions_blocks))throw Error('Qoralamani ko‘rib bo‘lmadi.');
+  const block=b=>{
+    if(b?.type==='text')return {type:'text',markdown:b.markdown};
+    if(b?.type==='formula')return {type:'formula',latex:b.latex,display:b.display};
+    if(b?.type==='image')return {type:'image',asset_id:b.asset_id,alt:b.alt,...(typeof b.caption==='string'?{caption:b.caption}:{})};
+    throw Error('Savol mazmunini ko‘rsatib bo‘lmadi.');
+  };
+  const blocks=v=>v.map(block);
+  const questions=draft.rows.map(({record:q})=>{
+    if(q.type==='matching')return {type:'matching',prompt_blocks:blocks(q.group.prompt_blocks),
+      choices:q.group.choices.map(c=>({id:c.id,label:c.label,blocks:blocks(c.blocks)})),
+      items:q.group.items.map(i=>({prompt_blocks:blocks(i.prompt_blocks)}))};
+    if(Object.hasOwn(q,'type')||!Array.isArray(q.options)||q.options.length!==4)throw Error('Savol turi qo‘llanmaydi.');
+    return {prompt_blocks:blocks(q.prompt_blocks),options:q.options.map(c=>({blocks:blocks(c.blocks)}))};
+  });
+  return {title:draft.title,instructions_blocks:blocks(draft.instructions_blocks),questions};
+}
+
 export function queueMatchingUploadPilot(form,options,onError,load=()=>import('./matching-upload-pilot.mjs')){
   if(!form||Object.getOwnPropertyDescriptor(options,'matchingUploadEnabled')?.value!==true)return ()=>{};
   let closed=false, cleanup;
@@ -727,7 +749,13 @@ export function mountTeacherWorkspace(root, options) {
   refresh();
   el('view-saved').onclick = () => {
     const testId = el('saved-test').value;
-    if (testId) void modal.open(el('view-saved'), () => request('commands/previewTest', {testId}, crypto.randomUUID()));
+    if(testId)void modal.open(el('view-saved'),async()=>{
+      if(activeTab==='drafts'&&options.matchingDraftAuthoringEnabled===true&&dashboard?.matchingDraftAuthoringEnabled===true){
+        try{return savedMixedTeacherPreview(await request('commands/readDraft',{format:matchingFormat,testId},crypto.randomUUID()),testId);}
+        catch(error){if(error?.status!==413&&error?.status!==503)throw error;}
+      }
+      return request('commands/previewTest',{testId},crypto.randomUUID());
+    });
   };
   el('view-file').onclick = () => { if (preview) void modal.open(el('view-file'), () => preview); };
 

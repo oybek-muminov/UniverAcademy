@@ -60,9 +60,26 @@ export function showStudentView(box, draft, renderBlocks, signal) {
     renderPreview(instructions, draft.instructions_blocks);
     box.append(instructions);
   }
+  let number=1;
   for (const [index, question] of draft.questions.entries()) {
+    if(question.type==='matching'){
+      const group = document.createElement('fieldset');
+      const first=number, last=number+question.items.length-1;
+      group.append(node('legend',(first===last?first:first+'–'+last)+'-savol. Moslashtiring'));
+      const blocks=values=>{const slot=document.createElement('div');slot.className='preview-blocks';renderPreview(slot,values);return slot;};
+      group.append(blocks(question.prompt_blocks));
+      for(const choice of question.choices){
+        const row=document.createElement('div');row.append(node('strong',choice.label+'. '),blocks(choice.blocks));group.append(row);
+      }
+      for(const item of question.items){
+        const pick=document.createElement('select');pick.append(new Option('Javobsiz',''));
+        for(const choice of question.choices)pick.append(new Option(choice.label,choice.id));
+        group.append(node('p',number+'-savol'),blocks(item.prompt_blocks),labelled(number+'-savol javobi',pick));number++;
+      }
+      box.append(group);continue;
+    }
     const field = document.createElement('fieldset');
-    field.append(node('legend', (index + 1) + '-savol'));
+    field.append(node('legend', number++ + '-savol'));
     const content = document.createElement('div');
     content.className = 'preview-blocks';
     renderPreview(content, question.prompt_blocks ?? [{type:'text',markdown:question.text}]);
