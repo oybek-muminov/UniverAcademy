@@ -1,0 +1,270 @@
+{
+  "format_version": 1,
+  "base_commit": "21b432f7d37383c6f8e030ee4dc273c93d53e6a6",
+  "files": [
+    {
+      "path": "apps/mini-app/src/clerk-prebuilt-entry.tsx",
+      "previous_sha256": "c64cb768f2f7ca549155b01d6c3fd3101fcb1d0b9401ed0b802a2460d496128d",
+      "bytes": 9580,
+      "sha256": "8b7260f9ff92ac929971f485f4548742063efd19149cd245270d652fb2177d98"
+    },
+    {
+      "path": "apps/mini-app/src/common-production-runtime.ts",
+      "previous_sha256": "166979816fd64a1e89b009aa23e94b2725dcbd920fc5d0f97196ef78c446b03a",
+      "bytes": 5764,
+      "sha256": "878955f49215433c3c06bef384f83db228f9445148dc0d71da175fa9aab846c7"
+    },
+    {
+      "path": "apps/mini-app/src/flow.ts",
+      "previous_sha256": "d872bcfca57631562eaa4cef197b9c7e63b2ec4a2ebfecc9d8705323fe0b2aed",
+      "bytes": 12606,
+      "sha256": "62f777b3c6f99b4ac755f4c68276f41cd3a74b91d3afd1ba8116f278b44b4509"
+    },
+    {
+      "path": "apps/mini-app/src/owner-client/telegram-atomic-client.ts",
+      "previous_sha256": "2408765bcb87935c70ecfc143cfc9abbdf0a695c1e95a257f3b1b93fe8c9c857",
+      "bytes": 7256,
+      "sha256": "b206cefdda928f8a2b3df1a34c1711928d720142cbca3f5fe440b64495d30924"
+    },
+    {
+      "path": "apps/mini-app/src/owner-port.ts",
+      "previous_sha256": "24023eda55c88e9a2d8b3a025233230b0257adac50783fe3e0364b245fcfa23e",
+      "bytes": 15799,
+      "sha256": "5b8d4f2b2b5d41c7ac914212b692870dbc9c9840f5f4563e3a3e2256d158dd2d"
+    },
+    {
+      "path": "apps/mini-app/src/sign-in-card.tsx",
+      "previous_sha256": "4a878387458ad231cb9ad9c8f3e6702aab2f2f74b8908dd10b77ce3d7a476ada",
+      "bytes": 1653,
+      "sha256": "a74fe3502006f7a8245d12d2a4bd92f3835385f084d2a8879dbb5b203e03cde3"
+    },
+    {
+      "path": "apps/mini-app/src/telegram-bridge.ts",
+      "previous_sha256": "ba32f02e9ad27214fb68cd05e632049167ce8a66ef83853acf463aa73d7dcfe2",
+      "bytes": 1624,
+      "sha256": "54948c94fe2ddf7c70e721653f5b9eaa2c1a19d50f338d374870e9a7f7d56970"
+    },
+    {
+      "path": "apps/mini-app/src/telegram-link-flow.ts",
+      "previous_sha256": "bee6f5c67e683eef3051493222fdcd05274144562c128a3406b69dbff2cb0b77",
+      "bytes": 7075,
+      "sha256": "48d1a985081e06d4b6de225a7a5f295390aad103fd7d78bbd192fad63091f0ad"
+    },
+    {
+      "path": "apps/mini-app/src/telegram-link-page.tsx",
+      "previous_sha256": "90960da058cc6e471a6ce96b7544587ed468ca65b10538e74bb91e2ba6eb5cde",
+      "bytes": 9098,
+      "sha256": "d1d78a276c817167920c0157d93a17c00ec7c5f96d915365ca2e9aff80fcb876"
+    },
+    {
+      "path": "apps/mini-app/src/telegram-link-view.tsx",
+      "previous_sha256": "6fe1ce7f8f3a93c63df3d969a657cc68f046dd82a78cdf95f6aa2cc1189f788e",
+      "bytes": 2798,
+      "sha256": "8f9af4af9b1d43631ddf1d282760010f281db943f7f2e571b2a0904c5be680da"
+    },
+    {
+      "path": "apps/mini-app/src/telegram-quick-register-entry.tsx",
+      "previous_sha256": "779d4628145eb1293cb0fd86c2f7a672e2d19374244222598c170cc00676ffd3",
+      "bytes": 8594,
+      "sha256": "fe7ab84698b3ed604844e2e0a299301f5cd087e8d3b1bf0fcf713731c168ac22"
+    },
+    {
+      "path": "apps/mini-app/tests/clerk-first-production-boundary.test.mjs",
+      "previous_sha256": "8c7c5aa1f39dfb3cdb8f5a2e3b4028717e5c05b92c883b5adc6f2d70a30707da",
+      "bytes": 3531,
+      "sha256": "b6f1d68f66d38da7c3c858fad23013196583743ae990b7c3dcfc67dfa6d24f4f"
+    },
+    {
+      "path": "apps/teacher-web/local-pilot/rich-editor.mjs",
+      "previous_sha256": "e21802c678644ae0ae9db06b4d7941f5a355ebb7dc5eb664d56c461b0327fdcf",
+      "bytes": 28533,
+      "sha256": "2e9bd199665d4b426e1ee95b86af2490ae7f353f42acf7ff0e3006d5aeab516b"
+    },
+    {
+      "path": "apps/teacher-web/src/workspace.mjs",
+      "previous_sha256": "a66fbc65a0d00b7e88a2746fad50feaa1d39d215a3fea54949eb17c7c7a0eed2",
+      "bytes": 46310,
+      "sha256": "31989d3a742e9a6cc272b8b0297e5d0aba58df9d5e9d4c6c01f763a5f8ab74e5"
+    },
+    {
+      "path": "packages/api-client/student-client.ts",
+      "previous_sha256": "85d696b81c8ea28ec4aa971063f4087dd2c23b7c9e0a73f898770cb494498fa6",
+      "bytes": 15999,
+      "sha256": "c3ecdbc035b9be8f287eb20107a0a5be1b8ac9fca892e1db42e3ceee5a548079"
+    },
+    {
+      "path": "packages/api-client/telegram-atomic-client.ts",
+      "previous_sha256": "2408765bcb87935c70ecfc143cfc9abbdf0a695c1e95a257f3b1b93fe8c9c857",
+      "bytes": 7256,
+      "sha256": "b206cefdda928f8a2b3df1a34c1711928d720142cbca3f5fe440b64495d30924"
+    },
+    {
+      "path": "packages/test-content/mixed-published-test.mjs",
+      "previous_sha256": "b93395bf27d20e5236c5863c94d12bb7c811f845ba1d23bb53186139281fbbe0",
+      "bytes": 11326,
+      "sha256": "de8a3ada9845409b6f112876892a24946af0f30794a7c089a97a4187b9dcd59d"
+    },
+    {
+      "path": "runtime/cabinet-role.mjs",
+      "previous_sha256": "ac11bd60f8472263dcd47570b8cc5a445025c9ce446ef4a5da05df20cb24cc47",
+      "bytes": 534,
+      "sha256": "a6673145eb5eb5873234317c980b0dda7a0506abde64ab2e28a191cf52b8f8b5"
+    },
+    {
+      "path": "runtime/cloudflare-cabinet.mjs",
+      "previous_sha256": "9e5f340ce0b13b730c2a0652b6a80226535024dbc20ffed9fc473cc6859ce209",
+      "bytes": 10317,
+      "sha256": "716894e429bc9331297bcfc91ad30e362d28b585ff04c2929399f5fc4de1dd1d"
+    },
+    {
+      "path": "runtime/cloudflare-entry.mjs",
+      "previous_sha256": "8ea044a714319a616be3caf72e82376fe92f0a89ed8f947bb6645dc87785e5ef",
+      "bytes": 14144,
+      "sha256": "e47c46742779efc8f329db7c36214175520c2a1ed6adacd92f44f6a1858d63f6"
+    },
+    {
+      "path": "runtime/teacher-cabinet-api.mjs",
+      "previous_sha256": "fbae4f8eada887e6c11b5ab9d93c91faf84a03e8fe3b3270fc319ba7f4eca632",
+      "bytes": 16801,
+      "sha256": "78fbf5bb482ab3e1fbe4e10c4bc3c8268de9cc46a48de3210f80b4d887e4879c"
+    },
+    {
+      "path": "runtime/teacher-mixed-draft-postgres.mjs",
+      "previous_sha256": "a41a73d57cdd5760a2d4fe0a35442a50a31f61ee9c97a1e8e4ca47bd2776c0ae",
+      "bytes": 13586,
+      "sha256": "fd595bff51c1c15944f20ffcc9e2e560bd65785601674b98a7e4b033f82524fb"
+    },
+    {
+      "path": "runtime/teacher-staging-content.mjs",
+      "previous_sha256": "6f2c86316d46b7f8d11fed0407a374fb7e85c55dec1ed8f7aa6fcba77565abc5",
+      "bytes": 43255,
+      "sha256": "9c32824b6beacc960dd3d922995f7d718ac34c2eab05e931cf787b2d0e7fce7c"
+    },
+    {
+      "path": "runtime/teacher-staging-store.mjs",
+      "previous_sha256": "d65dd5a953a210f1e3a06645d544f8be3b473d901a267f3da1bbd1db53c779b9",
+      "bytes": 31373,
+      "sha256": "a90a3a827f1a8ecb425a5dc9ec9aad8493383b79cff79c2914cffe2a973c5054"
+    },
+    {
+      "path": "runtime/teacher-student-directory.mjs",
+      "previous_sha256": "51f01b2e6e25ad829601c2d1dff15055738508f35686ed113e657f094c0ee483",
+      "bytes": 1326,
+      "sha256": "a9fe78b85ba179950b8230579fcb6a0acb0074d12583efbe6d88b29bfb7098bb"
+    },
+    {
+      "path": "runtime/telegram-clerk-entry-api.mjs",
+      "previous_sha256": "f9c814c7db6300dcf8e87007da7f9aeecb446e112e43e46a147a5c6455b22139",
+      "bytes": 7348,
+      "sha256": "550770305bf9aa9b3ac3cc73135ccc22e2c76ce5bd1e034a6609be5dc3b4f984"
+    },
+    {
+      "path": "runtime/telegram-clerk-entry-http.mjs",
+      "previous_sha256": "61aa1be4fea77699ea09ed854f77e4538051a684fd8287f06e4b96ec23095185",
+      "bytes": 4445,
+      "sha256": "3f3bacee59cdedcc5c6b5ab918151299985a631c6d6f9cedb15cf39140b0e9f1"
+    },
+    {
+      "path": "supabase/functions/univeracademy-api/fault.ts",
+      "previous_sha256": "e405799dd809d8118f764e8fea8361f9117e2635b37e3afce93d63e64cafed8f",
+      "bytes": 1312,
+      "sha256": "f9beb10d566b1769ccda400d050e11c8b210a5ec1f0e5bec21fa7685929e57bb"
+    },
+    {
+      "path": "supabase/functions/univeracademy-api/storage/postgres-transaction.ts",
+      "previous_sha256": "306fa158dafe2108b94b42ed3e152820f852a22e633f6bd76ab0301509f9cfd6",
+      "bytes": 9723,
+      "sha256": "1ff5a9490413ba4ecaba525e0d58edea43261e06f8e303d91e86cc4d866cffaa"
+    },
+    {
+      "path": "supabase/functions/univeracademy-api/storage/prepared-student.ts",
+      "previous_sha256": "d1826ecb8082bbc93260ab0e13375524a828fbdc83e518f0d3e9eceb690ff20c",
+      "bytes": 10329,
+      "sha256": "0c3f4373d65538d4d07ba6de17fc584aba8842cc93f5558fff1a75628fbe812e"
+    },
+    {
+      "path": "supabase/functions/univeracademy-api/storage/telegram-clerk-entry-rows.ts",
+      "previous_sha256": "3189d718b4c084e52681e978f7af7b07150a484e91811dd5f7f467a255332b7a",
+      "bytes": 8666,
+      "sha256": "310a345186f26c10b4ee4f46174d66c892e384a7a81ae71a71ef0b44988390fd"
+    },
+    {
+      "path": "supabase/functions/univeracademy-api/student-http.ts",
+      "previous_sha256": "29a6a4d7068ae286c42980892998608f9c16bf2624b3d8106cffd10ed95bd8fe",
+      "bytes": 18876,
+      "sha256": "bc27f45866716ef360a229cc929cce7f1da4df5a521cd435f401a9942194dcc4"
+    },
+    {
+      "path": "tests/clerk-auth/http.test.mjs",
+      "previous_sha256": "086356422369872e8e2dd232778646eebd4659513977a953aa289ce2e93794e4",
+      "bytes": 13489,
+      "sha256": "90ebb612860d8d3e436533f02aa0118a958f5855623c10585e5f95baad8d0149"
+    },
+    {
+      "path": "tests/first-test/http.test.mjs",
+      "previous_sha256": "c1b72ff57078ca3edaff572cf9282f4a69da65a7fbe7e9c2741bc3a4daa32f57",
+      "bytes": 14517,
+      "sha256": "7756f8b1f30d2a2ef38217de9bcf00eb7c847becec59bb3247f23924f33636fc"
+    },
+    {
+      "path": "tests/persistent-http/http.test.mjs",
+      "previous_sha256": "ad3c1b5a1865b62c20cebc3769a7cc16f74eff45a019edb2dfc21b1335c1c260",
+      "bytes": 19029,
+      "sha256": "7a267221d0a94239a47d221b39efc9f4d40d52c25b9111ad8b4d3300e2018a9e"
+    },
+    {
+      "path": "tests/teacher-staging-pilot/shared-worker-env.test.mjs",
+      "previous_sha256": "87f640a1cb2779938dd1316f4750dcb30d78144f1753ca2de4d4248d618d5843",
+      "bytes": 6236,
+      "sha256": "266d05c531d2280a837623e2e40bdbf89d715c1c9f13614b4a495aeaccee15f3"
+    },
+    {
+      "path": "tests/teacher-staging-pilot/staff-browser.test.mjs",
+      "previous_sha256": "bc53e1d0e7383598251f1a37ac64983e1502999fdd27cdd8e3078d9cac023f6a",
+      "bytes": 38737,
+      "sha256": "6079850b0168afc4a9cb53de1f9af70e40ec473c0b3c38abdec1b27dcb182eea"
+    },
+    {
+      "path": "tests/telegram-entry/atomic.test.mjs",
+      "previous_sha256": "845fc7a5f3d776209618dc824c1b4497a827cb8c58ca6bfaecac25eea1accb07",
+      "bytes": 8199,
+      "sha256": "1022213bf8000ee29327f03325df590447d81d01e2d84396b44bac75acf2d0d7"
+    },
+    {
+      "path": "tests/telegram-entry/client.test.mjs",
+      "previous_sha256": "58dba835af898529775fa5185e6ca02c7154916a65d945ff505f91918c1bdeb1",
+      "bytes": 7674,
+      "sha256": "407e64fe4b77edcafcbc93068f601a34510f97d1fd62784f4b05ea40acf8fc30"
+    },
+    {
+      "path": "tests/telegram-entry/composition.test.mjs",
+      "previous_sha256": "55206ff772dd1cba6188a7b9538508767290daf184e381b2d531537c7fbf8364",
+      "bytes": 10861,
+      "sha256": "84dc0fc09538036132126c86763111be1d0d2d13cf55b1b84467015307725da1"
+    },
+    {
+      "path": "tests/telegram-entry/contract.test.mjs",
+      "previous_sha256": "f4d036c8d871c22768cd7fce50c773ddeb45a1b6a065b38dd7250f30dc2a9bb8",
+      "bytes": 2109,
+      "sha256": "0a79aea548317fa50bbaecfbcb1a31954eac8e7040ca0038c1d721c26f00d431"
+    },
+    {
+      "path": "tests/telegram-entry/native-atomic.test.mjs",
+      "previous_sha256": "4a268f2bf71991ba4bbca08f64a3d5ed61334e0a1d5869479642146e6bd89c59",
+      "bytes": 10051,
+      "sha256": "3769959db69e6a29805cd96d6686424272718a6a2c72044130ad0909159e5dc2"
+    },
+    {
+      "path": "tests/telegram-entry/native-registration-phases.test.mjs",
+      "previous_sha256": "c600d754f2df979373f38606a765d5bf49b1e0d07f752c6508ef618655299199",
+      "bytes": 14613,
+      "sha256": "4c15ebc59b6a514b432193232d0e8ca1af3c4d539bf186ec6f46a043a1a96c95"
+    },
+    {
+      "path": "tools/generate-account-deletion-pins.mjs",
+      "previous_sha256": "25da26f6d7af42828759323a61e369e7e0b2bfffebee158f68b222a02b493b3e",
+      "bytes": 7822,
+      "sha256": "24114a688be5cecca5882e5fa022a452405f2b7ee32d1b8f2c5e53fdb0282f25"
+    }
+  ]
+}

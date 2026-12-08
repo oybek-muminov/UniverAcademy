@@ -15,7 +15,7 @@ export async function testClerk() {
     trustedKeys:createLocalJWKSet({keys:[jwk]}), now:Date.now };
   async function sign(subject,claims={}) {
     const now = Math.floor(Date.now()/1000);
-    const sid = 'sess_' + subject.slice(5);
+    const sid = claims.sid ?? ('sess_' + subject.slice(5));
     const token = await new SignJWT({iss:issuer, sub:subject, sid, azp:party, iat:now-1, nbf:now-1,
       exp:now+600, jti:randomUUID(), v:2, ...claims})
       .setProtectedHeader({alg:'RS256',kid:jwk.kid}).sign(privateKey);

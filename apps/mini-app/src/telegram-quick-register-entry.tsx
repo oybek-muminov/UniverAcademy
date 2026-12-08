@@ -1,6 +1,6 @@
 import {AccountDeletionHost} from './account-deletion-candidate/host.tsx';
 import {useEffect,useRef,useState,useSyncExternalStore} from 'react';
-import {useClerk} from '@clerk/react';
+import {useClerk,useSession} from '@clerk/react';
 import type {CommonEntryConfig} from './common-production-runtime.ts';
 import {createProductionOwnerConnection} from './production-connection.ts';
 import {readTelegramBridge} from './telegram-bootstrap.ts';
@@ -8,7 +8,8 @@ import {createQuickRegisterRuntime} from './telegram-quick-register-runtime.ts';
 import {createTelegramRegisterClient,readTelegramNamePrefill} from './telegram-register-client.ts';
 import {StudentApp} from './student-app.tsx';
 import {ChannelRequiredCard} from './channel-required.tsx';
-import {openTelegramRecovery, telegramRecoveryUrl} from './telegram-link-flow.ts';
+import {TelegramRecoveryCard} from './telegram-recovery-card.tsx';
+import {openTelegramRecovery, telegramRecoveryUrl, TELEGRAM_RECOVERY_APP_URL} from './telegram-link-flow.ts';
 
 type Clerk=ReturnType<typeof useClerk>;
 /** One-time ticket sign-in, invisible to the student. Any previous Clerk
@@ -40,8 +41,8 @@ export async function signInWithTicket(clerk:Clerk,ticket:string):Promise<string
 }
 const ErrorCode=({code}:{code:string})=>code?<p className="error-code">Xato kodi: {code}</p>:null;
 
-export function QuickTelegramEntry({config,scope}:{config:CommonEntryConfig;scope:unknown}){
-  const clerk=useClerk();
+export function QuickTelegramEntry({config,scope,recoveryReturn=false}:{config:CommonEntryConfig;scope:unknown;recoveryReturn?:boolean}){
+  const clerk=useClerk(),{session}=useSession();
   const latest=useRef({clerk,scope});latest.current={clerk,scope};
   const [prefill]=useState(()=>readTelegramNamePrefill(scope));
   const [firstName,setFirstName]=useState(prefill.firstName),[lastName,setLastName]=useState(prefill.lastName);
@@ -49,6 +50,8 @@ export function QuickTelegramEntry({config,scope}:{config:CommonEntryConfig;scop
     const client=createTelegramRegisterClient({baseUrl:config.apiBaseUrl,transport:request=>fetch(request)});
     return createQuickRegisterRuntime({
       readLaunch:()=>{if(!config.telegramEnabled)throw Error('Telegram disabled');return readTelegramBridge(latest.current.scope)?.initData??'';},
+      recoveryReturn,
+      identity:()=>{const s=latest.current.clerk.session;return s?.status==='active'&&!s.currentTask?{userId:s.user.id,sessionId:s.id}:null;},
       register:input=>client.register(input),
       signInWithTicket:ticket=>signInWithTicket(latest.current.clerk,ticket),
       connect:(loginMethod,loginSignal,atomicInitData)=>createProductionOwnerConnection({mode:'production',baseUrl:config.apiBaseUrl,contractSha256:config.contractSha256},fetch,{loginMethod,loginSignal,atomicInitData,stagingPilotEnabled:config.stagingPilotEnabled}),
@@ -56,6 +59,17 @@ export function QuickTelegramEntry({config,scope}:{config:CommonEntryConfig;scop
   });
   const state=useSyncExternalStore(runtime.subscribe,runtime.snapshot);
   useEffect(()=>{void runtime.resume();return()=>runtime.dispose();},[runtime]);
+  const matchesRecovery=runtime.matchesRecoveryIdentity();
+  useEffect(()=>{if(!matchesRecovery)runtime.reset();},[matchesRecovery,runtime,session?.id]);
+  useEffect(()=>{
+    if(state.phase!=='ready'||!config.telegramInAppRecovery)return;
+    const recheck=()=>{if(!runtime.matchesRecoveryIdentity())runtime.reset();};
+    const visible=()=>{if(document.visibilityState==='visible')recheck();};
+    const bridge=readTelegramBridge(latest.current.scope);
+    document.addEventListener('visibilitychange',visible);bridge?.onEvent?.('activated',recheck);
+    return()=>{document.removeEventListener('visibilitychange',visible);bridge?.offEvent?.('activated',recheck);};
+  },[state.phase,config.telegramInAppRecovery,runtime]);
+  if(!matchesRecovery)return <main className="shell"><section className="card"><h1>Hisob o‘zgardi</h1><p>Kabinetni Telegram botidan qayta oching.</p></section></main>;
   if(state.phase==='ready'&&state.flow)return <AccountDeletionHost binding={runtime.deletionBinding()} enabled={config.deletionEnabled} cabinetDisplayId={state.flow.snapshot().student?.displayId}>{actions=><StudentApp {...actions} stagingPilot={config.stagingPilotEnabled} studentFlow={state.flow!} mode="telegram" onEnter={async()=>runtime.reset()} onLogout={()=>runtime.logout()}/>}</AccountDeletionHost>;
   if(state.phase==='channel_required')return <main className="shell"><ChannelRequiredCard/></main>;
   if(state.phase==='name'||state.phase==='registering'){
@@ -76,6 +90,10 @@ export function QuickTelegramEntry({config,scope}:{config:CommonEntryConfig;scop
       {!busy&&<ErrorCode code={state.errorCode}/>}
     </form></main>;
   }
+  if(config.telegramInAppRecovery&&(state.phase==='recovering'||(state.phase==='blocked'&&state.errorCode==='CLERK_SESSION_REVOKED')))
+    return <TelegramRecoveryCard config={config} scope={scope} runtime={runtime} busy={state.phase==='recovering'} notice={state.notice}/>;
+  if(recoveryReturn&&state.phase==='blocked'&&['INIT_DATA_EXPIRED','INIT_DATA_INVALID','INIT_DATA_REPLAY'].includes(state.errorCode))
+    return <main className="shell"><section className="card"><h1>Kabinetga qaytish</h1><p>Telegram tasdig‘ini yangilash kerak.</p><a className="primary" href={TELEGRAM_RECOVERY_APP_URL}>Kabinetga qaytish</a></section></main>;
   const recovery = state.phase === 'blocked' && state.errorCode === 'CLERK_SESSION_REVOKED' && config.telegramBrowserLink
     ? telegramRecoveryUrl(config.telegramBrowserLink) : null;
   return <main className="shell"><section className="card"><p className="eyebrow">UniverAcademy</p><h1>O‘quvchi kabineti</h1>

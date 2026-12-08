@@ -2,6 +2,7 @@ import {fetchNativeCabinet} from './cloudflare-cabinet-route.mjs';
 import {forwardTeacherStaging} from './teacher-staging-proxy.mjs';
 import {telegramMenuEnvironmentKeys} from './telegram-menu-completion.mjs';
 import {createTelegramClerkEntryApi,atomicEntryEnabled,atomicAuthorizedParties,atomicEntryEnvironmentKeys} from "./telegram-clerk-entry-api.mjs";
+import {TELEGRAM_ENTRY_PATH,TELEGRAM_RECOVERY_PATH} from "./telegram-clerk-entry-http.mjs";
 import {createTelegramRegisterApi,telegramRegisterEnvironmentKeys,REGISTER_PATH} from "./telegram-register-api.mjs";
 import {createDeletionApi,isDeletionRequestPath,deletionRequestEnvironmentKeys} from "./account-deletion-api.mjs";
 import {isContractPath} from "./contract-paths.mjs";
@@ -25,7 +26,7 @@ const unavailableNumbers=Object.freeze({policyId:"registration-only-scoring-unav
 // These bindings share the API Worker with registration. Only the pilot route,
 // directory RPC and scheduled handler consume their own values.
 const pilotEnvironmentKeys=[
-  "UA_CABINET_OWNER_ORIGIN","UA_CABINET_STAGING_ENABLED","UA_CABINET_STAGING_NODE_ORIGIN","UA_CABINET_STAGING_PROXY_SECRET",
+  "UA_CABINET_OWNER_ORIGIN","UA_OWNER_GROUP_READ_ENABLED","UA_CABINET_STAGING_ENABLED","UA_CABINET_STAGING_NODE_ORIGIN","UA_CABINET_STAGING_PROXY_SECRET",
   "UA_CABINET_STUDENT_ORIGIN","UA_TELEGRAM_PILOT_DIRECTORY_ENABLED","UA_TELEGRAM_PILOT_DISPATCH_ENABLED","UA_TEACHER_NOTICES_ENABLED",
   "TEACHER_PILOT_HYPERDRIVE","CABINET_HYPERDRIVE","UA_CABINET_RUNTIME","UA_CABINET_TEACHER_ORIGIN","UA_CABINET_ALLOW_LEGACY_TELEGRAM",
 ];
@@ -134,7 +135,7 @@ export function createCloudflareEntrypoint({loadClient=async()=>(await import("p
         return await createDeletionApi({allowedOrigins:publics.allowedOrigins,loadClient,makeClerk,transport,now}).fetch(request,env);
       if(new URL(request.url).pathname.replace(/\/$/,"")===REGISTER_PATH)
         return await createTelegramRegisterApi({allowedOrigins:publics.allowedOrigins,getBindings:env=>privateBindings(env,true),loadClient,transport,now}).fetch(request,env);
-      if(new URL(request.url).pathname==="/api/v1/auth/telegram/entry")
+      if([TELEGRAM_ENTRY_PATH,TELEGRAM_RECOVERY_PATH].includes(new URL(request.url).pathname))
         return await createTelegramClerkEntryApi({allowedOrigins:publics.allowedOrigins,getBindings:env=>privateBindings(env,true),loadClient,makeClerk,transport,now,numericPresentation:unavailableNumbers}).fetch(request,env);
       return await withPublicCors(async scopedRequest=>{
         // Liveness only: no private binding, database, provider, version or topology.

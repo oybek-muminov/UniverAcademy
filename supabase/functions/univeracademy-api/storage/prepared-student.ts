@@ -20,7 +20,7 @@ export function isFirstStudentRequest(request:Request):boolean {
 // Unknown methods/paths use the handler's NOT_FOUND response, before row loading.
 export function isLegacyStudentRequest(request:Request):boolean {
   const p=new URL(request.url).pathname.replace(/\/$/,""),m=request.method;
-  return (m==="POST"&&["/api/v1/auth/telegram","/api/v1/auth/refresh","/api/v1/auth/logout"].includes(p))||
+  return (m==="POST"&&["/api/v1/auth/telegram","/api/v1/auth/refresh","/api/v1/auth/logout","/api/v1/auth/telegram/verify"].includes(p))||
     (m==="PATCH"&&p==="/api/v1/me")||
     (m==="GET"&&/^\/api\/v1\/exams\/[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}\/history$/.test(p));
 }

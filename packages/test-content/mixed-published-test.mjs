@@ -161,7 +161,7 @@ export function prepareMixedExamPublication(metadata,rows,validators) {
   const assets=new Set();
   const visit=list=>{for(const b of list)if(b.type==='image')assets.add(b.asset_id);};
   visit(instructions);
-  const count=assessmentLayout(content.rows).questionCount;
+  let count=0;
   for(const {record} of content.rows){
     if(record.type==='matching'){
       const {group}=record;visit(group.prompt_blocks);
@@ -175,6 +175,7 @@ export function prepareMixedExamPublication(metadata,rows,validators) {
       for(const option of record.options)visit(option.blocks);
     }
   }
+  count=assessmentLayout(content.rows).questionCount;
   return Object.freeze({format:'mixed-exam-publication-v1',version_id:metadata.version_id,demo_id:metadata.demo_id,
     revision:metadata.draft_revision+1,title:metadata.title,duration_seconds:metadata.duration_seconds,
     instructions_blocks:instructions,content,learner_asset_ids:Object.freeze([...assets].sort()),question_count:count});

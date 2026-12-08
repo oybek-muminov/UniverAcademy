@@ -209,6 +209,18 @@ function buildStudentClient(root: string, transport: (request: Request) => Promi
     async resumeTelegramSession(input: Schema["TelegramResumeRequest"]): Promise<Schema["SuccessSession"]> {
       return send<Schema["SuccessSession"]>("POST", "/auth/telegram/resume", { body: telegramInput(input) }, decodeStudentSession);
     },
+    // Read-only: confirms a fresh Telegram proof still names the signed-in access token's own
+    // person. Never issues a session, rotates a token or consumes the proof as a one-time login.
+    async verifyTelegramIdentity(accessToken: string, input: { init_data: string }): Promise<{ data: { match: boolean } }> {
+      const requestBody = telegramInput(input);
+      if (typeof accessToken !== "string" || !accessToken) throw new StudentClientProtocolError("INVALID_ACCESS_TOKEN");
+      return send("POST", "/auth/telegram/verify", { accessToken, body: requestBody }, value => {
+        const envelope = record(value); exactKeys(envelope, ["data"]);
+        const data = record(envelope.data); exactKeys(data, ["match"]);
+        if (typeof data.match !== "boolean") return invalidResponse();
+        return { data: { match: data.match } };
+      });
+    },
     telegramLogin: (input: Schema["TelegramLogin"]) =>
       send<Schema["SuccessSession"]>("POST", "/auth/telegram", { body: input }, decodeStudentSession),
     refresh(input: Schema["Refresh"]): Promise<Schema["SuccessSession"]> {

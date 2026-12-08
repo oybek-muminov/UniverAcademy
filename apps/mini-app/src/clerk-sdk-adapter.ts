@@ -27,7 +27,7 @@ function result(value: { error: unknown }) { if (value.error) throw value.error;
 
 // Public @clerk/react6 Future APIs only. No legacy/internal SDK API or raw error UI.
 // SDK resource operations are single-flight; HTTP student operations stay independent.
-export function createClerkSdkAdapter(sdk: ClerkSdkBindings): SignInProvider {
+export function createClerkSdkAdapter(sdk: ClerkSdkBindings, { existingOnly = false } = {}): SignInProvider {
   let epoch = 0, pending: Promise<unknown> | null = null;
   let challenge: { id: string; epoch: number } | null = null;
   let popup: Window | null = null, ownedSessionId: string | null = null;
@@ -89,6 +89,7 @@ export function createClerkSdkAdapter(sdk: ClerkSdkBindings): SignInProvider {
         result(await sdk.signIn.sso({ strategy: 'oauth_google', popup: target,
           redirectCallbackUrl: sdk.callbackUrl, redirectUrl: sdk.callbackUrl })); check(generation);
         if (sdk.signIn.isTransferable) {
+          if (existingOnly) throw new EntryFailure('VERIFICATION_REQUIRED');
           result(await sdk.signUp.create({ transfer: true })); check(generation);
           return finalize(sdk.signUp, generation);
         }
@@ -98,7 +99,7 @@ export function createClerkSdkAdapter(sdk: ClerkSdkBindings): SignInProvider {
     sendCode(email) {
       return run(async generation => {
         challenge = null; result(await sdk.signIn.reset()); check(generation);
-        result(await sdk.signIn.create({ identifier: email, signUpIfMissing: true })); check(generation);
+        result(await sdk.signIn.create({ identifier: email, signUpIfMissing: !existingOnly })); check(generation);
         result(await sdk.signIn.emailCode.sendCode()); check(generation);
         challenge = { id: crypto.randomUUID(), epoch: generation }; return { challenge: challenge.id };
       });
@@ -110,7 +111,7 @@ export function createClerkSdkAdapter(sdk: ClerkSdkBindings): SignInProvider {
         // Keep the current challenge valid for retryable code errors.
         challenge!.epoch = generation;
         const reply = await sdk.signIn.emailCode.verifyCode({ code: value }); check(generation);
-        if (reply.error && code(reply.error) === 'sign_up_if_missing_transfer') {
+        if (!existingOnly && reply.error && code(reply.error) === 'sign_up_if_missing_transfer') {
           result(await sdk.signUp.create({ transfer: true })); check(generation);
           return finalize(sdk.signUp, generation);
         }

@@ -63,6 +63,20 @@ test("HTTP login/profile -> new published exam/start -> save/clear -> separate p
   assert.equal(JSON.parse(disk).attempts[attempt.id].frozen_test.versionId,f.published.id);
 });
 
+test("auth/telegram/verify is a read-only identity ping: no new session on match, a clear mismatch on a different Telegram account, and the same proof may be re-checked without replay rejection",async(t)=>{
+  const f=await scenario(t),session=await f.login(),token=session.access_token;
+  const verify=body=>f.call("POST","/auth/telegram/verify",{init_data:body},token);
+  const same=signedInitData(4000000002,crypto.randomUUID(),f.pool.now);
+  const first=await verify(same);assert.equal(first.status,200);assert.deepEqual(first.json.data,{match:true});
+  // Re-checking the identical proof must never be rejected as a replay: this call issues nothing.
+  const second=await verify(same);assert.equal(second.status,200);assert.deepEqual(second.json.data,{match:true});
+  const different=signedInitData(4000000099,crypto.randomUUID(),f.pool.now);
+  const mismatch=await verify(different);assert.equal(mismatch.status,200);assert.deepEqual(mismatch.json.data,{match:false});
+  // The original access token still works unchanged: nothing was rotated or revoked by any of the above.
+  assert.equal((await f.call("GET","/me",undefined,token)).status,200);
+  assert.equal((await f.call("POST","/auth/telegram/verify",{init_data:same})).status,401); // no bearer supplied
+});
+
 test("HTTP expiry at deadline commits ordinary+terminal state before409 and survives server restart",async(t)=>{
   const f=await scenario(t),session=await f.login(),attempt=await f.start(session.access_token);f.pool.now=Date.parse(attempt.deadline_at);
   const r=await f.call("PUT",`/attempts/${attempt.id}/answers/${attempt.questions[0].id}`,{selected_option_id:null,expected_revision:0},session.access_token);

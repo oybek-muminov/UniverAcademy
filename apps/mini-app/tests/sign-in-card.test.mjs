@@ -17,10 +17,10 @@ const { createElement } = require('react');
 const { renderToStaticMarkup } = require('react-dom/server');
 const { SignInCard, telegramSignInAppearance, TELEGRAM_SIGN_IN_HINT } = await import('../src/sign-in-card.tsx');
 
-function render(inTelegram) {
+function render(inTelegram, existingOnly = false, recoveryGoogle = false) {
   const seen = [];
   const Fake = props => { seen.push(props); return createElement('div', { id: 'clerk-sign-in' }); };
-  const html = renderToStaticMarkup(createElement(SignInCard, { inTelegram, callbackUrl: 'https://mini.example.org/auth/callback', Component: Fake }));
+  const html = renderToStaticMarkup(createElement(SignInCard, { inTelegram, existingOnly, recoveryGoogle, callbackUrl: 'https://mini.example.org/auth/callback', Component: Fake }));
   return { html, props: seen[0] };
 }
 
@@ -54,4 +54,21 @@ test('ikkala kirish ekrani ham shu kartani ishlatadi va tayyor SignIn\'ni to‘g
   }
   assert.match(readFileSync(new URL('../src/telegram-atomic-entry.tsx', import.meta.url), 'utf8'), /<SignInCard inTelegram=\{true\}/);
   assert.match(readFileSync(new URL('../src/clerk-prebuilt-entry.tsx', import.meta.url), 'utf8'), /<SignInCard inTelegram=\{webview\}/);
+});
+test('existing-only Clerk shows account selection and disables OAuth transfer to registration', () => {
+  const {props} = render(false, true);
+  assert.equal(props.withSignUp, false);
+  assert.equal(props.transferable, false);
+  assert.equal(props.oidcPrompt, 'select_account');
+  assert.equal(render(false).props.transferable, undefined);
+});
+test('mobile Google pilot cannot change ordinary registration or default Telegram sign-in',()=>{
+  const {props}=render(true,true,true);
+  assert.equal(props.oauthFlow,'popup');
+  assert.equal(props.transferable,false);
+  assert.equal(props.withSignUp,false);
+  assert.equal(props.oidcPrompt,'select_account');
+  assert.ok(!('appearance' in props));
+  assert.equal(render(true,true).props.appearance,telegramSignInAppearance);
+  assert.equal(render(true,false,true).props.appearance,telegramSignInAppearance);
 });

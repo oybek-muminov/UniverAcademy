@@ -53,8 +53,18 @@ const transitions = [
   readPinned(manifests+'telegram-browser-link-overlay.json', /const TEACHER_BROWSER_LINK_SHA256 = '([a-f0-9]{64})';/),
   readPinned(manifests+'ega-cabinet-overlay.json', /const EGA_CABINET_SHA256 = '([a-f0-9]{64})';/),
   readPinned(manifests+'ega-acceptance-overlay.json', /const EGA_ACCEPTANCE_SHA256 = '([a-f0-9]{64})';/),
+  readPinned(manifests+'owner-assign-overlay.json', /const OWNER_ASSIGN_SHA256 = '([a-f0-9]{64})';/),
   readPinned(manifests+'telegram-quick-register-overlay.json', /const QUICK_REGISTER_SHA256 = '([a-f0-9]{64})';/),
   readPinned(manifests+'telegram-entry-errors-overlay.json', /const ENTRY_ERRORS_SHA256 = '([a-f0-9]{64})';/),
+  // Same order as the transition chain in verify-backend-targets.mjs.
+  readPinned(manifests+'telegram-session-recovery-overlay.json', /applySourceTransition\('telegram-session-recovery-overlay\.json', '([a-f0-9]{64})'/),
+  readPinned(manifests+'ustoz-formula-scroll-overlay.json', /const USTOZ_FORMULA_SCROLL_SHA256 = '([a-f0-9]{64})';/),
+  readPinned(manifests+'matching-af-overlay.json', /const MATCHING_AF_SHA256 = '([a-f0-9]{64})';/),
+  readPinned(manifests+'matching-af-legacy-replay-overlay.json', /const MATCHING_AF_LEGACY_REPLAY_SHA256 = '([a-f0-9]{64})';/),
+  readPinned(manifests+'matching-af-authoring-overlay.json', /const MATCHING_AF_AUTHORING_SHA256 = '([a-f0-9]{64})';/),
+  readPinned(manifests+'teacher-matching-preview-overlay.json', /const MATCHING_DRAFT_PREVIEW_SHA256 = '([a-f0-9]{64})';/),
+  readPinned(manifests+'teacher-unified-assessment-overlay.json', /const UNIFIED_ASSESSMENT_SHA256 = '([a-f0-9]{64})';/),
+  readPinned(manifests+'local-work-merge-20261208-overlay.json', /const LOCAL_WORK_MERGE_SHA256 = '([a-f0-9]{64})';/),
 ].map(release => new Map(release.files.map(file => [file.path,file])));
 const previousFiles = new Map(previous.files.map(file => [file.path, file]));
 const rows = [];

@@ -1,5 +1,5 @@
-import { cabinetRole } from './cabinet-role.mjs';
-import { availableStudentsGroup,cabinetQueryAllowed } from './teacher-student-directory.mjs';
+import { cabinetRole,ownerGroupReadPath } from './cabinet-role.mjs';
+import { availableStudentsGroup,cabinetQueryAllowed,ownerGroupsQuery } from './teacher-student-directory.mjs';
 import { randomUUID } from 'node:crypto';
 import { createClerkVerifier, requireLiveClerk } from '../supabase/functions/univeracademy-api/clerk-auth.ts';
 import { guardBoundFamily } from '../supabase/functions/univeracademy-api/clerk-http.ts';
@@ -48,7 +48,7 @@ async function inputJson(req) {
 async function clock(tx) {
   const {rows}=await tx.client.query({text:'SELECT floor(extract(epoch FROM clock_timestamp())*1000)::text AS now',values:[]});
   const at=Number(rows[0]?.now);
-  if (!Number.isSafeInteger(at)||at<tx.now) fail('SERVICE_UNAVAILABLE',503);
+  if (!Number.isSafeInteger(at)||at<tx.now) fail('SERVICE_UNAVAILABLE',503,'db_connect');
   return at;
 }
 async function inDomainRole(tx,work) {
@@ -102,30 +102,37 @@ export function createCabinetApi(options, normalizeImage) {
   const configured=options.enabled===true;
   return {async fetch(req){
     const responseHeaders=new Headers({'cache-control':'no-store','x-content-type-options':'nosniff','referrer-policy':'no-referrer'});
+    if (typeof options.requestId==='string' && /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(options.requestId))
+      responseHeaders.set('x-ua-request-id',options.requestId);
     const reply=(status,body)=>Response.json(body,{status,headers:responseHeaders});
+    // Declared outside the try so the fault logger can read the rejected request safely.
+    let input={},key,action;
     try {
       if (!configured) fail('NOT_FOUND',404);
       const url=new URL(req.url);
+      if(url.pathname===ownerGroupReadPath&&['GET','OPTIONS'].includes(req.method)&&options.ownerGroupReadEnabled!==true)
+        fail('NOT_FOUND',404);
       if (!httpsOrigin(options.teacherOrigin)||!httpsOrigin(options.studentOrigin)||!options.pool||
-          !options.verifier?.authorizedParties?.includes(options.teacherOrigin)||typeof options.liveness!=='function') fail('SERVICE_UNAVAILABLE',503);
+          !options.verifier?.authorizedParties?.includes(options.teacherOrigin)||typeof options.liveness!=='function') fail('SERVICE_UNAVAILABLE',503,'server_config');
       const role=cabinetRole(url.pathname,req.method);
       if(!role) fail('NOT_FOUND',404);
       const tail=url.pathname.slice(('/api/v1/'+role+'/pilot/').length);
       const match=/^(dashboard|import-preview|media(?:\/([0-9a-f-]{36}))?|commands\/([A-Za-z]+))$/.exec(tail);
       const groupId=availableStudentsGroup(url.pathname);
-      if((!match&&!groupId)||!cabinetQueryAllowed(url,req.method)||url.hash||url.username||url.password) fail('NOT_FOUND',404);
+      const ownerGroups=ownerGroupsQuery(url,req.method);
+      if((!match&&!groupId&&!ownerGroups)||!cabinetQueryAllowed(url,req.method)||url.hash||url.username||url.password) fail('NOT_FOUND',404);
       const path=match?.[1],mediaId=match?.[2],command=match?.[3];
       const origin=req.headers.get('origin');
       // Owner and staff never share an origin: the Owner cabinet is reachable only from its own site.
       if (role==='owner'&&!httpsOrigin(options.ownerOrigin)) fail('NOT_FOUND',404);
       const publicOrigin=role==='student'?options.studentOrigin:role==='owner'?options.ownerOrigin:options.teacherOrigin;
       const staffParty=role==='owner'?options.ownerOrigin:options.teacherOrigin;
-      if (role==='owner'&&!options.verifier.authorizedParties.includes(staffParty)) fail('SERVICE_UNAVAILABLE',503);
+      if (role==='owner'&&!options.verifier.authorizedParties.includes(staffParty)) fail('SERVICE_UNAVAILABLE',503,'server_config');
       if (url.origin!==publicOrigin && !(role==='student'&&url.origin===options.apiOrigin)) fail('NOT_FOUND',404);
       if (origin!==null && origin!==publicOrigin) fail('FORBIDDEN',403);
       if (origin) {responseHeaders.set('access-control-allow-origin',origin);responseHeaders.set('vary','Origin');}
       if (req.method==='OPTIONS') {
-        const methods=['GET','POST'];
+        const methods=ownerGroups?['GET']:['GET','POST'];
         if(!origin||!methods.includes(req.headers.get('access-control-request-method'))) fail('FORBIDDEN',403);
         responseHeaders.set('access-control-allow-methods',methods.join(', '));
         responseHeaders.set('access-control-allow-headers','authorization, content-type, idempotency-key, accept');
@@ -133,8 +140,8 @@ export function createCabinetApi(options, normalizeImage) {
       }
       const authorization=req.headers.get('authorization');
       if (!authorization||authorization.length>8192||!/^Bearer [^\s]+$/i.test(authorization)) fail('AUTH_REQUIRED',401);
-      let input={},key,action;
       if (req.method==='GET' && path==='dashboard') action='dashboard';
+      else if (req.method==='GET' && ownerGroups) {action='ownerGroups';input=ownerGroups;}
       else if (req.method==='GET' && groupId) {action='availableStudents';input={groupId,after:url.searchParams.get('after')};}
       else if (req.method==='GET' && mediaId && role!=='admin') {action='readMedia';input={id:mediaId};}
       else if (req.method==='POST'&&command&&actions[role].has(command)) {
@@ -217,10 +224,18 @@ export function createCabinetApi(options, normalizeImage) {
       }
       return reply(200,{data:result});
     }catch(error){
-      const known=error instanceof ApiFault || (error.status===422&&['INVALID_FORMULA','INVALID_TEXT_IMPORT','INVALID_IMAGE','INVALID_TEST_FILE'].includes(error.code));
+      const known=error instanceof ApiFault || (error?.status===422&&['INVALID_FORMULA','INVALID_TEXT_IMPORT','INVALID_IMAGE','INVALID_TEST_FILE'].includes(error?.code));
       const status=known?error.status:500;
       const code=known?error.code:'INTERNAL_ERROR';
-      return reply(status,{error:{code,message:typeof error.detail==='string'?error.detail.slice(0,300):code}});
+      if (status===503 && known && typeof options.logStage==='function' && error?.logged!==true) {
+        error.logged=true;
+        const context=error?.context&&typeof error.context==='object'&&!Array.isArray(error.context)
+          ? error.context
+          : {testId:input?.testId,revision:input?.revision??input?.expectedRevision};
+        options.logStage({stage:error?.stage??'server_config',code:'SERVICE_UNAVAILABLE',status,
+          action:typeof action==='string'?action:undefined,context});
+      }
+      return reply(status,{error:{code,message:typeof error?.detail==='string'?error.detail.slice(0,300):code}});
     }
   }};
 }

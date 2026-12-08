@@ -1,11 +1,23 @@
 import test from 'node:test';import assert from 'node:assert/strict';import {readFile} from 'node:fs/promises';import {createHash} from 'node:crypto';
-import {createProductionTelegramAtomicClient as create,TELEGRAM_ATOMIC_CONTRACT_SHA256 as sha} from '../../packages/api-client/telegram-atomic-client.ts';
+import {createProductionTelegramAtomicClient as create,TELEGRAM_ATOMIC_CONTRACT_SHA256 as sha,createProductionTelegramRecoveryClient,TELEGRAM_RECOVERY_CONTRACT_SHA256} from '../../packages/api-client/telegram-atomic-client.ts';
 import {StudentApiError,StudentClientProtocolError} from '../../packages/api-client/student-client.ts';
 const body={init_data:'signed-launch',confirmation:'link-telegram-account-v1'},jwt='a.b.c';
 const success=()=>({data:{access_token:'opaque-access',refresh_token:'opaque-refresh',expires_at:'2026-11-17T00:00:00.000Z',refresh_expires_at:'2026-11-18T00:00:00.000Z',token_type:'Bearer',profile:{person_id:'11111111-1111-4111-8111-111111111111',first_name:'Ali',last_name:'Valiyev',roles:['student'],registration_complete:true,active_group_id:null,univeracademy_id:'0000000001'}}});
 const options=transport=>({mode:'production',contractSha256:sha,baseUrl:'https://api.example.com/api/v1',transport});
 test('contract hash and vendored extension bytes are exact',async()=>{const bytes=await readFile(new URL('../../contracts/telegram-atomic-entry.review.openapi.json',import.meta.url));assert.equal(createHash('sha256').update(bytes).digest('hex'),sha);assert.equal(await readFile(new URL('../../packages/api-client/telegram-atomic-client.ts',import.meta.url),'utf8'),await readFile(new URL('../../apps/mini-app/src/owner-client/telegram-atomic-client.ts',import.meta.url),'utf8'));});
 test('one exact request, JWT only Authorization, no credentials/redirect/retry',async()=>{let calls=0;const client=create(options(async r=>{calls++;assert.equal(r.url,'https://api.example.com/api/v1/auth/telegram/entry');assert.equal(r.method,'POST');assert.equal(r.credentials,'omit');assert.equal(r.redirect,'error');assert.equal(r.cache,'no-store');assert.equal(r.referrerPolicy,'no-referrer');assert.equal(r.headers.get('authorization'),'Bearer '+jwt);assert.deepEqual(await r.json(),body);return Response.json(success());}));assert.deepEqual(await client.enter(jwt,body),success());assert.equal(calls,1);});
+test('recovery contract is pinned and never sends entry confirmation or retries',async()=>{
+ const bytes=await readFile(new URL('../../contracts/telegram-recovery.review.openapi.json',import.meta.url));
+ assert.equal(createHash('sha256').update(bytes).digest('hex'),TELEGRAM_RECOVERY_CONTRACT_SHA256);
+ let calls=0;const client=createProductionTelegramRecoveryClient({...options(async req=>{
+   calls++;assert.equal(new URL(req.url).pathname,'/api/v1/auth/telegram/recover');
+   assert.equal(req.headers.get('authorization'),'Bearer '+jwt);
+   assert.deepEqual(await req.json(),{init_data:'signed-launch',confirmation:'recover-telegram-account-v1'});
+   return Response.json(success());
+ }),contractSha256:TELEGRAM_RECOVERY_CONTRACT_SHA256});
+ await assert.rejects(client.enter(jwt,body),{message:'INVALID_TELEGRAM_REQUEST'});assert.equal(calls,0);
+ assert.deepEqual(await client.enter(jwt,{...body,confirmation:'recover-telegram-account-v1'}),success());assert.equal(calls,1);
+});
 test('production base and contract fail before transport',()=>{for(const baseUrl of ['http://api.example.com/api/v1','https://localhost/api/v1','https://127.0.0.1/api/v1','https://api.invalid/api/v1','https://a:b@api.example.com/api/v1','https://api.example.com/api/v2','https://api.example.com/api/v1?q=a','https://api.example.com/api/v1#x'])assert.throws(()=>create({...options(async()=>{}),baseUrl}),StudentClientProtocolError);assert.throws(()=>create({...options(async()=>{}),contractSha256:'wrong'}),{message:'CONTRACT_HASH_MISMATCH'});});
 test('exact own data fields, no getter invocation or identity extras',async()=>{let calls=0,got=false;const client=create(options(async()=>{calls++;return Response.json(success());}));const getter={confirmation:body.confirmation};Object.defineProperty(getter,'init_data',{get(){got=true;return body.init_data},enumerable:true});for(const value of [getter,{...body,telegram_id:'123'},{...body,[Symbol()]:true},{init_data:'',confirmation:body.confirmation},{...body,confirmation:'yes'},Object.create(body),{...body,init_data:'x'.repeat(16385)}])await assert.rejects(client.enter(jwt,value),StudentClientProtocolError);assert.equal(got,false);assert.equal(calls,0);});
 test('rejects opaque malformed oversized Clerk tokens before send',async()=>{let calls=0;const client=create(options(async()=>{calls++;}));for(const value of ['opaque','a.b.c\n','a..c','a.b.c d','a'.repeat(16385)+'.b.c'])await assert.rejects(client.enter(value,body),{message:'INVALID_CLERK_TOKEN'});assert.equal(calls,0);});

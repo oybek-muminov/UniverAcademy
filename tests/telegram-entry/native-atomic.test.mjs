@@ -80,4 +80,25 @@ test('native atomic Telegram entry with actual catalog RLS/helpers',{skip:!url},
   const after=await graph();for(const key of Object.keys(before))assert.equal(after[key],before[key]+1,key);
  });
 
+ await t.test('existing-only recovery replaces an expired session without changing the native profile or membership',async()=>{
+  const telegramId=tg+30,user='user_Recovery',sid='sess_Recovery';
+  const short=new TelegramClerkEntryRows({pool,botToken:botKey,deps:{...deps,sessionPolicy:{...testPolicy,accessTtlMs:1000,familyTtlMs:1000}}});
+  const original=await short.enter(fresh(user,sid),await signed(telegramId)),person=original.profile.person_id;
+  const marker=Date.parse(original.refresh_expires_at);
+  await new Promise(resolve=>setTimeout(resolve,Math.max(0,marker-Date.now()+30)));
+  const readCabinet=async()=> (await admin.query('SELECT p.*,to_jsonb(m) AS membership FROM ua_private.people p JOIN ua_private.memberships m ON m.person_id=p.id WHERE p.id=$1',[person])).rows[0];
+  const before=await readCabinet(),counts=await graph();
+  const recovery=new TelegramClerkEntryRows({pool,botToken:botKey,deps,existingOnly:true,newPersonId:()=>{throw Error('Unexpected provisioning');}});
+  await assert.rejects(recovery.enter(fresh('user_WrongRecovery','sess_WrongRecovery'),await signed(telegramId)),e=>e.code==='IDENTITY_LINK_CONFLICT');
+  assert.deepEqual(await graph(),counts);
+  const restored=await recovery.enter(fresh(user,'sess_RecoveryNew'),await signed(telegramId));
+  assert.equal(restored.profile.person_id,person);
+  assert.equal(restored.profile.univeracademy_id,original.profile.univeracademy_id);
+  assert.notEqual(restored.access_token,original.access_token);
+  assert.deepEqual(await readCabinet(),before);
+  const families=(await admin.query('SELECT expires_at_ms,revoked_at_ms FROM ua_private.student_families WHERE person_id=$1 ORDER BY expires_at_ms',[person])).rows;
+  assert.equal(families.length,2);assert.equal(Number(families[0].expires_at_ms),marker);
+  assert.notEqual(families[0].revoked_at_ms,null);assert.equal(families[1].revoked_at_ms,null);
+ });
+
 });

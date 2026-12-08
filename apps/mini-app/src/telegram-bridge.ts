@@ -1,4 +1,8 @@
-export type TelegramBridge = { readonly initData?: string; readonly platform?: string; ready?(): void; openLink?(url: string): void };
+export type TelegramBridge = { readonly initData?: string; readonly platform?: string; ready?(): void; openLink?(url: string): void;
+  // Official lifecycle events ('activated' when the Mini App becomes the foreground surface again,
+  // e.g. returning from the account switcher — distinct from, and across Telegram's own clients
+  // more reliable than, the page's own visibilitychange). Paired add/remove, per the official SDK.
+  onEvent?(event: 'activated', handler: () => void): void; offEvent?(event: 'activated', handler: () => void): void };
 
 // SDK identity/roles/initDataUnsafe are deliberately never inspected or trusted.
 // The official SDK must already be provided by an approved host integration.

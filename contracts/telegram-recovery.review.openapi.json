@@ -1,0 +1,99 @@
+{
+  "openapi": "3.1.0",
+  "info": {
+    "title": "UniverAcademy Telegram existing-account recovery review",
+    "version": "0.1.0",
+    "description": "Default-disabled recovery for already-linked students only. Does not enroll a login method, provision a profile, or change a Telegram link. Client requests the current student profile representation."
+  },
+  "servers": [
+    {
+      "url": "https://api.invalid"
+    }
+  ],
+  "paths": {
+    "/api/v1/auth/telegram/recover": {
+      "post": {
+        "operationId": "recoverExistingTelegramCabinet",
+        "description": "Requires a fresh signed Telegram launch and a recently reverified live Clerk session for the same existing cabinet. Successful response renews app access without modifying the profile or Telegram link.",
+        "security": [
+          {
+            "ClerkBearer": []
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "additionalProperties": false,
+                "required": [
+                  "init_data",
+                  "confirmation"
+                ],
+                "properties": {
+                  "init_data": {
+                    "type": "string",
+                    "minLength": 1,
+                    "maxLength": 16384
+                  },
+                  "confirmation": {
+                    "const": "recover-telegram-account-v1"
+                  }
+                }
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Session/profile returned only after one successful database commit. Response envelope data with access_token, refresh_token, expires_at, refresh_expires_at, token_type Bearer and profile. No-store.",
+            "headers": {
+              "Cache-Control": {
+                "schema": {
+                  "type": "string",
+                  "const": "no-store"
+                }
+              }
+            },
+            "content": {
+              "application/json; profile=univeracademy-id-v2": {
+                "schema": {
+                  "$ref": "./telegram-return.openapi.json#/components/schemas/SuccessSession"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Invalid or expired Clerk/Telegram proof"
+          },
+          "403": {
+            "description": "Reverification required, disabled account or denied origin"
+          },
+          "404": {
+            "description": "Unknown route or feature disabled"
+          },
+          "409": {
+            "description": "Missing existing link, mismatched account, or consumed launch or Clerk proof; no cabinet is created."
+          },
+          "422": {
+            "description": "Invalid shape; no identity overrides accepted"
+          },
+          "503": {
+            "description": "Unconfirmed result. Reconcile using the existing cabinet and a fresh verified launch; never fall back to provisioning."
+          }
+        }
+      }
+    }
+  },
+  "components": {
+    "securitySchemes": {
+      "ClerkBearer": {
+        "type": "http",
+        "scheme": "bearer",
+        "bearerFormat": "Clerk JWT"
+      }
+    }
+  },
+  "x-student-contract-sha256": "430a2be52599c46f49ef1263ff579cd5c993954f62b7a37fd1a10814c8d05455"
+}

@@ -61,7 +61,6 @@ export function showStudentView(box, draft, renderBlocks, signal) {
     renderPreview(instructions, draft.instructions_blocks);
     box.append(instructions);
   }
-
   if(Array.isArray(draft.rows)){
     const rows=draft.rows.map(row=>row.record),layout=editorLayout(rows);
     for(const [i,q] of rows.entries()){
@@ -506,13 +505,14 @@ export function mountTeacherEditor(root, {renderBlocks, mountVisualFormula, uplo
   async function openSaved(id, stillSelected) {
     if (!canReplace()) return;
     busy = true; syncControls(); notice('Qoralama ochilmoqda…');
-    let opened = false;
+    let opened = false, failure;
     try {
       opened = await loadCanonical(id, stillSelected, 0);
       if (opened) { notice('Qoralama tahrirlash uchun ochildi.'); offerCopy(); }
-    } catch (error) { if (!disposed && stillSelected()) notice('', error.message); }
+    } catch (error) { failure = error; if (!disposed && stillSelected()) notice('', error.message); }
     finally { if (!disposed) { busy = false; syncControls(); } }
     if (opened && !disposed) el('editor-title').focus();
+    return failure;
   }
   el('editor-form').onsubmit = async event => {
     event.preventDefault();

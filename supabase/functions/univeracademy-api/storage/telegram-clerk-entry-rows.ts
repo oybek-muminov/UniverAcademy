@@ -20,7 +20,7 @@ const combine=(s:ClerkAuthSnapshot):ClerkCandidateState=>({
   staff:{},groups:{},memberships:s.person&&s.membership?{[s.person.profile.person_id]:s.membership}:{},versions:{},recoveryAssignments:{},notifications:{},approvals:{},receipts:{},audit:[]},
  identities:s.identities,familyBindings:s.familyBindings,studentSessions:s.studentSessions,consumedTokens:s.consumedTokens});
 const snapshot=(s:ClerkCandidateState,id:string):ClerkAuthSnapshot=>({person:s.domain.student.people[id],membership:s.domain.memberships[id],identities:s.identities,familyBindings:s.familyBindings,studentSessions:s.studentSessions,consumedTokens:s.consumedTokens,families:s.domain.student.families,access:s.domain.student.access,refresh:s.domain.student.refresh});
-type Options={pool:PgPool;botToken:string;deps:ClerkCandidateDependencies;signal?:AbortSignal;newPersonId?:()=>string};
+type Options={pool:PgPool;botToken:string;deps:ClerkCandidateDependencies;signal?:AbortSignal;newPersonId?:()=>string;existingOnly?:boolean};
 /** Review-only atomic Telegram entry. Neither app token nor cabinet is returned
  * until Clerk provisioning, Telegram link and both replay records commit. The
  * old web exchange and old Telegram link are not invoked by this operation. */
@@ -64,6 +64,7 @@ export class TelegramClerkEntryRows{
    // exchange this cached Clerk account, even transiently in the transaction.
    if(hint&&(!mapping||hint.person_id!==mapping.person_id||hint.issuer!==proof.issuer||hint.subject!==proof.userId))fail('IDENTITY_LINK_CONFLICT',409);
    if(hint&&(!hint.person_enabled||hint.identity_enabled!==true))fail('ACCOUNT_DISABLED',403);
+   if(o.existingOnly===true&&(!hint||!mapping))fail('TELEGRAM_LINK_REQUIRED',409);
    const candidate=mapping?mapping.person_id:(o.newPersonId??(()=>crypto.randomUUID()))();
    if(typeof candidate!=='string')throw new StorageUnavailable('not_committed');
    const personId=candidate;
@@ -72,19 +73,22 @@ export class TelegramClerkEntryRows{
    if(mapping){const locked=await q(c,'ua_atomic_person_lock','SELECT id::text FROM ua_private.lock_people($1::uuid[]) ORDER BY id',[[personId]]);if(locked.rows.length!==1||locked.rows[0].id!==personId)unavailable();}
    await fresh();
    const rows=new ClerkAuthRows(),scope:ClerkAuthScope={client:c,personId,identity:{issuer:proof.issuer,userId:proof.userId,sessionId:proof.sessionId},existing:!!mapping,now:time},before=await rows.load(scope);
+   if(o.existingOnly===true&&(!before.person?.enabled||before.person.telegramId!==launch.telegramUserId))fail('IDENTITY_LINK_CONFLICT',409);
    if(before.person?.telegramId!==null&&before.person?.telegramId!==undefined&&before.person.telegramId!==launch.telegramUserId)fail('IDENTITY_LINK_CONFLICT',409);
    const state=combine(structuredClone(before));
    const digest=await proofHash(clerkReplayIdentity(proof));scope.exchangeDigest=digest;
    await fresh();await setTrustedPhase(c,'exchange');
    const result=await exchangeClerkSession({state,now:()=>time,newPersonId:()=>personId},proof,
-     {...o.deps,verifier:{...o.deps.verifier,now:workerNow}});
+     {...o.deps,verifier:{...o.deps.verifier,now:workerNow}},o.existingOnly===true);
    await fresh();scope.now=time;
    const after=snapshot(state,personId);
    await rows.flush(scope,before,after);
    // Row adapter intentionally keeps Telegram null/unchanged; the existing
    // narrow DB link function performs exactly this mutation under both gates.
-   const linked=await q(c,'ua_atomic_link','SELECT state FROM ua_private.link_telegram_identity($1::uuid,$2::bigint)',[personId,launch.telegramUserId]);
-   if(linked.rows.length!==1||linked.rows[0].state!=='linked')fail('IDENTITY_LINK_CONFLICT',409);
+   if(o.existingOnly!==true){
+    const linked=await q(c,'ua_atomic_link','SELECT state FROM ua_private.link_telegram_identity($1::uuid,$2::bigint)',[personId,launch.telegramUserId]);
+    if(linked.rows.length!==1||linked.rows[0].state!=='linked')fail('IDENTITY_LINK_CONFLICT',409);
+   }
    const replay=await q(c,'ua_atomic_replay','INSERT INTO ua_private.init_data_replays(digest,person_id,consumed_at_ms) VALUES($1,$2,$3) ON CONFLICT(digest) DO NOTHING RETURNING digest',[launch.replayDigest,personId,time]);
    if(replay.rowCount!==1)fail('INIT_DATA_REPLAY',409);
    if(replay.rows.length!==1||replay.rows[0].digest!==launch.replayDigest)unavailable();

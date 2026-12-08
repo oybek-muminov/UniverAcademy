@@ -41,6 +41,33 @@ test("relational first test: fresh registration, Teacher question/duration/publi
   const events=f.pool.events;assert.ok(events.includes("ua_commit"));
 });
 
+test("legacy content commands reject typed rows before receipt replay or any write",async t=>{
+  const f=await firstTestFixture(t),q=f.plan.questions[0],rowId=id(399);
+  await f.publish(); // Generate authentic successful ordinary-command receipts.
+  const commands=[
+    ["PUT",`${f.versionPath}/questions/${q.id}`,q,`first-test-question:${q.id}`],
+    ["PATCH",f.versionPath,f.plan.metadata,"first-test-duration"],
+    ["POST",f.versionPath+"/publish",f.plan.publish,"first-test-publish"],
+  ];
+  for(const args of commands)assert.equal((await f.call(...args)).status,200);
+  for(const variant of [{type:"matching",version:1},{type:"matching",version:99},{type:"matching"},{type:"future"}]){
+    f.update(d=>{d.questions[f.version][rowId]={id:rowId,position:99,...variant,group:{correctOptionId:"SYNTHETIC_SECRET"}};});
+    const before=f.raw();
+    for(const args of commands){
+      f.pool.events.length=0;
+      const result=await f.call(...args);
+      assert.equal(result.status,422,args[0]);
+      assert.equal(result.json.error.code,"VALIDATION_ERROR",args[0]);
+      assert.ok(!JSON.stringify(result).includes("SYNTHETIC_SECRET"));
+      assert.equal(f.raw(),before,args[0]);
+      const names=f.pool.events,lock=names.indexOf("ua_first_version_lock");
+      assert.ok(lock>=0 && names.indexOf("ua_first_questions")>lock,args[0]);
+      for(const step of ["receipt","version_write","question_write","receipt_write","audit_write"])
+        assert.ok(!names.includes("ua_first_"+step),step);
+    }
+  }
+});
+
 test("draft question/metadata failures roll back revision, authored row, receipt and audit",async t=>{
   for(const fail of ["ua_first_version_write","ua_first_question_write","ua_first_receipt_write","ua_first_audit_write"]){
     const f=await firstTestFixture(t),q=f.plan.questions[0],before=f.raw();f.pool.failStatement=fail;

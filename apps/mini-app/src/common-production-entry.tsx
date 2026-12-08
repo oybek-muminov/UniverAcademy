@@ -2,9 +2,11 @@ import { Component, useEffect, useRef, useState } from 'react';
 import type { ReactNode } from 'react';
 import { createRoot } from 'react-dom/client';
 import { ClerkProvider, ClerkLoaded, ClerkLoading, ClerkFailed, HandleSSOCallback, useSession, useSignIn, useSignUp } from '@clerk/react';
+import { QuickTelegramEntry } from './telegram-quick-register-entry.tsx';
+import { TELEGRAM_RECOVERY_APP_URL } from './telegram-link-flow.ts';
 import { PrebuiltReadyEntry } from './clerk-prebuilt-entry.tsx';
 import { TelegramLinkEntry, browserLinkPending } from './telegram-link-page.tsx';
-import { hasTelegramLaunchContext } from './telegram-bootstrap.ts';
+import { hasTelegramLaunchContext, readTelegramBridge } from './telegram-bootstrap.ts';
 import { readCommonEntryConfig } from './common-production-runtime.ts';
 import type { CommonEntryConfig } from './common-production-runtime.ts';
 
@@ -59,6 +61,19 @@ export function CallbackNotice({ config }: { config: CommonEntryConfig }) {
     } }} />}
   </section></main>;
 }
+function MiniRecoveryCallback({config,scope}:{config:CommonEntryConfig;scope:unknown}){
+  const {session}=useSession(),[result,setResult]=useState<'pending'|'ready'|'failed'>('pending');
+  const live=session?.status==='active'&&!session.currentTask;
+  if(result!=='failed'&&live&&config.telegramQuickRegister&&config.telegramEnabled&&readTelegramBridge(scope)?.initData)
+    return <QuickTelegramEntry config={config} scope={scope} recoveryReturn/>;
+  if(result!=='pending'||live)return <main className="shell"><section className="card"><h1>Kabinetga qaytish</h1>
+    <p>{result==='failed'?'Kirish tasdiqlanmadi. Mini App ichida qayta urinib ko‘ring.':'Kabinetni ochish uchun Telegram’ga qayting.'}</p>
+    <a className="primary" href={TELEGRAM_RECOVERY_APP_URL}>Kabinetga qaytish</a></section></main>;
+  return <main className="shell"><section className="card"><p role="status">Kirish tasdig‘i tekshirilmoqda.</p>
+    <HandleSSOCallback navigateToApp={({session})=>setResult(session&&!session.currentTask?'ready':'failed')}
+      navigateToSignIn={()=>setResult('failed')} navigateToSignUp={()=>setResult('failed')}/>
+  </section></main>;
+}
 // Exported content lets a host use the real public ClerkProvider. Tests supply
 // their synthetic SDK client only in a separate test entry, never production.
 export function CommonClerkEntry({ config, scope }: { config: CommonEntryConfig; scope: unknown }) {
@@ -68,9 +83,12 @@ export function CommonClerkEntry({ config, scope }: { config: CommonEntryConfig;
     && ['/sign-in', '/auth/callback'].includes(location.pathname) && session?.status === 'active' && !session.currentTask;
   useEffect(() => { if (returning) location.replace('/telegram-link'); }, [returning]);
   if (!signIn || !signUp) return <Status text="Kirish oynasi tayyorlanmoqda…" />;
-  if (location.pathname === '/telegram-link') return <TelegramLinkEntry config={config} />;
+  if (location.pathname === '/telegram-link') return hasTelegramLaunchContext(scope)
+    ? <Status text="Google orqali davom etish uchun bu sahifani oddiy brauzerda oching. Telegram ichida email kodidan foydalanishingiz mumkin." />
+    : <TelegramLinkEntry config={config} />;
   if (returning) return <Status text="Telegram tasdig‘iga o‘tilmoqda…" />;
-  if (location.pathname === '/auth/callback') return <CallbackNotice config={config} />;
+  if (location.pathname === '/auth/callback') return config.telegramInAppRecovery&&config.telegramClerkRecovery&&new URLSearchParams(location.search).get('mini-recovery')==='1'
+    ? <MiniRecoveryCallback config={config} scope={scope}/> : <CallbackNotice config={config} />;
   return <PrebuiltReadyEntry config={config} scope={scope} signIn={signIn} signUp={signUp} />;
 }
 export function mountCommonProductionEntry(element: HTMLElement, options: {

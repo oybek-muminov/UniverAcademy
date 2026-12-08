@@ -28,6 +28,9 @@ export type SaveIntent = Draft & { attemptId: string; assignmentId: string; gene
 export type StudentPort = {
   stagingPilot?(person:string): import('./staging-student-port.ts').StagingStudentPort;
   takeEntryDashboard?(exams:Exam[],person:string): import('./staging-student-port.ts').EntryGroupDashboard | undefined;
+  // Read-only: true when the given fresh Telegram proof still belongs to this signed-in person.
+  // Never issues a new session or token; a quiet re-check only, safe to call while idle.
+  verifyTelegram?(raw: string): Promise<boolean>;
   profile(): Promise<Student | null>;
   register(firstName: string, lastName: string): Promise<Student>;
   exams(): Promise<Exam[]>;

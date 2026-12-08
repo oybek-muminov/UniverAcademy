@@ -1,4 +1,5 @@
 import { hoursFromSeconds, normalizeFileDuration } from '../../../packages/test-content/duration.mjs';
+import { fallbackToOrdinary, mixedPublishInput, mixedReadInput, mixedStudentPreview } from './mixed-draft-access.mjs';
 
 // A saved draft is read through the teacher-authorized route. Project only learner-visible fields.
 export function savedMixedTeacherPreview(packet,expectedId){
@@ -285,7 +286,7 @@ export function mountTeacherWorkspace(root, options) {
     }
     return refreshing;
   }
-  async function command(action, input, success, complete) {
+  async function command(action, input, success, complete, onFailure) {
     if (disposed || writing || !dashboard) return;
     writing = true;
     el('main').setAttribute('aria-busy', 'true');
@@ -315,6 +316,7 @@ export function mountTeacherWorkspace(root, options) {
       notice('', error.message);
       writing = false;
       el('main').removeAttribute('aria-busy');
+      onFailure?.(error);
       return;
     }
     if (disposed) return;
@@ -332,7 +334,7 @@ export function mountTeacherWorkspace(root, options) {
     return data;
   }
 
-  function renderGroup() {
+  function renderGroup(focusMember = '') {
     if (currentPage !== 'guruhlar') { picker.show(null); return; }
     const group = dashboard.groups.find(row => row.id === el('member-group').value);
     picker.show(group?.status === 'active' ? group.id : null);
@@ -349,6 +351,7 @@ export function mountTeacherWorkspace(root, options) {
     el('group-delete-text').textContent = dashboard.results.some(row => row.groupId === group.id)
       ? 'Bu guruhda test topshirilgan. Guruh ro‘yxatdan yo‘qoladi, lekin natijalar “Natijalar” bo‘limida saqlanadi. O‘quvchilar guruhdan chiqariladi. Davom etasizmi?'
       : 'Guruh butunlay o‘chiriladi, o‘quvchilar guruhdan chiqariladi. Davom etasizmi?';
+    let focusTarget;
     const rows = group.members.map(member => {
       const li = node('li', member.name);
       const key = group.id + '/' + member.univeracademy_id;
@@ -359,19 +362,24 @@ export function mountTeacherWorkspace(root, options) {
       ask.type = 'button';
       ask.className = 'member-remove';
       ask.setAttribute('aria-label', member.name + ' ni guruhdan chiqarish');
-      ask.onclick = () => { removing = key; renderGroup(); };
+      ask.onclick = () => { removing = key; renderGroup(key); };
       if (removing === key) {
         const yes = node('button', 'Ha, chiqarish'), no = node('button', 'Bekor');
         yes.type = no.type = 'button';
         yes.className = 'member-remove danger';
         yes.onclick = () => void removeStudent(group.id, member.univeracademy_id);
-        no.onclick = () => { removing = ''; renderGroup(); };
+        no.onclick = () => { removing = ''; renderGroup(key); };
         tools.append(yes, no);
-      } else tools.append(ask);
+        if (focusMember === key) focusTarget = no;
+      } else {
+        tools.append(ask);
+        if (focusMember === key) focusTarget = ask;
+      }
       li.append(tools);
       return li;
     });
     el('members').replaceChildren(...rows);
+    focusTarget?.focus();
     el('members-count').textContent = String(group.members.length);
     if (active && !rows.length) el('members').append(node('li', 'Guruhga hozircha o‘quvchi qo‘shilmagan.'));
     const invite = invites.get(group.id);
@@ -706,7 +714,16 @@ export function mountTeacherWorkspace(root, options) {
           ()=>{editor.published(testId);return {tab:'published',test:testId};});
       }
     }
-    command('publishTest', { testId }, 'Test nashr qilindi.', () => { editor.published(testId); return {tab:'published', test:testId}; });
+    let failure;
+    await command('publishTest', { testId }, 'Test nashr qilindi.', () => { editor.published(testId); return {tab:'published', test:testId}; }, error => { failure = error; });
+    if (!fallbackToOrdinary(failure)) return;
+    let packet;
+    try { packet = await request('commands/readDraft', mixedReadInput(testId), crypto.randomUUID()); }
+    catch (error) { notice('', error.message); return; }
+    let input;
+    try { input = mixedPublishInput(packet, testId); }
+    catch (error) { notice('', error.message); return; }
+    await command('publishMatching', input, 'Test nashr qilindi.', () => { editor.published(testId); return {tab:'published', test:testId}; });
   };
   el('assign-form').onsubmit = event => {
     event.preventDefault();
@@ -766,7 +783,15 @@ export function mountTeacherWorkspace(root, options) {
   refresh();
   el('view-saved').onclick = () => {
     const testId = el('saved-test').value;
-    if (testId) void modal.open(el('view-saved'), () => request('commands/previewTest', {testId}, crypto.randomUUID()));
+    if (!testId) return;
+    void modal.open(el('view-saved'), async () => {
+      try { return await request('commands/previewTest', {testId}, crypto.randomUUID()); }
+      catch (error) {
+        if (unifiedEditor || !fallbackToOrdinary(error)) throw error;
+        const packet = await request('commands/readDraft', mixedReadInput(testId), crypto.randomUUID());
+        return mixedStudentPreview(packet, testId);
+      }
+    });
   };
   el('view-file').onclick = () => { if (preview) void modal.open(el('view-file'), () => preview); };
 
@@ -801,12 +826,22 @@ export function mountTeacherWorkspace(root, options) {
     });
   }
   el('start-new').onclick = () => editor.newTest();
-  el('edit-saved').onclick = () => {
+  el('edit-saved').onclick = async () => {
     const id = el('saved-test').value;
     const selection = savedSelection;
     const selectedDraft = () => !disposed && savedSelection === selection && el('saved-test').value === id && dashboard.tests.some(test => test.id === id && test.status === 'draft');
     if (matchingPane?.hasTarget(id)) return notice('', 'Avval moslashtirish oynasini yoping.');
-    if (selectedDraft()) void editor.openSaved(id, selectedDraft);
+    if (!selectedDraft()) return;
+    const failure = await editor.openSaved(id, selectedDraft);
+    if (unifiedEditor || !fallbackToOrdinary(failure)) return;
+    let packet;
+    try { packet = await request('commands/readDraft', mixedReadInput(id), crypto.randomUUID()); }
+    catch (error) { notice('', error.message); return; }
+    try {
+      const preview = mixedStudentPreview(packet, id);
+      notice('Moslashtirish savollari tahrirlanmaydi; qoralama ko‘rish uchun ochildi.');
+      modal.open(el('view-saved'), () => preview);
+    } catch (error) { notice('', error.message); }
   };
   el('edit-file').onclick = () => { if (preview) editor.openFile(preview); };
   if(!unifiedEditor&&Object.getOwnPropertyDescriptor(options,'matchingAppendEnabled')?.value===true){
