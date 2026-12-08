@@ -2,6 +2,7 @@ import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import test from 'node:test';
 import { createWorkerCabinetHandler } from '../../runtime/cloudflare-cabinet.mjs';
+import { createCabinetApi } from '../../runtime/teacher-cabinet-api.mjs';
 import { fetchNativeCabinet } from '../../runtime/cloudflare-cabinet-route.mjs';
 import { forwardTeacherStaging, teacherStagingPath } from '../../runtime/teacher-staging-proxy.mjs';
 
@@ -78,4 +79,59 @@ test('the Worker exports one Owner gateway entry point bound only to the Owner s
   const source = readFileSync(new URL('../../runtime/cloudflare-worker.mjs', import.meta.url), 'utf8');
   assert.match(source, /export class OwnerCabinetGateway extends WorkerEntrypoint \{\s*async fetch\(request\) \{ return fetchNativeCabinet\(request,this\.env,'owner'\); \}\s*\}/);
   assert.match(source, /export class TeacherCabinetGateway extends WorkerEntrypoint \{\s*async fetch\(request\) \{ return fetchNativeCabinet\(request,this\.env,'staff'\); \}\s*\}/);
+});
+
+test('group reads require an exact server flag and exact internal boolean; OFF never touches an upstream',async()=>{
+  const groups='/api/v1/owner/pilot/groups', gid='00000000-0000-4000-8000-000000000000';
+  const reqGroups=(method='GET')=>new Request(ega+groups+'?groupId='+gid,{method,headers:{
+    origin:ega,'access-control-request-method':'GET','x-ua-owner-group-read-enabled':'true'
+  }});
+  let calls=0;
+  const upstream=async()=>{calls++;assert.fail('OFF accessed an upstream');};
+  const off=createWorkerCabinetHandler({makeClerk:upstream,loadClient:upstream,createApi:upstream,transport:upstream});
+  const base={UA_CABINET_RUNTIME:'worker',UA_CABINET_STAGING_ENABLED:'true'};
+  for(const key of ['CABINET_HYPERDRIVE','UA_CLERK_SECRET_KEY','UA_CLERK_PROVIDER_SETTINGS']){
+    Object.defineProperty(base,key,{get(){calls++;assert.fail('OFF read a private binding');}});
+  }
+  const variants=[base];
+  for(const v of ['false','TRUE',' true ',true,0,null,undefined]){
+    const e=Object.create(null,Object.getOwnPropertyDescriptors(base));
+    Object.defineProperty(e,'UA_OWNER_GROUP_READ_ENABLED',{value:v});
+    variants.push(e);
+  }
+  const accessor=Object.create(base);
+  Object.defineProperty(accessor,'UA_OWNER_GROUP_READ_ENABLED',{get(){calls++;assert.fail('flag getter called');}});
+  variants.push(accessor,Object.assign(Object.create({UA_OWNER_GROUP_READ_ENABLED:'true'}),base));
+  for(const e of variants)for(const method of ['GET','OPTIONS']){
+    const r=await off.fetch(reqGroups(method),e);
+    assert.equal(r.status,404);assert.equal(r.headers.get('cache-control'),'no-store');
+    assert.equal((await r.json()).error.code,'NOT_FOUND');
+  }
+  for(const flag of [undefined,false,'true',1]){
+    const core=createCabinetApi({enabled:true,ownerGroupReadEnabled:flag,get pool(){calls++;assert.fail('OFF read pool');}},upstream);
+    for(const method of ['GET','OPTIONS']){
+      const r=await core.fetch(reqGroups(method));
+      assert.equal(r.status,404);assert.equal(r.headers.get('cache-control'),'no-store');
+      assert.equal((await r.json()).error.code,'NOT_FOUND');
+    }
+  }
+  assert.equal(calls,0);
+
+  const seen=[];
+  const on=createWorkerCabinetHandler({
+    makeClerk:async settings=>({verifier:{authorizedParties:settings.authorizedParties},liveness:upstream,close(){}}),
+    loadClient:async()=>class {},
+    createApi:options=>{seen.push(options.ownerGroupReadEnabled);return createCabinetApi(options,upstream);}
+  });
+  const explicit={...env,UA_OWNER_GROUP_READ_ENABLED:'true'};
+  const preflight=await on.fetch(reqGroups('OPTIONS'),explicit);
+  assert.equal(preflight.status,204);
+  assert.equal(preflight.headers.get('access-control-allow-methods'),'GET');
+  assert.equal(preflight.headers.get('cache-control'),'no-store');
+  const enabled=await on.fetch(reqGroups(),explicit);
+  assert.equal(enabled.status,401);
+  assert.equal((await enabled.json()).error.code,'AUTH_REQUIRED');
+  assert.deepEqual(seen,[true,true]);
+  assert.equal(calls,0);
+  assert.equal(teacherStagingPath(groups,'GET'),false);
 });

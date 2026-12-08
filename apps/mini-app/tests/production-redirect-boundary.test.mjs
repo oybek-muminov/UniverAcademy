@@ -4,17 +4,19 @@ import { readFileSync } from 'node:fs';
 import { createSignInController } from '../src/sign-in-controller.ts';
 import { StudentFailure } from '../src/transport.ts';
 
-test('production prebuilt uses same-window OAuth and no alternate Telegram sign-in link', () => {
+test('ordinary production prebuilt uses same-window OAuth; only explicit existing recovery can use the pilot', () => {
   // The sign-in form lives in sign-in-card.tsx; the entry only mounts it with the configured callback.
   const entry = readFileSync(new URL('../src/clerk-prebuilt-entry.tsx', import.meta.url), 'utf8');
   const source = readFileSync(new URL('../src/sign-in-card.tsx', import.meta.url), 'utf8');
   assert.match(entry, /<SignInCard inTelegram=\{webview\} callbackUrl=\{config.callbackUrl\} \/>/);
-  assert.match(source, /oauthFlow="redirect"/);
+  assert.match(source, /const mobileRecoveryGoogle=inTelegram&&existingOnly&&recoveryGoogle/);
+  assert.match(source, /oauthFlow=\{mobileRecoveryGoogle \? "popup" : "redirect"\}/);
   for (const text of [entry, source]) assert.doesNotMatch(text, /window\.open|oauthFlow="popup"|Telegram orqali kirish — ixtiyoriy|https:\/\/t\.me/);
   assert.match(source, /forceRedirectUrl=\{callbackUrl\}/);
   assert.match(source, /signUpForceRedirectUrl=\{callbackUrl\}/);
   const callback = readFileSync(new URL('../src/common-production-entry.tsx', import.meta.url), 'utf8').split('// Exported content')[0];
   assert.match(callback, /\/start orqali yangidan oching/);
+  assert.match(callback, /readTelegramBridge\(scope\)\?\.initData[\s\S]*<QuickTelegramEntry[^>]*recoveryReturn/);
   assert.doesNotMatch(callback, /href=\{config.signInUrl\}|localStorage|sessionStorage|\.authorize\(|\.continueSession\(/);
 });
 

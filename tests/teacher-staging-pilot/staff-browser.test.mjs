@@ -210,13 +210,22 @@ test('the teacher can use a new group immediately and the staff browser keeps ea
   assert(el('members-card').open && el('available-students').open);
   // Removing a student asks a second time first; cancelling sends nothing.
   assert.equal(el('members').querySelectorAll('.member-remove').length,2);
-  el('members').querySelector('.member-remove').click();
-  assert.equal(el('members').querySelector('.member-remove.danger').textContent,'Ha, chiqarish');
-  [...el('members').querySelectorAll('button')].find(b => b.textContent === 'Bekor').click();
-  assert(!calls.some(([path]) => path.endsWith('/removeMember')) && !el('members').querySelector('.danger'));
-  el('members').querySelector('.member-remove').click();
-  el('members').querySelector('.member-remove.danger').click();
+  const memberRow = id => [...el('members').children].find(row => row.textContent.includes(id));
+  for (const id of [studentId, otherId]) {
+    const remove = memberRow(id).querySelector('.member-remove');
+    remove.focus();
+    remove.click();
+    assert.equal(memberRow(id).querySelector('.member-remove.danger').textContent,'Ha, chiqarish');
+    const cancel = [...memberRow(id).querySelectorAll('button')].find(button => button.textContent === 'Bekor');
+    assert.equal(dom.window.document.activeElement,cancel);
+    cancel.click();
+    assert.equal(dom.window.document.activeElement,memberRow(id).querySelector('.member-remove'));
+    assert(!calls.some(([path]) => path.endsWith('/removeMember')) && !el('members').querySelector('.danger'));
+  }
+  memberRow(studentId).querySelector('.member-remove').click();
+  memberRow(studentId).querySelector('.member-remove.danger').click();
   await until(() => settled() && !el('members').textContent.includes(studentId));
+  assert.equal(calls.filter(([path]) => path.endsWith('/removeMember')).length,1);
   assert.equal(el('notice').textContent,'O‘quvchi guruhdan chiqarildi.');
   assert.equal(el('members-count').textContent,'1');
   await until(() => [...el('available-list').options].some(option => option.value === studentId));

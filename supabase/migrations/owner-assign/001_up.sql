@@ -55,12 +55,12 @@ BEGIN
     WHERE p.id=p_actor AND p.enabled AND p.roles=ARRAY['owner']::text[] AND a.approved)
   THEN RAISE EXCEPTION 'ASSIGN_FORBIDDEN' USING ERRCODE='42501'; END IF;
  PERFORM set_config('ua.assign_target',p_target::text,true);
- SELECT p.enabled,p.roles,(p.profile->>'registration_complete')='true' AS complete,
+ SELECT p.enabled,p.roles,(p.profile->'registration_complete')='true'::jsonb AS complete,
         EXISTS(SELECT FROM ua_private.memberships m WHERE m.person_id=p.id AND m.active) AS grouped
    INTO target FROM ua_private.people p WHERE p.id=p_target;
  IF NOT FOUND OR NOT target.enabled THEN RAISE EXCEPTION 'ASSIGN_TARGET_NOT_FOUND' USING ERRCODE='P0002'; END IF;
  IF target.roles IS DISTINCT FROM ARRAY['student']::text[] THEN RAISE EXCEPTION 'ASSIGN_TARGET_NOT_STUDENT' USING ERRCODE='P0001'; END IF;
- IF NOT target.complete THEN RAISE EXCEPTION 'ASSIGN_TARGET_INCOMPLETE' USING ERRCODE='P0001'; END IF;
+ IF target.complete IS DISTINCT FROM TRUE THEN RAISE EXCEPTION 'ASSIGN_TARGET_INCOMPLETE' USING ERRCODE='P0001'; END IF;
  IF target.grouped THEN RAISE EXCEPTION 'ASSIGN_TARGET_IN_GROUP' USING ERRCODE='P0001'; END IF;
  UPDATE ua_private.people SET roles=ARRAY['teacher']::text[] WHERE id=p_target AND enabled AND roles=ARRAY['student']::text[];
  GET DIAGNOSTICS changed=ROW_COUNT;

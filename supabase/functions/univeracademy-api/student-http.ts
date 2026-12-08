@@ -176,6 +176,20 @@ export function createStudentHttpHandler(deps: StudentHttpDependencies) {
           revokeFamily(family, now, policy);
           return completed({ ok: true });
         }
+        if (path === "/auth/telegram/verify" && request.method === "POST") {
+          // Read-only identity ping for an already-signed-in session: checks a fresh Telegram
+          // proof's signature and freshness only, never consumes it as a one-time login and
+          // never issues, rotates or revokes any token. Safe to call repeatedly while idle.
+          if (!deps.botToken) fail("SERVICE_UNAVAILABLE", 503);
+          const verifyAuth = await authenticate(state, bearer(request)!, now);
+          const policy = checkSessionPolicy(deps.sessionPolicy);
+          const input = body(raw, ["init_data"]);
+          const seconds = Math.floor(now / 1000);
+          const verified = await verifyTelegramInitData(string(input.init_data, 16384), deps.botToken,
+            { notBeforeSeconds: Math.max(0, seconds - policy.initDataMaxAgeSeconds),
+              notAfterSeconds: seconds + policy.futureSkewSeconds });
+          return completed({ match: verifyAuth.person.telegramId === verified.telegramUserId });
+        }
 
         const auth = await authenticate(state, bearer(request)!, now);
         const { personId, person } = auth;

@@ -1,13 +1,14 @@
 import {ApiFault} from '../supabase/functions/univeracademy-api/fault.ts';
 import {TelegramClerkEntryRows} from '../supabase/functions/univeracademy-api/storage/telegram-clerk-entry-rows.ts';
 import {createCloudflarePostgres} from './cloudflare-postgres.mjs';
-import {createTelegramClerkEntryHttp} from './telegram-clerk-entry-http.mjs';
+import {createTelegramClerkEntryHttp,TELEGRAM_ENTRY_PATH,TELEGRAM_RECOVERY_PATH} from './telegram-clerk-entry-http.mjs';
 import {publicHttpsOrigin} from './local-cors.mjs';
 import {telegramRegisterEnabled} from './telegram-register-api.mjs';
 const unavailable=()=>new ApiFault('SERVICE_UNAVAILABLE',503);
-export const atomicEntryEnvironmentKeys=Object.freeze(['UA_TELEGRAM_ATOMIC_ENTRY_ENABLED','UA_TELEGRAM_ATOMIC_AUTHORIZED_PARTIES']);
-export function atomicEntryEnabled(env){
- const d=env&&Object.getOwnPropertyDescriptor(env,'UA_TELEGRAM_ATOMIC_ENTRY_ENABLED');
+export const atomicEntryEnvironmentKeys=Object.freeze(['UA_TELEGRAM_ATOMIC_ENTRY_ENABLED','UA_TELEGRAM_ATOMIC_AUTHORIZED_PARTIES','UA_TELEGRAM_RECOVERY_ENABLED']);
+export function atomicEntryEnabled(env){return entryFlag(env,'UA_TELEGRAM_ATOMIC_ENTRY_ENABLED');}
+function entryFlag(env,key){
+ const d=env&&Object.getOwnPropertyDescriptor(env,key);
  if(!d)return false;
  if(!Object.hasOwn(d,'value')||!['true','false'].includes(d.value))throw unavailable();
  return d.value==='true';
@@ -30,11 +31,14 @@ export function createTelegramClerkEntryApi({allowedOrigins,getBindings,loadClie
   const origin=request.headers.get('origin');const reply=(status,code)=>new Response(JSON.stringify({error:{code,message:code}}),{status,headers:{'content-type':'application/json','cache-control':'no-store','cdn-cache-control':'no-store','cloudflare-cdn-cache-control':'no-store','vary':'Origin',...(allowedOrigins.includes(origin)?{'access-control-allow-origin':origin}:{})}});
   // All public gates precede private binding/provider/DB access.
   if(!origin||!allowedOrigins.includes(origin))return reply(403,'FORBIDDEN');
-  // Quick registration needs only this endpoint. It deliberately does NOT
-  // imply atomic mode's narrowing of /auth/clerk or retirement of /auth/telegram/link.
-  try{if(!atomicEntryEnabled(env)&&!telegramRegisterEnabled(env))return reply(404,'NOT_FOUND');}catch{return reply(503,'SERVICE_UNAVAILABLE');}
   const url=new URL(request.url);
-  if(url.pathname!=='/api/v1/auth/telegram/entry'||url.search)return reply(404,'NOT_FOUND');
+  const existingOnly=url.pathname===TELEGRAM_RECOVERY_PATH;
+  if((!existingOnly&&url.pathname!==TELEGRAM_ENTRY_PATH)||url.search)return reply(404,'NOT_FOUND');
+  // Recovery does not enable provisioning, generic Clerk narrowing, or old link retirement.
+  try{
+   const enabled=existingOnly?entryFlag(env,'UA_TELEGRAM_RECOVERY_ENABLED'):(atomicEntryEnabled(env)||telegramRegisterEnabled(env));
+   if(!enabled)return reply(404,'NOT_FOUND');
+  }catch{return reply(503,'SERVICE_UNAVAILABLE');}
   if(request.method==='OPTIONS')return new Response(null,{status:204,headers:{'access-control-allow-origin':origin,'access-control-allow-methods':'POST, OPTIONS','access-control-allow-headers':'authorization, content-type','cache-control':'no-store','vary':'Origin'}});
   if(request.method!=='POST')return reply(405,'METHOD_NOT_ALLOWED');
   const token=request.headers.get('authorization')?.match(/^Bearer ([^\s]+)$/i)?.[1];
@@ -46,6 +50,7 @@ export function createTelegramClerkEntryApi({allowedOrigins,getBindings,loadClie
   const bounded=async(work,ms)=>{let timer;try{return await Promise.race([Promise.resolve().then(work),new Promise((_,reject)=>{timer=setTimeout(()=>reject(unavailable()),ms);})]);}finally{clearTimeout(timer);}};
   const work=async()=>{
    check();const bindings=getBindings(env),parties=atomicAuthorizedParties(env,bindings.settings);
+   if(existingOnly&&!parties.includes(origin))return reply(403,'FORBIDDEN');
    const created=await makeClerk({...bindings.settings,authorizedParties:parties},{secretKey:bindings.secretKey,transport,now,timeoutMs:bindings.settings?.timeoutMs,maxResponseBytes:65536,signal:controller.signal});
    if(controller.signal.aborted){void bounded(()=>created?.close(),closeTimeoutMs).catch(()=>{});throw unavailable();}
    clerk=created;if(typeof clerk?.close!=='function'||!clerk.verifier||typeof clerk.liveness!=='function')throw unavailable();
@@ -53,14 +58,15 @@ export function createTelegramClerkEntryApi({allowedOrigins,getBindings,loadClie
    const verifier={...clerk.verifier,authorizedParties:parties};
    const enter=async(fresh,raw)=>{
     check();if(!parties.includes(fresh.proof.authorizedParty))throw unavailable();
+    if(existingOnly&&fresh.proof.authorizedParty!==origin)throw new ApiFault('CLERK_TOKEN_INVALID',401);
     const Client=await loadClient();check();postgres=makePostgres(Client,bindings.postgres,{signal:controller.signal});
     const deps={mode:'local_candidate',transactions:{transaction:()=>{throw unavailable();}},verifier,
      liveness:async(identity,time)=>{check();const result=await clerk.liveness(identity,time,{signal:controller.signal});check();return result;},
      sessionPolicy:bindings.sessionPolicy,numericPresentation};
-    const entry=makeEntry({pool:postgres.pool,botToken:bindings.botToken,deps,signal:controller.signal});
+    const entry=makeEntry({pool:postgres.pool,botToken:bindings.botToken,deps,signal:controller.signal,existingOnly});
     check();return entry.enter(fresh,raw);
    };
-   return createTelegramClerkEntryHttp({enabled:true,verifier,entry:{enter},allowedOrigins,timeoutMs})(new Request(request,{signal:controller.signal}));
+   return createTelegramClerkEntryHttp({enabled:true,existingOnly,verifier,entry:{enter},allowedOrigins,timeoutMs})(new Request(request,{signal:controller.signal}));
   };
   try{
    const cancelled=new Promise((_,reject)=>{stop=()=>reject(unavailable());controller.signal.addEventListener('abort',stop,{once:true});});check();response=await Promise.race([work(),cancelled]);

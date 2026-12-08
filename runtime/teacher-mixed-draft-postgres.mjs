@@ -8,7 +8,7 @@ const canonical=value=>JSON.stringify(value,(_,v)=>v && typeof v==='object' && !
 const query=async(tx,text,values=[]) => (await tx.client.query({text,values})).rows;
 const number=value=>{
   if(typeof value!=='string' || !/^(?:0|[1-9][0-9]*)$/.test(value) ||
-    !Number.isSafeInteger(Number(value)) || String(Number(value))!==value) fail('SERVICE_UNAVAILABLE',503);
+    !Number.isSafeInteger(Number(value)) || String(Number(value))!==value) fail('SERVICE_UNAVAILABLE',503,'draft_read');
   return Number(value);
 };
 const summary=(id,revision)=>({format:type,id,revision});
@@ -91,9 +91,9 @@ async function changeMatching(tx,row,{action,actorId,testId,lockedRevision,expec
 export function createMixedDraftPostgresPort() {
   return async function run({action,tx,actorId,testId,subjectId,lockedRevision,commandKey,expectedRevision,draft,validateStoredDraft,wire:importWire,group,groupId,plan,unified=false}) {
     if(!tx?.personIds?.includes(actorId) || !['readDraft','updateDraft','importTest','appendMatching','removeMatching'].includes(action)) fail('FORBIDDEN',403);
-    const unavailable=()=>fail('SERVICE_UNAVAILABLE',503);
+    const unavailable=(stage='server_config',context)=>fail('SERVICE_UNAVAILABLE',503,stage,context);
     const mode=await query(tx,"SELECT current_user::text AS role,current_setting('transaction_isolation') AS isolation");
-    if(mode.length!==1 || mode[0].role!=='ua_cabinet_stage' || mode[0].isolation!=='read committed') unavailable();
+    if(mode.length!==1 || mode[0].role!=='ua_cabinet_stage' || mode[0].isolation!=='read committed') unavailable('db_connect',{testId});
     if(action==='importTest')return createImportedDraft(tx,{actorId,subjectId,commandKey,wire:importWire,draft});
     if(action!=='removeMatching'&&typeof (action==='appendMatching'?plan:validateStoredDraft)!=='function') unavailable();
     // The caller's current approved scope and version lock are prerequisites.
@@ -118,7 +118,7 @@ export function createMixedDraftPostgresPort() {
       const value={title:row.title,duration_seconds:row.wire.duration_seconds,
         instructions_blocks:row.wire.instructions_blocks,grading_config:row.wire.grading_config,rows:await currentRows()};
       try { return validateStoredDraft(value); }
-      catch { return unavailable(); }
+      catch { return unavailable('question_format',{testId}); }
     };
     if(action==='readDraft') return {...summary(testId,lockedRevision),draft:await authored()};
 

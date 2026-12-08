@@ -119,6 +119,7 @@ const closed=(value,fields)=>value!==null&&typeof value==='object'&&
 const safeRev=n=>Number.isSafeInteger(n)&&n>=0;
 const canonicalId=value=>uuid(value)&&value.length===36;
 const mixedInputError=()=>fail('VALIDATION_ERROR',422);
+const unavailable=(stage='server_config',context)=>fail('SERVICE_UNAVAILABLE',503,stage,context);
 
 // Check the whole authored material before expensive grammar checks or a port call.
 function mixedTree(value,invalid,bound,allowImages=false){
@@ -204,29 +205,28 @@ async function lockMixedDraft(tx,actor,id){
   const revision=Number(row.revision);
   if(row.id!==id||row.published!==false||row.wire?.id!==id||row.wire.status!==row.status||
      typeof row.revision!=='string'||String(revision)!==row.revision||!safeRev(revision)||row.wire.revision!==revision||
-     !actor.approvedSubjectIds.includes(row.subject_id)||!validate('Version',row.wire))fail('SERVICE_UNAVAILABLE',503);
+     !actor.approvedSubjectIds.includes(row.subject_id)||!validate('Version',row.wire))unavailable('draft_read',{testId:id});
   return {revision,subjectId:row.subject_id,wire:row.wire,title:row.title};
 }
 // Private writer: the teacher command injects it explicitly in isolated configurations.
 export async function publishMatchingInTransaction(tx,actor,input,key){
-  const unavailable=()=>fail('SERVICE_UNAVAILABLE',503);
   if(!tx?.personIds?.includes(actor?.personId)||actor.role!=='teacher')fail('FORBIDDEN',403);
   if(!closed(input,['format','testId','expectedRevision'])||input.format!==MIXED_FORMAT||
      !canonicalId(input.testId)||!canonicalId(key)||!safeRev(input.expectedRevision)||
      input.expectedRevision===Number.MAX_SAFE_INTEGER)mixedInputError();
   const setup=await query(tx,"SELECT current_user::text AS role,current_setting('transaction_isolation') AS isolation");
-  if(setup.length!==1||setup[0].role!=='ua_cabinet_stage'||setup[0].isolation!=='read committed')unavailable();
+  if(setup.length!==1||setup[0].role!=='ua_cabinet_stage'||setup[0].isolation!=='read committed')unavailable('db_connect');
   const row=need(await query(tx,`SELECT v.id::text,v.revision::text,v.status,v.wire,v.published_snapshot,d.subject_id,d.title`+
     await ownerScope(tx)+' FOR UPDATE OF v',[input.testId,actor.personId,actor.approvedSubjectIds]));
   const revision=Number(row.revision), wire=row.wire, id=input.testId;
   if(row.id!==id||!safeRev(revision)||String(revision)!==row.revision||!validate('Version',wire)||
-    wire.id!==id||wire.revision!==revision||wire.status!==row.status)unavailable();
+    wire.id!==id||wire.revision!==revision||wire.status!==row.status)unavailable('draft_read',{testId:id});
   const sha=value=>createHash('sha256').update(value).digest('hex');
   const receiptKey=actor.personId+'/staging/publishMatching/mixed-v1/'+sha(key);
   const payload=sha(JSON.stringify([MIXED_FORMAT,id,input.expectedRevision]));
   await query(tx,'SELECT pg_advisory_xact_lock(hashtextextended($1,0))',['ua.teacher.mixed-receipt:'+receiptKey]);
   const prior=await query(tx,'SELECT payload,response FROM ua_private.staff_receipts WHERE actor_id=$1 AND key=$2',[actor.personId,receiptKey]);
-  if(prior.length>1)unavailable();
+  if(prior.length>1)unavailable('response_validation');
   const next=input.expectedRevision+1;
   const view=count=>({format:MIXED_FORMAT,id,revision:next,status:'published',questionCount:count});
   if(prior.length===1){
@@ -236,7 +236,7 @@ export async function publishMatchingInTransaction(tx,actor,input,key){
        stored.version_id!==id||stored.demo_id!==wire.demo_id||stored.revision!==revision||
        !Number.isInteger(count)||count<1||count>600||
        !closed(p,['format','id','revision','status','questionCount'])||
-       p.format!==MIXED_FORMAT||p.id!==id||p.revision!==next||p.status!=='published'||p.questionCount!==count)unavailable();
+       p.format!==MIXED_FORMAT||p.id!==id||p.revision!==next||p.status!=='published'||p.questionCount!==count)unavailable('response_validation');
     return view(count);
   }
   if(row.status!=='draft'||row.published_snapshot!==null)fail('VERSION_FROZEN',409);
@@ -246,9 +246,9 @@ export async function publishMatchingInTransaction(tx,actor,input,key){
     WHERE version_id=$1 ORDER BY position LIMIT 201`,[id])).map(q=>({id:q.id,position:Number(q.position),record:q.record}));
   const raw={title:row.title,duration_seconds:wire.duration_seconds,instructions_blocks:wire.instructions_blocks,
     grading_config:wire.grading_config,rows};
-  mixedTree(raw,unavailable,unavailable,true);
-  if(mixedBytes(raw)>MIXED_BYTES)unavailable();
-  const draft=canonicalMixedDraft(raw,{wire},unavailable,true,true);
+  mixedTree(raw,()=>unavailable('question_format'),()=>unavailable('question_format'),true);
+  if(mixedBytes(raw)>MIXED_BYTES)unavailable('question_format');
+  const draft=canonicalMixedDraft(raw,{wire},()=>unavailable('question_format'),true,true);
   const assets=await requireMixedAssets(tx,actor,draftImageIds(draft),()=>fail('NOT_FOUND',404));
   let snapshot;
   try{snapshot=prepareMixedExamPublication({version_id:id,demo_id:wire.demo_id,draft_revision:revision,
@@ -261,7 +261,7 @@ export async function publishMatchingInTransaction(tx,actor,input,key){
     RETURNING id::text`,[id,next,{...wire,status:'published',revision:next},snapshot,revision]);
   if(changed.length!==1||changed[0].id!==id)fail('RESOURCE_REVISION_CONFLICT',409);
   const response=view(snapshot.question_count);
-  const check=(result,field)=>{if(result.length!==1||result[0][field]!==receiptKey)unavailable();};
+  const check=(result,field)=>{if(result.length!==1||result[0][field]!==receiptKey)unavailable('response_validation');};
   check(await query(tx,`INSERT INTO ua_private.staff_audit(command_key,actor_id,action,target_id,revision,at_ms)
     VALUES($1,$2,$3,$4,$5,$6) RETURNING command_key`,[receiptKey,actor.personId,'publishMatching',id,next,tx.now]),'command_key');
   check(await query(tx,`INSERT INTO ua_private.staff_receipts(actor_id,key,payload,response)
@@ -269,7 +269,7 @@ export async function publishMatchingInTransaction(tx,actor,input,key){
   return response;
 }
 export async function runMixedDraftImport(tx,actor,subjectId,input,key,port,unified=false){
-  const invalid=mixedInputError, unavailable=()=>fail('SERVICE_UNAVAILABLE',503);
+  const invalid=mixedInputError;
   const bound=()=>fail('BODY_TOO_LARGE',413);
   if(!closed(input,unified&&Object.hasOwn(input,'subjectId')?['format','draft','subjectId']:['format','draft'])||input.format!==MIXED_FORMAT||!canonicalId(key))invalid();
   mixedTree(input,invalid,bound,unified);
@@ -284,13 +284,13 @@ export async function runMixedDraftImport(tx,actor,subjectId,input,key,port,unif
   const validSummary=out=>closed(out,['format','id','revision'])&&out.format===MIXED_FORMAT&&
     canonicalId(out.id)&&out.revision===0;
   const authorizeReplay=async out=>{
-    if(!validSummary(out))unavailable();
+    if(!validSummary(out))unavailable('response_validation');
     if((await lockMixedDraft(tx,actor,out.id)).subjectId!==subjectId)fail('NOT_FOUND',404);
   };
   const receipt=await port(Object.freeze({action:'importTest',tx,actorId:actor.personId,subjectId,commandKey:key,
     wire,draft}));
   if(!closed(receipt,['kind','result'])||!['fresh','replay'].includes(receipt.kind)||!validSummary(receipt.result)||
-    (receipt.kind==='fresh'&&receipt.result.id!==wire.id))unavailable();
+    (receipt.kind==='fresh'&&receipt.result.id!==wire.id))unavailable('response_validation');
   if(receipt.kind==='replay')await authorizeReplay(receipt.result);
   return {format:MIXED_FORMAT,id:receipt.result.id,revision:0};
 }
@@ -328,7 +328,7 @@ export async function runMixedDraftAppend(tx,actor,input,key,port){
      out.id!==input.testId||out.revision!==input.expectedRevision+1||
      !safeRev(out.firstNumber)||out.firstNumber<1||out.lastNumber!==out.firstNumber+group.items.length-1||out.lastNumber>600||
      (receipt.kind==='fresh'?input.expectedRevision!==locked.revision:out.revision>locked.revision))
-    fail('SERVICE_UNAVAILABLE',503);
+    unavailable('response_validation',{testId:input.testId});
   return {format:MIXED_FORMAT,id:out.id,revision:out.revision,firstNumber:out.firstNumber,lastNumber:out.lastNumber};
 }
 export async function runMixedDraftRemove(tx,actor,input,key,port){
@@ -349,7 +349,6 @@ export async function runMixedDraftRemove(tx,actor,input,key,port){
 }
 export async function runMixedDraftTransport(tx,actor,action,input,key,port,unified=false){
   const update=action==='updateDraft', invalid=mixedInputError;
-  const unavailable=()=>fail('SERVICE_UNAVAILABLE',503);
   const bound=()=>fail('BODY_TOO_LARGE',413);
   if(!closed(input,update?['format','testId','expectedRevision','draft']:['format','testId'])||
      input.format!==MIXED_FORMAT||!canonicalId(input.testId)||
@@ -357,10 +356,10 @@ export async function runMixedDraftTransport(tx,actor,action,input,key,port,unif
   const locked=await lockMixedDraft(tx,actor,input.testId);
   // The native port may validate stored rows only against this authenticated, locked draft.
   const validateStoredDraft=value=>{
-    mixedTree(value,unavailable,unavailable,unified||!update);
-    if(mixedBytes(value)>MIXED_BYTES)unavailable();
-    const checked=canonicalMixedDraft(value,locked,unavailable,unified||!update,unified);
-    if(mixedBytes(checked)>MIXED_BYTES)unavailable();
+    mixedTree(value,()=>unavailable('question_format',{testId:input.testId}),()=>unavailable('question_format',{testId:input.testId}),unified||!update);
+    if(mixedBytes(value)>MIXED_BYTES)unavailable('question_format',{testId:input.testId});
+    const checked=canonicalMixedDraft(value,locked,()=>unavailable('question_format',{testId:input.testId}),unified||!update,unified);
+    if(mixedBytes(checked)>MIXED_BYTES)unavailable('question_format',{testId:input.testId});
     return checked;
   };
   const context={action,tx,actorId:actor.personId,testId:input.testId,subjectId:locked.subjectId,lockedRevision:locked.revision,validateStoredDraft,...(unified?{unified:true}:{})};
@@ -373,22 +372,24 @@ export async function runMixedDraftTransport(tx,actor,action,input,key,port,unif
       await requireMixedAssets(tx,actor,draftImageIds(draft),()=>fail('NOT_FOUND',404));
     }
     const receipt=await port(Object.freeze({...context,commandKey:key,expectedRevision:input.expectedRevision,draft}));
-    if(!closed(receipt,['kind','result'])||!['fresh','replay'].includes(receipt.kind))unavailable();
+    if(!closed(receipt,['kind','result'])||!['fresh','replay'].includes(receipt.kind))unavailable('response_validation',{testId:input.testId});
     const out=receipt.result;
     if(!closed(out,['format','id','revision'])||out.format!==MIXED_FORMAT||out.id!==input.testId||
        !safeRev(out.revision)||out.revision!==input.expectedRevision+1||
-       (receipt.kind==='fresh'?input.expectedRevision!==locked.revision:out.revision>locked.revision))unavailable();
+       (receipt.kind==='fresh'?input.expectedRevision!==locked.revision:out.revision>locked.revision))
+      unavailable('response_validation',{testId:input.testId});
     return {format:MIXED_FORMAT,id:input.testId,revision:out.revision};
   }
   const out=await port(Object.freeze(context));
   if(!closed(out,['format','id','revision','draft'])||out.format!==MIXED_FORMAT||out.id!==input.testId||
-     out.revision!==locked.revision)unavailable();
-  mixedTree(out,unavailable,unavailable,true);
-  if(mixedBytes(out)>MIXED_BYTES)unavailable();
-  const draft=canonicalMixedDraft(out.draft,locked,unavailable,true,unified);
-  await requireMixedAssets(tx,actor,draftImageIds(draft),unavailable);
+     out.revision!==locked.revision)unavailable('response_validation',{testId:input.testId});
+  mixedTree(out,()=>unavailable('response_validation',{testId:input.testId}),()=>unavailable('response_validation',{testId:input.testId}),true);
+  if(mixedBytes(out)>MIXED_BYTES)unavailable('response_validation',{testId:input.testId});
+  const draft=canonicalMixedDraft(out.draft,locked,()=>unavailable('response_validation',{testId:input.testId}),true,unified);
+  await requireMixedAssets(tx,actor,draftImageIds(draft),
+    ()=>unavailable('image_access',{testId:input.testId}));
   const normalized={format:MIXED_FORMAT,id:input.testId,revision:locked.revision,draft};
-  if(mixedBytes(normalized)>MIXED_BYTES)unavailable();
+  if(mixedBytes(normalized)>MIXED_BYTES)unavailable('response_validation',{testId:input.testId});
   return normalized;
 }
 
@@ -475,7 +476,6 @@ export async function assign(tx,actor,g,testId,startsAt){
 
 /** Private, not routed: assign an immutable matching publication using the current server roster. */
 export async function assignMatchingInTransaction(tx,actor,input,key,{unified=false}={}){
-  const unavailable=()=>fail('SERVICE_UNAVAILABLE',503);
   if(actor?.role!=='teacher'||!tx?.personIds?.includes(actor.personId))fail('FORBIDDEN',403);
   const fields=['format','testId','groupId','expectedRevision'];
   if(input&&Object.hasOwn(input,'startsAt'))fields.push('startsAt');
@@ -483,8 +483,8 @@ export async function assignMatchingInTransaction(tx,actor,input,key,{unified=fa
     !canonicalId(key)||!safeRev(input.expectedRevision)||input.expectedRevision<1||
     (fields.includes('startsAt')&&!Number.isSafeInteger(input.startsAt)))mixedInputError();
   const setup=await query(tx,"SELECT current_user::text AS role,current_setting('transaction_isolation') AS isolation");
-  if(setup.length!==1||setup[0].role!=='ua_cabinet_stage'||setup[0].isolation!=='read committed')unavailable();
-  if(!await matchingAttemptSchemaReady(tx,{unified}))fail('MATCHING_SCHEMA_UNAVAILABLE',503);
+  if(setup.length!==1||setup[0].role!=='ua_cabinet_stage'||setup[0].isolation!=='read committed')unavailable('db_connect');
+  if(!await matchingAttemptSchemaReady(tx,{unified}))fail('MATCHING_SCHEMA_UNAVAILABLE',503,'db_connect');
   const {groupId,testId,expectedRevision,startsAt}=input;
   // Match the cabinet's lock order: group request, active group, then version.
   const g=need(await query(tx,`SELECT id::text,subject_id FROM ua_cabinet.group_requests
@@ -502,18 +502,18 @@ export async function assignMatchingInTransaction(tx,actor,input,key,{unified=fa
   if(row.revision!==String(expectedRevision))fail('RESOURCE_REVISION_CONFLICT',409);
   let snapshot;
   try {
-    mixedTree(row.published_snapshot,unavailable,unavailable,true);
-    if(mixedBytes(row.published_snapshot)>MIXED_BYTES+4096)unavailable();
+    mixedTree(row.published_snapshot,()=>unavailable('question_format'),()=>unavailable('question_format'),true);
+    if(mixedBytes(row.published_snapshot)>MIXED_BYTES+4096)unavailable('question_format');
     snapshot=readMixedExamPublication(row.published_snapshot,{versionId:row.id,demoId:row.demo_id,revision:expectedRevision},{
       individualEnabled:false,allowWritten:true,validateOrdinary:q=>validate('QuestionWrite',{...q,expected_revision:0}),
       validateBlock:privateMixedBlock,validateFormula:mixedFormula,ownsAsset:()=>true});
-  }catch{return unavailable();}
+  }catch{return unavailable('question_format');}
   const sha=value=>createHash('sha256').update(value).digest('hex');
   const receiptKey=actor.personId+'/staging/assignMatching/mixed-v1/'+sha(key);
   const payload=sha(JSON.stringify([MIXED_FORMAT,groupId,testId,expectedRevision,startsAt??null]));
   await query(tx,'SELECT pg_advisory_xact_lock(hashtextextended($1,0))',['ua.teacher.mixed-receipt:'+receiptKey]);
   const prior=await query(tx,'SELECT payload,response FROM ua_private.staff_receipts WHERE actor_id=$1 AND key=$2',[actor.personId,receiptKey]);
-  if(prior.length>1)unavailable();
+  if(prior.length>1)unavailable('response_validation');
   if(prior.length===1&&prior[0].payload!==payload)fail('IDEMPOTENCY_CONFLICT',409);
   const saved=await query(tx,`SELECT id::text,version_id::text,record->>'format' AS format,
     record#>'{published,revision}' AS revision,record#>'{admission,opensAt}' AS "opensAt",
@@ -524,9 +524,9 @@ export async function assignMatchingInTransaction(tx,actor,input,key,{unified=fa
   if(prior.length===1){
     const a=saved[0], p=prior[0].response;
     if(saved.length!==1||a.format!=='mixed-assignment-v1'||a.version_id!==testId||a.revision!==expectedRevision||
-      !canonicalId(a.id)||!safeRev(a.opensAt)||!safeRev(a.closesAt)||a.opensAt>=a.closesAt||a.timezone!==cabinetTimezone)unavailable();
+      !canonicalId(a.id)||!safeRev(a.opensAt)||!safeRev(a.closesAt)||a.opensAt>=a.closesAt||a.timezone!==cabinetTimezone)unavailable('response_validation');
     const result=view(a.id,a.opensAt,a.closesAt,a.timezone);
-    if(!closed(p,Object.keys(result))||Object.keys(result).some(k=>result[k]!==p[k]))unavailable();
+    if(!closed(p,Object.keys(result))||Object.keys(result).some(k=>result[k]!==p[k]))unavailable('response_validation');
     return result;
   }
   if(saved.length)fail('ASSIGNMENT_CONFLICT',409);
@@ -537,8 +537,8 @@ export async function assignMatchingInTransaction(tx,actor,input,key,{unified=fa
     ORDER BY p.id FOR SHARE OF m,p NOWAIT`,[g.id]);
   if(!roster.length)fail('EMPTY_GROUP',409);
   const ids=roster.map(p=>p.id);
-  if(ids.some(id=>!canonicalId(id))||new Set(ids).size!==ids.length)unavailable();
-  const visible=await requireMixedAssets(tx,actor,snapshot.learner_asset_ids,unavailable);
+  if(ids.some(id=>!canonicalId(id))||new Set(ids).size!==ids.length)unavailable('response_validation');
+  const visible=await requireMixedAssets(tx,actor,snapshot.learner_asset_ids,()=>unavailable('image_access'));
   const id=randomUUID(), opensAt=Date.parse(opens_at), closesAt=Date.parse(closes_at);
   const record={format:'mixed-assignment-v1',cancelled:false,
     published:{format:'mixed-publication-pointer-v1',demoId:row.demo_id,versionId:testId,revision:expectedRevision},
@@ -550,7 +550,7 @@ export async function assignMatchingInTransaction(tx,actor,input,key,{unified=fa
   const check=(rows,field,expected)=>{
     const ids=new Set(expected);
     if(rows.length!==ids.size||new Set(rows.map(r=>r[field])).size!==ids.size||
-      rows.some(r=>!ids.has(r[field])))unavailable();
+      rows.some(r=>!ids.has(r[field])))unavailable('response_validation');
   };
   check(await query(tx,`INSERT INTO ua_private.assignments(id,group_id,demo_id,version_id,revision,record)
     VALUES($1,$2,$3,$4,0,$5) RETURNING id::text`,[id,g.id,row.demo_id,testId,record]),'id',[id]);
@@ -569,16 +569,15 @@ export async function assignMatchingInTransaction(tx,actor,input,key,{unified=fa
 
 /** Read only the immutable published version selected by an already scoped assignment. */
 export async function readMatchingPublicationForAttempt(tx,pin){
-  const unavailable=()=>fail('SERVICE_UNAVAILABLE',503);
   const rows=await query(tx,`SELECT published_snapshot FROM ua_private.test_versions
     WHERE id=$1 AND demo_id=$2 AND revision=$3 AND status='published'`,[pin.versionId,pin.demoId,pin.revision]);
-  if(rows.length!==1)unavailable();
+  if(rows.length!==1)unavailable('draft_read',{testId:pin.versionId});
   const stored=rows[0].published_snapshot;
   const validators={individualEnabled:false,allowWritten:true,validateOrdinary:q=>validate('QuestionWrite',{...q,expected_revision:0}),
     validateBlock:privateMixedBlock,validateFormula:mixedFormula,ownsAsset:()=>true};
   try{
-    mixedTree(stored,unavailable,unavailable,true);
-    if(mixedBytes(stored)>MIXED_BYTES+4096)unavailable();
+    mixedTree(stored,()=>unavailable('question_format',{testId:pin.versionId}),()=>unavailable('question_format',{testId:pin.versionId}),true);
+    if(mixedBytes(stored)>MIXED_BYTES+4096)unavailable('question_format',{testId:pin.versionId});
     return {snapshot:readMixedExamPublication(stored,pin,validators),validators};
-  }catch{return unavailable();}
+  }catch{return unavailable('question_format',{testId:pin.versionId});}
 }

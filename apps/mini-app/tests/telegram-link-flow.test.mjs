@@ -2,7 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { createHash } from 'node:crypto';
 import { readFileSync } from 'node:fs';
-import { pkceChallenge, beginTelegramConfirmation, readTelegramCallback, readTelegramLoginConfig, rememberInvite, forgetInvite, telegramReturnUrl,
+import { pkceChallenge, beginTelegramConfirmation, browserRecoveryBinding, readTelegramCallback, readTelegramLoginConfig, rememberInvite, forgetInvite, telegramReturnUrl,
   PENDING_MAX_AGE_MS, TELEGRAM_AUTH_URL } from '../src/telegram-link-flow.ts';
 
 // Brauzerdagi "Log In With Telegram" (PKCE) mantiqi. Telegram va saqlash soxta.
@@ -93,10 +93,30 @@ test('a group invitation survives the sign-in round trip in this tab and goes ba
   forgetInvite(store); assert.equal(rememberInvite('', store), null);
   assert.equal(telegramReturnUrl(null), 'https://t.me/univeracademybot');
 });
+test('successful recovery opens the Mini App directly and preserves group invitation routing',()=>{
+  assert.equal(telegramReturnUrl(null,true),'https://t.me/univeracademybot?startapp=recovery');
+  assert.equal(telegramReturnUrl('grp_test',true),'https://t.me/univeracademybot?start=grp_test');
+  assert.equal(telegramReturnUrl(null),'https://t.me/univeracademybot');
+});
 test('only well-formed invitations are remembered or put into the return link', () => {
   for (const bad of ['?invite=evil', '?invite=grp_', '?invite=grp_a&invite=grp_b', '?invite=' + 'grp_' + 'x'.repeat(61), '?invite=grp_a b', '?invite=grp_a%0Ab']) {
     const store = memory(); assert.equal(rememberInvite(bad, store), null, bad); assert.equal(store.map.size, 0);
   }
   for (const bad of ['evil', 'grp_', 'grp_a?x=1&y', 'https://evil.example', '']) assert.equal(telegramReturnUrl(bad), 'https://t.me/univeracademybot');
   assert.equal(rememberInvite('?invite=grp_ok', { getItem() { throw new Error('x'); }, setItem() { throw new Error('x'); }, removeItem() {} }), null);
+});
+test('browser recovery binds the chosen account across a one-time Telegram redirect',async()=>{
+  const store=memory(),account={userId:'user_Chosen',sessionId:'sess_First'};
+  const binding=await browserRecoveryBinding(account);
+  assert.notEqual(binding,await browserRecoveryBinding({...account,userId:'user_Other'}));
+  assert.notEqual(binding,await browserRecoveryBinding({...account,sessionId:'sess_New'}));
+  await assert.rejects(browserRecoveryBinding({userId:'someone',sessionId:'none'}));
+  const url=await beginTelegramConfirmation({config,store,now:()=>T0,recoveryBinding:binding});
+  const pending=JSON.parse(store.map.get('ua.telegram-link.pending'));
+  assert.equal(pending.recoveryBinding,binding);
+  for(const value of [account.userId,account.sessionId,binding])assert.ok(!url.includes(value));
+  const search='?code=abcdefgh12345&state='+pending.state;
+  assert.deepEqual(readTelegramCallback(search,store,()=>T0),{kind:'code',code:'abcdefgh12345',verifier:pending.verifier,recoveryBinding:binding});
+  assert.deepEqual(readTelegramCallback(search,store,()=>T0),{kind:'invalid'});
+  await assert.rejects(beginTelegramConfirmation({config,store,recoveryBinding:'invalid'}));
 });

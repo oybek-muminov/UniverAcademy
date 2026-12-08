@@ -19,6 +19,14 @@ test('verified missing account transfers to signup only after Clerk explicitly r
   assert.deepEqual(h.calls.find(c => c[0] === 'signUp.create')[1], { transfer: true });
   assert(h.calls.some(c => c[0] === 'signUp.finalize'));
 });
+test('existing-only OTP never starts a signup transfer',async()=>{
+  const h=fakeClerkSdk({verify:async()=>({error:{errors:[{code:'sign_up_if_missing_transfer'}]}})});
+  const provider=createClerkSdkAdapter(h.sdk,{existingOnly:true});
+  const sent=await provider.sendCode('known@example.test');
+  assert.deepEqual(h.calls.find(c=>c[0]==='signIn.create')[1],{identifier:'known@example.test',signUpIfMissing:false});
+  await assert.rejects(provider.verifyCode(sent.challenge,'123456'));
+  assert.ok(!h.calls.some(c=>c[0].startsWith('signUp.')));
+});
 test('wrong code is sanitized and remains retryable on its current challenge', async () => {
   let wrong = true; const h = fakeClerkSdk({ verify: async () => {
     if (wrong) return { error: { errors: [{ code: 'form_code_incorrect', longMessage: 'PRIVATE_PROVIDER_TEXT' }] } };

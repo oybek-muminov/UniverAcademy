@@ -1,4 +1,5 @@
-import { createOwnerTransport, uuid } from './owner-transport.mjs';
+import { createOwnerMathCatalogPanel } from './owner-subject-panel.mjs';
+import { createOwnerTransport, uuid, validGroupRevision } from './owner-transport.mjs';
 import { ownerTitle } from './owner-route.mjs';
 
 
@@ -53,16 +54,22 @@ export function mountOwnerCabinet(host, options) {
   // One screen from one fresh server answer: who is signed in, the Teachers made so far, and how to make a new one.
   function render(data, port, signal, flash) {
     const element = (tag, text, className) => { const node = doc.createElement(tag); if (text !== undefined) node.textContent = text; if (className) node.className = className; return node; };
-    const section = element('section', undefined, 'status-card');
-    section.append(element('h1', ownerTitle), element('p', data.name));
+    const section = element('section', undefined, 'status-card owner-workspace');
+    const header = element('header', undefined, 'owner-header');
+    header.append(element('p', 'UNIVERACADEMY', 'owner-brand'), element('h1', ownerTitle), element('p', data.name));
+    section.append(header);
     if (flash) { const done = element('p', flash); done.setAttribute('role', 'status'); section.append(done); }
     const counters = Object.entries(overviewLabels);
     if (data.overview && counters.every(([key]) => nonnegativeInteger(data.overview[key]))) {
       section.append(element('h2', 'Umumiy holat'));
       for (const [start, end] of [[0, 5], [5, counters.length]]) {
         if (start) section.append(element('h3', 'E’tibor kerak'));
-        const summary = element('dl');
-        for (const [key, label] of counters.slice(start, end)) summary.append(element('dt', label), element('dd', String(data.overview[key])));
+        const summary = element('dl', undefined, 'owner-metrics');
+        for (const [key, label] of counters.slice(start, end)) {
+          const metric = element('div', undefined, 'owner-metric');
+          metric.append(element('dt', label), element('dd', String(data.overview[key])));
+          summary.append(metric);
+        }
         section.append(summary);
       }
     }
@@ -100,6 +107,105 @@ export function mountOwnerCabinet(host, options) {
       }
       section.append(requests);
     }
+    const groups = element('section', undefined, 'owner-card');
+    groups.append(element('h2', 'Guruhlar'));
+    const groupStatus = element('p');
+    groupStatus.setAttribute('role', 'status');
+    const groupList = element('div'), groupDetail = element('div');
+    groupDetail.setAttribute('aria-live', 'polite');
+    const firstPage = button('Guruhlarni ko`rish', () => void loadGroups(null));
+    groups.append(firstPage, groupStatus, groupList, groupDetail);
+    section.append(groups);
+    if (Object.getOwnPropertyDescriptor(data, 'canAddSubject')?.value === true) {
+      const catalog = createOwnerMathCatalogPanel(doc, {enabled:true, addSubject:port.addSubject, isCurrent:sameIdentity, signal});
+      if (catalog) section.append(catalog);
+    }
+    const groupText = value => typeof value === 'string' && value.trim().length > 0;
+    const groupRow = row => row && uuid(row.id) && row.id === row.id.toLowerCase() && groupText(row.name) && groupText(row.subjectId);
+    const groupSubject = id => Object.hasOwn(subjectNames, id) ? subjectNames[id] : id === 'mathematics' ? 'Matematika' : id;
+    const active = () => !signal.aborted && sameIdentity();
+    let groupBusy = false;
+    async function groupRead(job, failed) {
+      if (groupBusy || !active()) return;
+      groupBusy = true;
+      for (const action of groups.querySelectorAll('button')) action.disabled = true;
+      try { await job(); }
+      catch (error) { if (active()) failed(error); }
+      finally {
+        groupBusy = false;
+        for (const action of groups.querySelectorAll('button')) action.disabled = false;
+      }
+    }
+    async function loadGroups(after) {
+      await groupRead(async () => {
+        groupStatus.textContent = 'Guruhlar yuklanmoqda.';
+        groupDetail.replaceChildren();
+        const page = await port.groups(after);
+        if (!active()) return;
+        if (page?.transferEnabled !== false || !Array.isArray(page.groups) || page.groups.length > 20 ||
+            !page.groups.every(groupRow) ||
+            page.groups.some((row, i) => row.id <= (i ? page.groups[i - 1].id : after ?? '')) ||
+            (page.nextAfter !== null && (page.groups.length !== 20 || page.nextAfter !== page.groups.at(-1).id))) throw new Error('groups');
+        const list = element('ul');
+        for (const group of page.groups) {
+          const item = element('li');
+          item.append(button(group.name + ' (' + groupSubject(group.subjectId) + ')', () => void openGroup(group)));
+          list.append(item);
+        }
+        groupList.replaceChildren(list);
+        if (page.nextAfter !== null) groupList.append(button('Keyingi sahifa', () => void loadGroups(page.nextAfter)));
+        firstPage.textContent = after === null ? 'Ro`yxatni yangilash' : 'Birinchi sahifaga qaytish';
+        groupStatus.textContent = page.groups.length ? 'Tafsilot uchun guruhni tanlang.' :
+          after === null ? 'Hozircha faol guruh yo`q.' : 'Bu sahifada faol guruh yo`q.';
+      }, error => {
+        if (error.status === 404) groupList.replaceChildren();
+        groupStatus.textContent = error.status === 404 ? 'Guruhlar bo`limi hozir mavjud emas.' :
+          'Guruhlarni yuklab bo`lmadi. Qayta urinib ko`ring.';
+      });
+    }
+    async function openGroup(group, snapshot = null) {
+      await groupRead(async () => {
+        groupDetail.replaceChildren(element('p', 'Guruh tafsilotlari yuklanmoqda.'));
+        const detail = await port.group(group.id, snapshot);
+        if (!active()) return;
+        if (!groupRow(detail) || detail.id !== group.id || detail.transferEnabled !== false ||
+            (detail.currentTeacher !== null && !groupText(detail.currentTeacher?.displayName)) ||
+            !validGroupRevision(detail.revision) || (snapshot && detail.revision !== snapshot.revision) ||
+            !Array.isArray(detail.destinations) || detail.destinations.length > 20 ||
+            detail.destinations.some((row, i) => !uuid(row?.id) || row.id !== row.id.toLowerCase() ||
+              !groupText(row.displayName) || row.id <= (i ? detail.destinations[i - 1].id : snapshot?.after ?? '')) ||
+            (detail.nextAfter !== null && (detail.destinations.length !== 20 || detail.nextAfter !== detail.destinations.at(-1).id)) ||
+            (detail.blocker !== null && (typeof detail.blocker !== 'string' || detail.destinations.length))) throw new Error('group');
+        groupDetail.replaceChildren(element('h3', detail.name), element('p', 'Fan: ' + groupSubject(detail.subjectId)),
+          element('p', 'Hozirgi ustoz: ' + (detail.currentTeacher?.displayName ?? 'Ma`lumot mavjud emas')));
+        groupDetail.append(element('h4', "Mos ustozlar (faqat ko‘rish)"));
+        if (detail.blocker !== null) {
+          const message = new Map([
+            ['EXAM_NOT_CLOSED', 'Guruhning imtihoni hali yopilmagan.'],
+            ['GROUP_SCOPE_UNAVAILABLE', "Guruh bo‘yicha ustoz vakolati tasdiqlanmadi."],
+            ['DATA_UNAVAILABLE', "Guruh bo‘yicha ma’lumot yetarli emas."],
+          ]).get(detail.blocker) ?? "Hozir mos ustozlarni ko‘rsatib bo‘lmadi.";
+          groupDetail.append(element('p', message));
+        } else if (!detail.destinations.length) {
+          groupDetail.append(element('p', snapshot ? 'Bu sahifada boshqa mos ustoz yo‘q.' : 'Hozircha mos ustoz topilmadi.'));
+        } else {
+          const list = element('ul');
+          for (const row of detail.destinations) list.append(element('li', row.displayName));
+          groupDetail.append(list);
+        }
+        if (detail.nextAfter !== null) groupDetail.append(button('Keyingi ustozlar', () =>
+          void openGroup(group, { revision: detail.revision, after: detail.nextAfter })));
+        if (snapshot) groupDetail.append(button('Birinchi ustozlar sahifasi', () => void openGroup(group)));
+      }, error => {
+        if (error.status === 409) {
+          groupDetail.replaceChildren(element('p', "Guruh ma’lumoti o‘zgargan. Tafsilotni yangilang."),
+            button('Guruh tafsilotini yangilash', () => void openGroup(group)));
+          return;
+        }
+        groupDetail.replaceChildren(element('p', error.status === 404 ? 'Guruh mavjud emas. Ro`yxatni yangilang.' :
+          'Guruh tafsilotlarini yuklab bo`lmadi. Qayta urinib ko`ring.'));
+      });
+    }
     section.append(element('h2', 'O‘qituvchi tayinlash'));
     if (data.canAssignTeacher !== true) section.append(element('p', 'Ustoz tayinlash hozir mavjud emas. O‘quvchini ID bo‘yicha topish mumkin.'));
     const label = element('label', 'O‘quvchining 10 xonali UniverAcademy ID raqami');
@@ -108,7 +214,9 @@ export function mountOwnerCabinet(host, options) {
     label.append(doc.createElement('br'), input);
     const find = button('Topish', () => void lookup());
     const result = element('div'); result.setAttribute('aria-live', 'polite');
-    section.append(label, find, result, doc.createElement('hr'), button('Chiqish', signout));
+    const searchRow = element('div', undefined, 'owner-search');
+    searchRow.append(label, find);
+    section.append(searchRow, result, doc.createElement('hr'), button('Chiqish', signout));
     host.replaceChildren(section);
     let busy = false, found = null, key = null;
     const say = (text, ...actions) => { const line = element('p', text); line.setAttribute('role', 'status'); result.replaceChildren(line, ...actions); };
@@ -130,14 +238,47 @@ export function mountOwnerCabinet(host, options) {
         const student = await port.findStudent(id);
         if (signal.aborted || !sameIdentity() || input.value.trim() !== id) return;
         if (!student || student.found !== true || student.univeracademy_id !== id || typeof student.name !== 'string' || !student.name.trim()) { say('Bunday ID topilmadi.'); return; }
-        if (student.eligible !== true) { say(student.name + ' · ID ' + id + '. ' + (reasons[student.reason] ?? 'Ustoz qilib bo‘lmaydi.')); return; }
-        if (data.canAssignTeacher !== true) { say(student.name + ' · ID ' + id + '. Ustoz tayinlash hozir mavjud emas.'); return; }
-        found = { id, name: student.name }; key = crypto.randomUUID();
-        say(student.name + ' · ID ' + id + '. Fizika ustozi qilinsinmi?', button('Ustoz qilish', confirm));
+        found = { id, name: student.name.trim(), role: student.role, eligible: student.eligible === true, reason: student.reason };
+        const target = found;
+        key = crypto.randomUUID();
+        const profileButton = button(target.name, () => showProfile(target, profileButton));
+        profileButton.setAttribute('aria-haspopup', 'dialog');
+        say('Profil topildi. ID: ' + id, profileButton);
       });
     }
+    function showProfile(target, trigger) {
+      if (signal.aborted || !sameIdentity() || found !== target || input.value.trim() !== target.id ||
+          result.querySelector('dialog')) return;
+      const dialog = element('dialog', undefined, 'owner-profile');
+      dialog.setAttribute('aria-label', 'Topilgan profil');
+      const finish = () => { dialog.remove(); if (trigger.isConnected) trigger.focus(); };
+      dialog.addEventListener('close', finish, { once: true });
+      const close = button('Profilni yopish', () => {
+        if (typeof dialog.close === 'function') dialog.close();
+        finish();
+      });
+      const roleNames = { student: 'O`quvchi', teacher: 'O`qituvchi', admin: 'Admin', owner: 'Ega' };
+      const currentRole = Object.hasOwn(roleNames, target.role) ? roleNames[target.role] : 'Ko`rsatilmagan';
+      const mayAssign = target.eligible && data.canAssignTeacher === true;
+      const admin = button('Admin', null); admin.disabled = true;
+      const actions = element('div', undefined, 'owner-profile-actions');
+      if (mayAssign) actions.append(button('Ustoz qilish', () => { finish(); confirm(); }));
+      else {
+        const teacher = button('O`qituvchi', null); teacher.disabled = true;
+        actions.append(teacher);
+      }
+      actions.append(admin);
+      dialog.append(element('h2', target.name), element('p', 'UniverAcademy ID: ' + target.id),
+        element('p', 'Hozirgi maqom: ' + currentRole), element('h3', 'Maqom tayinlash'), actions,
+        element('p', 'Admin tayinlash hozircha faol emas.'));
+      if (!mayAssign) dialog.append(element('p', !target.eligible && Object.hasOwn(reasons, target.reason)
+        ? reasons[target.reason] : 'Ustoz tayinlash hozir mavjud emas.'));
+      dialog.append(close);
+      result.append(dialog);
+      if (typeof dialog.showModal === 'function') dialog.showModal(); else dialog.setAttribute('open', '');
+    }
     function confirm() {
-      if (!found || found.id !== input.value.trim() || data.canAssignTeacher !== true) return;
+      if (!found?.eligible || signal.aborted || !sameIdentity() || found.id !== input.value.trim() || data.canAssignTeacher !== true) return;
       const target = found, commandKey = key;
       say(target.name + ' fizika ustozi bo‘ladi va unga Telegramda xabar boradi. Tasdiqlaysizmi?',
         button('Ha, ustoz qilish', () => void guard(async () => {

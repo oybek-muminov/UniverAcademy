@@ -102,6 +102,20 @@ test("Missing trusted link port fails closed; optional legacy association never 
   assert.equal((await fresh.call("POST","/auth/telegram",{init_data:raw})).status,503);
 });
 
+test("auth/telegram/verify is read-only over a Clerk-bridged session: match without a new session, mismatch on a different Telegram account, same proof replayable, nothing rotated",async()=>{
+  const f=await clerkFixture({legacyTelegram:true});f.activate(users.student,sids.first);const a=(await f.exchange(await f.sign())).json.data;
+  const person=f.store.state.domain.student.people[ids.person],same=signedInitData(person.telegramId,crypto.randomUUID(),f.store.time);
+  const before=f.snapshot();
+  assert.deepEqual((await f.client.verifyTelegramIdentity(a.access_token,{init_data:same})).data,{match:true});
+  // Re-checking the identical proof must never be rejected as a replay, and never writes anything.
+  assert.deepEqual((await f.client.verifyTelegramIdentity(a.access_token,{init_data:same})).data,{match:true});
+  const different=signedInitData(person.telegramId+1,crypto.randomUUID(),f.store.time);
+  assert.deepEqual((await f.client.verifyTelegramIdentity(a.access_token,{init_data:different})).data,{match:false});
+  assert.deepEqual(f.store.state,before);
+  // The original access token still works unchanged: nothing was rotated or revoked by any check above.
+  await f.client.me(a.access_token);
+  await assert.rejects(f.client.verifyTelegramIdentity("not-a-real-token",{init_data:same}),e=>e.status===401);
+});
 test("approved parallel staff policy permits a valid Admin while student/claim/cached owner authority cannot become staff",async()=>{
   const f=await clerkFixture();f.activate(users.admin,sids.admin);const before=f.snapshot();
   const admin=await f.sign({userId:users.admin,sessionId:sids.admin});

@@ -15,7 +15,7 @@ function fixture(workerNow){
   liveness:async identity=>{if(failLive)throw Error('provider down');return {...identity,status:'active',accountEnabled:true,expiresAt:at+60000,firstName:'First',lastName:'Last'};}};
  const entry=new TelegramClerkEntryRows({pool,botToken:botKey,deps,newPersonId:()=>id(++count)});
  const fresh=(p=proof())=>({proof:p,firstFactorVerifiedAfter:at-60000});
- return {pool,entry,fresh,setFailLive:()=>{failLive=true;}};
+ return {pool,entry,recovery:new TelegramClerkEntryRows({pool,botToken:botKey,deps,existingOnly:true}),fresh,setFailLive:()=>{failLive=true;}};
 }
 test('new Telegram+Clerk creates one profile, link, family and replays in same commit',async()=>{
  const f=fixture(),result=await f.entry.enter(f.fresh(),await signed());
@@ -77,4 +77,26 @@ test('expired reverify and bad Telegram proof deny before DB checkout',async()=>
 });
 test('provider failure does not provision or link',async()=>{
  const f=fixture(),before=structuredClone(f.pool.state);f.setFailLive();await assert.rejects(f.entry.enter(f.fresh(),await signed()));assert.deepEqual(f.pool.state,before);
+});
+
+test('existing-only re-entry opens a fresh session for the same expired cabinet without relinking',async()=>{
+ const f=fixture();const first=await f.entry.enter(f.fresh(),await signed());
+ const [oldId]=Object.keys(f.pool.state.families);f.pool.state.families[oldId].expiresAt=at-1;
+ const previous=structuredClone(f.pool.state.people);const calls=f.pool.events.length;
+ const result=await f.recovery.enter(f.fresh(proof({...who,sessionId:'sess_Reentry'})),await signed());
+ assert.equal(result.profile.person_id,first.profile.person_id);
+ assert.notEqual(result.access_token,first.access_token);
+ assert.deepEqual(f.pool.state.people,previous);
+ assert.equal(f.pool.state.families[oldId].expiresAt,at-1);
+ assert.equal(Object.values(f.pool.state.families).filter(v=>v.revokedAt===null&&v.expiresAt>at).length,1);
+ assert.ok(!f.pool.events.slice(calls).some(e=>e.name==='ua_atomic_link'||e.name==='ua_clerk_person_insert'));
+});
+test('existing-only re-entry cannot create a cabinet or accept another Clerk account',async()=>{
+ const f=fixture(),empty=structuredClone(f.pool.state);
+ await assert.rejects(f.recovery.enter(f.fresh(),await signed()),e=>e.code==='TELEGRAM_LINK_REQUIRED');
+ assert.deepEqual(f.pool.state,empty);
+ await f.entry.enter(f.fresh(),await signed());
+ const before=structuredClone(f.pool.state);
+ await assert.rejects(f.recovery.enter(f.fresh(proof({...who,userId:'user_Other'})),await signed()),e=>e.code==='IDENTITY_LINK_CONFLICT');
+ assert.deepEqual(f.pool.state,before);
 });

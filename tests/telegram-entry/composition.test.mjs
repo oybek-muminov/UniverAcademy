@@ -25,3 +25,53 @@ test('old clerk mini signed azp blocked despite spoofed web Origin; web party pr
 test('old clerk endpoint disabled when no web authorized parties remain',async()=>{const f=entryFixture();f.bindings.UA_CLERK_PROVIDER_SETTINGS=JSON.stringify({...settings,authorizedParties:[mini]});assert.equal((await f.entry.fetch(oldRequest('clerk'),f.bindings)).status,404);assert.equal(f.loaded(),0);});
 test('default mode does not narrow generic web or mini Clerk parties',async()=>{const f=entryFixture();delete f.bindings.UA_TELEGRAM_ATOMIC_ENTRY_ENABLED;await f.entry.fetch(oldRequest('clerk'),f.bindings);assert.deepEqual(f.seen().authorizedParties,[mini,web]);});
 test('old clerk accepts legitimate web signed azp through to persistence',async()=>{const f=entryFixture();await f.entry.fetch(oldRequest('clerk',webToken),f.bindings);assert.deepEqual(f.seen().authorizedParties,[web]);assert.equal(f.constructed(),1);});
+const recoveryPath='/api/v1/auth/telegram/recover',recoveryConfirmation='recover-telegram-account-v1';
+const recoveryEnv=()=>({UA_TELEGRAM_RECOVERY_ENABLED:'true',UA_TELEGRAM_ATOMIC_AUTHORIZED_PARTIES:JSON.stringify([mini])});
+const recoveryRequest=({token=miniToken,origin=mini,confirmation=recoveryConfirmation,method='POST',suffix='',fields={}}={})=>
+ new Request(api+recoveryPath+suffix,{method,headers:{origin,authorization:'Bearer '+token,'content-type':'application/json'},...(method==='POST'?{body:JSON.stringify({init_data:'signed-launch',confirmation,...fields})}:{})});
+test('recovery flag is independent and absent/false causes no private I/O',async()=>{
+ const f=fixture();
+ for(const vars of [env(),{...env(),UA_TELEGRAM_RECOVERY_ENABLED:'false'},{...env(),UA_TELEGRAM_REGISTER_ENABLED:'true'}]){
+  const r=await f.api.fetch(recoveryRequest(),vars);assert.equal(r.status,404);
+ }
+ assert.equal((await f.api.fetch(recoveryRequest(),{...recoveryEnv(),UA_TELEGRAM_RECOVERY_ENABLED:'yes'})).status,503);
+ assert.equal((await f.api.fetch(request(),recoveryEnv())).status,404);
+ assert.equal((await f.api.fetch(recoveryRequest({suffix:'?switch=entry'}),recoveryEnv())).status,404);
+ assert.equal((await f.api.fetch(recoveryRequest({method:'OPTIONS'}),recoveryEnv())).status,204);
+ assert.deepEqual(f.events,[]);
+});
+test('recovery selects only existing-account persistence and returns a no-store session',async()=>{
+ let opts;
+ const f=fixture({makeEntry:options=>{opts=options;return {enter:async(fresh,raw)=>{
+  assert.equal(fresh.proof.authorizedParty,mini);assert.equal(raw,'signed-launch');
+  return {access_token:'fixture-token',token_type:'Bearer'};
+ }}}});
+ const r=await f.api.fetch(recoveryRequest(),recoveryEnv());
+ assert.equal(r.status,200);assert.equal(opts.existingOnly,true);
+ assert.equal(r.headers.get('cache-control'),'no-store');assert.equal(r.headers.get('cloudflare-cdn-cache-control'),'no-store');
+ assert.equal((await r.json()).data.access_token,'fixture-token');
+ const ordinary=await f.api.fetch(request(),env());
+ assert.equal(ordinary.status,200);assert.equal(opts.existingOnly,false);
+});
+test('recovery refuses old confirmation, client identity overrides and foreign Clerk sessions before DB',async()=>{
+ for(const [options,status] of [
+  [{confirmation:'link-telegram-account-v1'},422],
+  [{fields:{person_id:'cannot-choose'}},422],
+  [{origin:web},403],[{token:webToken},401],
+ ]){
+  const f=fixture();assert.equal((await f.api.fetch(recoveryRequest(options),recoveryEnv())).status,status);
+  assert.ok(!f.events.includes('load'));assert.ok(!f.events.includes('enter'));
+ }
+ const stale=await new SignJWT({iss:issuer,sub:'user_abc',sid:'sess_abc',iat:1000,nbf:999,exp:1100,azp:mini,v:2,fva:[60,-1]}).setProtectedHeader({alg:'RS256',kid:'a'}).sign(keys.privateKey);
+ const f=fixture(),r=await f.api.fetch(recoveryRequest({token:stale}),recoveryEnv());
+ assert.equal(r.status,403);assert.equal((await r.json()).error.code,'REVERIFICATION_REQUIRED');assert.ok(!f.events.includes('load'));
+});
+test('Cloudflare entry dispatches recovery with the feature off by default',async()=>{
+ const f=entryFixture();
+ assert.equal((await f.entry.fetch(recoveryRequest(),f.bindings)).status,404);
+ assert.equal(f.loaded(),0);assert.equal(f.seen(),undefined);
+ const enabled={...f.bindings,...recoveryEnv()};delete enabled.UA_TELEGRAM_ATOMIC_ENTRY_ENABLED;
+ assert.equal((await f.entry.fetch(recoveryRequest({method:'OPTIONS'}),enabled)).status,204);
+ const r=await f.entry.fetch(recoveryRequest({token:webToken}),{...enabled,UA_TELEGRAM_BOT_TOKEN:'12345678:abcdefghijklmnopqrstuvwxyzABCDEF'});
+ assert.equal(r.status,401);assert.equal(f.loaded(),0);assert.ok(f.seen());
+});

@@ -37,12 +37,12 @@ async function registrationWorker(cluster) {
       liveness:clerk.liveness,close:async()=>{}}),
     transport:async()=>assert.fail('Test provider and native loopback PostgreSQL require no external transport.')
   });
-  async function call(method,path,token,accept,body,origin=mini) {
+  async function call(method,path,token,accept,body,origin=mini,vars=env) {
     const headers={origin,authorization:'Bearer '+token,accept};
     if (body) headers['content-type']='application/json';
     const response=await worker.fetch(new Request(apiOrigin+'/api/v1'+path,{
       method,headers,...(body?{body:JSON.stringify(body)}:{})
-    }),env);
+    }),vars);
     const json=await response.json();
     assert.equal(response.status,200,method+' '+path+' '+JSON.stringify(json));
     assert.ok(response.headers.get('vary')?.toLowerCase().includes('accept'));
@@ -54,11 +54,18 @@ async function registrationWorker(cluster) {
     plainTelegram:raw=>worker.fetch(new Request(apiOrigin+'/api/v1/auth/telegram',{
       method:'POST',headers:{origin:mini,'content-type':'application/json'},body:JSON.stringify({init_data:raw})
     }),env),
-    async enter(telegramId,accept) {
+    async enter(telegramId,accept,short=false) {
       const proof=await clerk.sign('user_Telegram'+telegramId,{azp:mini,fva:[0,-1]});
       return call('POST','/auth/telegram/entry',proof,accept,{
         confirmation:'link-telegram-account-v1',init_data:signedInitData(telegramId,randomUUID(),Date.now())
-      });
+      },mini,short?{...env,UA_SESSION_POLICY:JSON.stringify({...testPolicy,accessTtlMs:1000,familyTtlMs:1000})}:env);
+    },
+    async recover(telegramId,subject) {
+      const proof=await clerk.sign(subject,{azp:mini,fva:[0,-1],sid:'sess_Recovery'+randomUUID().replaceAll('-','')});
+      return worker.fetch(new Request(apiOrigin+'/api/v1/auth/telegram/recover',{
+        method:'POST',headers:{origin:mini,authorization:'Bearer '+proof,accept:STUDENT_PROFILE_ACCEPT,'content-type':'application/json'},
+        body:JSON.stringify({confirmation:'recover-telegram-account-v1',init_data:signedInitData(telegramId,randomUUID(),Date.now())})
+      }),{...env,UA_TELEGRAM_ATOMIC_ENTRY_ENABLED:'false',UA_TELEGRAM_RECOVERY_ENABLED:'true'});
     },
     async web(subject,accept) {
       return call('POST','/auth/clerk',await clerk.sign(subject,{azp:site}),accept,{},site);
@@ -156,6 +163,30 @@ test('real Worker registration/profile routes keep both wire formats through the
     exactId((await stored(db,siteSession.profile.person_id,legacy)).profile,legacy,siteId);
   });
 
+
+  await t.test('existing cabinet recovery through the Worker renews expired access without rewriting learner data',async()=>{
+    const telegramId=710200034,subject='user_Telegram'+telegramId;
+    const initial=await web.enter(telegramId,STUDENT_PROFILE_ACCEPT,true);
+    const person=initial.profile.person_id;
+    const cabinet=async()=> (await db.query(`SELECT to_jsonb(p) profile,to_jsonb(m) membership,
+      (SELECT count(*)::int FROM ua_private.people) people FROM ua_private.people p
+      JOIN ua_private.memberships m ON m.person_id=p.id WHERE p.id=$1`,[person])).rows[0];
+    const before=await cabinet();
+    const expiry=Date.parse(initial.refresh_expires_at);
+    await new Promise(resolve=>setTimeout(resolve,Math.max(0,expiry-Date.now()+40)));
+    const wrong=await web.recover(telegramId,'user_UnrelatedRecovery');
+    assert.equal(wrong.status,409);
+    assert.equal((await wrong.json()).error.code,'IDENTITY_LINK_CONFLICT');
+    assert.deepEqual(await cabinet(),before);
+    const success=await web.recover(telegramId,subject);
+    assert.equal(success.status,200,success.ok?undefined:(await success.clone().json()).error?.code);
+    assert.equal(success.headers.get('cache-control'),'no-store');
+    const {data:restored}=await success.json();
+    assert.equal(restored.profile.person_id,person);
+    assert.notEqual(restored.access_token,initial.access_token);
+    exactId(await web.me(restored,STUDENT_PROFILE_ACCEPT),canonical,initial.profile.univeracademy_id);
+    assert.deepEqual(await cabinet(),before);
+  });
   await t.test('Telegram without Clerk stays outside the registration-only Worker and the unchanged legacy catalog refuses a bare identity insert',async()=>{
     const reservedId=710200039,raw=signedInitData(reservedId,randomUUID(),Date.now());
     const disabled=await web.plainTelegram(raw);

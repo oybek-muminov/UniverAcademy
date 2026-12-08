@@ -5,9 +5,11 @@ import {StudentClientProtocolError} from './owner-client/student-client.ts';
 import type {createProductionOwnerConnection} from './production-connection.ts';
 import type {TelegramRegisterResult} from './telegram-register-client.ts';
 
+type Identity={userId:string;sessionId:string};
+const same=(a:Identity|null|undefined,b:Identity)=>a?.userId===b.userId&&a?.sessionId===b.sessionId;
 type Connection=ReturnType<typeof createProductionOwnerConnection>;
 export type QuickNames={firstName:string;lastName:string};
-export type QuickPhase='new'|'resuming'|'name'|'registering'|'ready'|'blocked'|'channel_required';
+export type QuickPhase='new'|'resuming'|'name'|'registering'|'recovering'|'ready'|'blocked'|'channel_required';
 /** errorCode: short code shown in small grey text under a failure, so the next
  * report says exactly which step failed. Empty when there is nothing to report. */
 type State={phase:QuickPhase;notice:string;errorCode:string;flow:StudentFlow|null};
@@ -26,30 +28,33 @@ export function describeFailure(error:unknown):{code:string;network:boolean}{
 }
 
 /** New student, Telegram only: name card -> server-made Clerk account ->
- * invisible ticket sign-in -> existing atomic entry. There is deliberately no
- * route from here to a Clerk/Google window: every failure ends on the name card
- * with "Qayta urinish", or on a "reopen from the bot" notice. */
+ * invisible ticket sign-in -> existing atomic entry. The separate existing-account
+ * recovery is reachable only after the server refuses an expired session. */
 export function createQuickRegisterRuntime(options:{
   readLaunch():string;
   register(input:{init_data:string;first_name:string;last_name:string}):Promise<TelegramRegisterResult>;
   /** Signs in with the one-time ticket and returns a fresh Clerk token. */
   signInWithTicket(ticket:string):Promise<string>;
-  connect(method:'telegram_resume'|'telegram_atomic',signal:AbortSignal,raw:string):Connection;
+  recoveryReturn?: boolean;
+  identity?():Identity|null;
+  connect(method:'telegram_resume'|'telegram_atomic'|'telegram_recover',signal:AbortSignal,raw:string):Connection;
 }){
   let state:State={phase:'new',notice:'',errorCode:'',flow:null},epoch=0,disposed=false,connection:Connection|null=null,abort:AbortController|null=null,raw:string|null=null;
+  let recoveryOwner:Identity|null=null;
   const listeners=new Set<()=>void>();
   const set=(next:Partial<State>)=>{if(!disposed){state=Object.freeze({...state,...next});listeners.forEach(f=>f());}};
   const coded=(code:string)=>Object.assign(Error(code),{code});
   const launch=()=>{const value=options.readLaunch();if(!value||(raw!==null&&value!==raw))throw coded('LAUNCH_CHANGED');raw??=value;return value;};
   const check=(n:number)=>{if(disposed||n!==epoch)throw coded('SUPERSEDED');launch();};
   const reopen='Kabinetni Telegram botidan /start orqali qayta oching.';
-  async function open(method:'telegram_resume'|'telegram_atomic',proof:string,n:number,names?:QuickNames){
+  async function open(method:'telegram_resume'|'telegram_atomic'|'telegram_recover',proof:string,n:number,names?:QuickNames,owner?:Identity){
+    const guard=()=>{check(n);if(owner&&!same(options.identity?.(),owner))throw coded('RECOVERY_ACCOUNT_CHANGED');};guard();
     abort=new AbortController();connection=options.connect(method,abort.signal,launch());
     const target=connection;
     const person=await target.auth.login(proof);
-    try{check(n);}catch(error){target.auth.clear();throw error;}
+    try{guard();}catch(error){target.auth.clear();throw error;}
     if(!person||target.auth.person()!==person)throw coded('PROFILE_MISMATCH');
-    const flow=new StudentFlow(target.port,undefined,undefined,'clerk');await flow.enter();check(n);
+    const flow=new StudentFlow(target.port,undefined,undefined,'clerk');await flow.enter();guard();
     const student=flow.snapshot().student;
     const failure=flow.snapshot().failure;
     if(failure)throw failure instanceof StudentFailure?failure:coded('PROFILE_READ_FAILED');
@@ -57,9 +62,10 @@ export function createQuickRegisterRuntime(options:{
     // The names were just typed on our own card: finish the profile with them
     // instead of asking a second time inside the cabinet.
     if(names&&!student.registrationComplete&&!student.staffCabinet){await flow.register(names.firstName,names.lastName);check(n);}
+    recoveryOwner=owner??null;
     set({phase:'ready',flow,notice:'',errorCode:''});
   }
-  const clear=(notice=reopen,errorCode='')=>{epoch++;abort?.abort();connection?.auth.clear();connection=null;set({phase:'blocked',flow:null,notice,errorCode});};
+  const clear=(notice=reopen,errorCode='')=>{epoch++;abort?.abort();connection?.auth.clear();connection=null;recoveryOwner=null;set({phase:'blocked',flow:null,notice,errorCode});};
   const failureNotice=(error:unknown)=>{
     const {code,network}=describeFailure(error);
     if(code==='INIT_DATA_EXPIRED'||code==='INIT_DATA_REPLAY'||code==='INIT_DATA_INVALID')return 'Vaqt tugadi. '+reopen;
@@ -76,7 +82,10 @@ export function createQuickRegisterRuntime(options:{
     catch(error){
       if(disposed||n!==epoch)return;const established=!!connection?.auth.person();connection?.auth.clear();connection=null;
       if(!established&&isChannelRequired(error))set({phase:'channel_required',notice:'',errorCode:'',flow:null});
-      else if(!established&&error instanceof StudentFailure&&error.kind==='conflict'&&error.code==='TELEGRAM_LINK_REQUIRED')set({phase:'name',notice:'',errorCode:''});
+      else if(!established&&error instanceof StudentFailure&&error.kind==='conflict'&&error.code==='TELEGRAM_LINK_REQUIRED'){
+        if(options.recoveryReturn)clear('Avvalgi kabinet uchun Telegram bog‘lanishi tasdiqlanmadi.','TELEGRAM_LINK_REQUIRED');
+        else set({phase:'name',notice:'',errorCode:''});
+      }
       else clear(reopen,describeFailure(error).code);
     }
   }
@@ -106,6 +115,32 @@ export function createQuickRegisterRuntime(options:{
         if(fatal(error))clear(failureNotice(error),errorCode);
         else set({phase:'name',notice:failureNotice(error),errorCode,flow:null});
       }
+    },
+    async recover(expected:Identity,verify:()=>Promise<string|null>){
+      if(disposed||state.phase!=='blocked'||state.errorCode!=='CLERK_SESSION_REVOKED'||!same(options.identity?.(),expected))return;
+      const n=++epoch;set({phase:'recovering',notice:'',errorCode:''});
+      try{
+        check(n);const token=await verify();check(n);
+        if(!same(options.identity?.(),expected))throw coded('RECOVERY_ACCOUNT_CHANGED');
+        if(!token)throw coded('REVERIFICATION_REQUIRED');
+        await open('telegram_recover',token,n,undefined,expected);
+      }catch(error){
+        if(disposed||n!==epoch)return;
+        const {code}=describeFailure(error);connection?.auth.clear();connection=null;
+        if(['CLIENT_REQUEST_UNCONFIRMED','CLIENT_INVALID_RESPONSE','SERVICE_UNAVAILABLE','LAUNCH_CHANGED'].includes(code)){
+          clear('Qayta kirish tasdiqlanmadi. Kabinetni Telegram botidan yangidan oching.',code);return;
+        }
+        if(fatal(error)&&code!=='IDENTITY_LINK_CONFLICT'){clear(failureNotice(error),code);return;}
+        const notice=code==='IDENTITY_LINK_CONFLICT'||code==='TELEGRAM_LINK_REQUIRED'
+          ? 'Bu hisob Telegram kabinetingizga bog‘lanmagan. Avval bog‘langan hisobingizni tanlang.'
+          : ['RECOVERY_ACCOUNT_CHANGED','REVERIFICATION_REQUIRED'].includes(code)
+            ? 'Hisob tasdiqlanmadi. Qaysi hisob bilan kirayotganingizni tekshiring.' : failureNotice(error);
+        set({phase:'blocked',notice,errorCode:'CLERK_SESSION_REVOKED',flow:null});
+      }
+    },
+    matchesRecoveryIdentity(){
+      if(!recoveryOwner)return true;
+      try{launch();return same(options.identity?.(),recoveryOwner);}catch{return false;}
     },
     deletionBinding(){
       const target=connection,personId=target?.auth.person();

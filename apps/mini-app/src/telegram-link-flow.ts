@@ -4,6 +4,8 @@
 // client secret and verifies Telegram's signed answer. The secret never reaches this bundle.
 export const TELEGRAM_AUTH_URL = 'https://oauth.telegram.org/auth';
 export const TELEGRAM_BOT_URL = 'https://t.me/univeracademybot';
+// Navigation only; Telegram provides a separately verified signed launch.
+export const TELEGRAM_RECOVERY_APP_URL = TELEGRAM_BOT_URL + '?startapp=recovery';
 import { readTelegramBridge } from './telegram-bridge.ts';
 
 const RECOVERY_KEY = 'ua.telegram-link.recovery';
@@ -42,25 +44,31 @@ export function readTelegramLoginConfig(env: Readonly<Record<string, unknown>>, 
 }
 export type TelegramLoginConfig = NonNullable<ReturnType<typeof readTelegramLoginConfig>>;
 
+export async function browserRecoveryBinding(account:{userId:string;sessionId:string}):Promise<string>{
+  const {userId,sessionId}=account;
+  if(!/^user_[A-Za-z0-9]+$/.test(userId)||!/^sess_[A-Za-z0-9]+$/.test(sessionId))throw Error('RECOVERY_ACCOUNT_REQUIRED');
+  return base64Url(new Uint8Array(await crypto.subtle.digest('SHA-256',new TextEncoder().encode(JSON.stringify([userId,sessionId])))));
+}
 export async function beginTelegramConfirmation(options: { config: TelegramLoginConfig; store: TabStore; now?: () => number;
-  random?: (bytes: Uint8Array<ArrayBuffer>) => Uint8Array<ArrayBuffer>; digest?: (data: Uint8Array<ArrayBuffer>) => Promise<ArrayBuffer> }): Promise<string> {
+  recoveryBinding?: string; random?: (bytes: Uint8Array<ArrayBuffer>) => Uint8Array<ArrayBuffer>; digest?: (data: Uint8Array<ArrayBuffer>) => Promise<ArrayBuffer> }): Promise<string> {
   const now = options.now ?? Date.now, random = options.random ?? (bytes => crypto.getRandomValues(bytes));
   const digest = options.digest ?? (data => crypto.subtle.digest('SHA-256', data));
   const state = base64Url(random(new Uint8Array(32))), verifier = base64Url(random(new Uint8Array(48)));
-  options.store.setItem(PENDING_KEY, JSON.stringify({ state, verifier, at: now() }));
+  if(options.recoveryBinding!==undefined&&!/^[A-Za-z0-9_-]{43}$/.test(options.recoveryBinding))throw Error('RECOVERY_ACCOUNT_REQUIRED');
+  options.store.setItem(PENDING_KEY, JSON.stringify({ state, verifier, at: now(), recoveryBinding:options.recoveryBinding }));
   const url = new URL(TELEGRAM_AUTH_URL);
   url.search = new URLSearchParams({ client_id: options.config.clientId, redirect_uri: options.config.redirectUri, response_type: 'code',
     scope: 'openid profile', state, code_challenge: await pkceChallenge(verifier, digest), code_challenge_method: 'S256' }).toString();
   return url.href;
 }
 
-export type TelegramCallback = { kind: 'none' } | { kind: 'denied' } | { kind: 'invalid' } | { kind: 'code'; code: string; verifier: string };
+export type TelegramCallback = { kind: 'none' } | { kind: 'denied' } | { kind: 'invalid' } | { kind: 'code'; code: string; verifier: string; recoveryBinding?:string };
 // A page without code/error is left alone. Any redirect back consumes the pending request first, so a code
 // can never be read twice, replayed from history or combined with someone else's state.
 export function readTelegramCallback(search: string, store: TabStore, now: () => number = Date.now): TelegramCallback {
   const query = new URLSearchParams(search), code = query.get('code'), error = query.get('error'), state = query.get('state');
   if (code === null && error === null) return { kind: 'none' };
-  let pending: { state?: unknown; verifier?: unknown; at?: unknown } | null = null;
+  let pending: { state?: unknown; verifier?: unknown; at?: unknown; recoveryBinding?:unknown } | null = null;
   try { pending = JSON.parse(store.getItem(PENDING_KEY) ?? 'null'); } catch { pending = null; }
   try { store.removeItem(PENDING_KEY); } catch { /* storage unavailable */ }
   if (!pending || typeof pending.state !== 'string' || typeof pending.verifier !== 'string' || typeof pending.at !== 'number'
@@ -68,7 +76,9 @@ export function readTelegramCallback(search: string, store: TabStore, now: () =>
       || now() - pending.at > PENDING_MAX_AGE_MS || now() < pending.at) return { kind: 'invalid' };
   if (error !== null || code === null) return { kind: 'denied' };
   if (!/^[\x21-\x7e]{8,2048}$/.test(code) || !/^[A-Za-z0-9\-._~]{43,128}$/.test(pending.verifier)) return { kind: 'invalid' };
-  return { kind: 'code', code, verifier: pending.verifier };
+  const binding=pending.recoveryBinding;
+  if(binding!==undefined&&(typeof binding!=='string'||!/^[A-Za-z0-9_-]{43}$/.test(binding)))return {kind:'invalid'};
+  return { kind: 'code', code, verifier: pending.verifier, ...(binding?{recoveryBinding:binding}:{}) };
 }
 
 // A group invitation survives the sign-in round trip in this tab only and is handed back to the bot at the end.
@@ -81,4 +91,4 @@ export function rememberInvite(search: string, store: TabStore): string | null {
   } catch { return null; }
 }
 export function forgetInvite(store: TabStore) { try { store.removeItem(INVITE_KEY); } catch { /* storage unavailable */ } }
-export const telegramReturnUrl = (invite: string | null) => invite && INVITE.test(invite) && invite.length <= 64 ? TELEGRAM_BOT_URL + '?start=' + invite : TELEGRAM_BOT_URL;
+export const telegramReturnUrl = (invite: string | null, recovery = false) => invite && INVITE.test(invite) && invite.length <= 64 ? TELEGRAM_BOT_URL + '?start=' + invite : recovery ? TELEGRAM_RECOVERY_APP_URL : TELEGRAM_BOT_URL;

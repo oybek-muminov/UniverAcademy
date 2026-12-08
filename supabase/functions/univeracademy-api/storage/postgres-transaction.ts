@@ -11,7 +11,7 @@ export interface PgClient {
 export interface PgPool { connect(): Promise<PgClient> }
 export class StorageUnavailable extends ApiFault {
   readonly outcome: "not_committed" | "commit_unknown";
-  constructor(outcome: "not_committed" | "commit_unknown") { super("SERVICE_UNAVAILABLE", 503); this.outcome = outcome; }
+  constructor(outcome: "not_committed" | "commit_unknown") { super("SERVICE_UNAVAILABLE", 503, "db_connect", { outcome }); this.outcome = outcome; }
 }
 export function integer(value: unknown): number {
   if (typeof value !== "string" || !/^(0|[1-9][0-9]*)$/.test(value)) fail("RESPONSE_INVARIANT_FAILED", 500);

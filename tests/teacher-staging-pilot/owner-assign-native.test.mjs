@@ -89,6 +89,7 @@ test('the Owner makes one eligible student a Teacher, and nothing else is possib
   await rejects(assign(db, owner, randomUUID()), /ASSIGN_TARGET_NOT_FOUND/);
   await rejects(assign(db, owner, disabled), /ASSIGN_TARGET_NOT_FOUND/);
   await rejects(assign(db, owner, unfinished), /ASSIGN_TARGET_INCOMPLETE/);
+  await rejects(db.query("UPDATE ua_private.people SET profile=profile-'registration_complete' WHERE id=$1", [unfinished]), /people_profile_shape/);
   await rejects(assign(db, owner, teacher), /ASSIGN_TARGET_NOT_STUDENT/);
   await rejects(assign(db, owner, admin), /ASSIGN_TARGET_NOT_STUDENT/);
   assert.deepEqual(await tableState(db), base, 'every refusal leaves the data untouched');

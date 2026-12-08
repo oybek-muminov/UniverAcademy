@@ -26,7 +26,7 @@ export function createClerkPersonTransactions({pool,verifier}:Pick<Options,"pool
       let lastHost=-1;
       const hostNow=()=>{
         const now=verifier.now();
-        if(!Number.isSafeInteger(now)||now<0||now<lastHost)fail("SERVICE_UNAVAILABLE",503);
+        if(!Number.isSafeInteger(now)||now<0||now<lastHost)fail("SERVICE_UNAVAILABLE",503,"db_connect");
         lastHost=now;
         return now;
       };
@@ -50,7 +50,7 @@ export function createClerkPersonTransactions({pool,verifier}:Pick<Options,"pool
           const now=hostNow();
           // Separate integer millisecond clocks can disagree by one tick.
           // The newer timestamp still governs expiry; the lease is never extended.
-          if(!completed||now<lastDb-1) fail("SERVICE_UNAVAILABLE",503);
+          if(!completed||now<lastDb-1) fail("SERVICE_UNAVAILABLE",503,"db_connect");
           checkClerkProof(proof,now);
           if(Math.max(now,lastDb)>=lease) fail("CLERK_SESSION_REVOKED",401);
         },
@@ -72,7 +72,7 @@ export function createClerkPersonTransactions({pool,verifier}:Pick<Options,"pool
           signal.throwIfAborted();
           if(result.rows.length!==1) fail("RESPONSE_INVARIANT_FAILED",500);
           const at=integer(result.rows[0].now_ms);
-          if(at<lastDb||at>8_640_000_000_000_000) fail("SERVICE_UNAVAILABLE",503);
+          if(at<lastDb||at>8_640_000_000_000_000) fail("SERVICE_UNAVAILABLE",503,"db_connect");
           hostNow();
           lastDb=at;
           return at;
@@ -94,7 +94,7 @@ export function createClerkPersonTransactions({pool,verifier}:Pick<Options,"pool
 
 export function composeTeacherBrowserPilotPostgres(options:Options):(request:Request)=>Promise<Response>{
   if(typeof options?.pool?.connect!=="function"||typeof options?.verifier?.now!=="function"||
-     typeof options?.liveness!=="function") fail("SERVICE_UNAVAILABLE",503);
+     typeof options?.liveness!=="function") fail("SERVICE_UNAVAILABLE",503,"db_connect");
   const {pool,verifier,liveness,browserOrigin}=options;
   const readMetadata=createTeacherNamedCatalog(options.catalog);
   const identity=createClerkPersonTransactions({pool,verifier});

@@ -130,7 +130,8 @@ function teacherSetup(t, { find = id => ({ found: true, univeracademy_id: id, na
   } });
   const button = name => [...s.host.querySelectorAll('button')].find(b => b.textContent === name);
   const search = async id => { s.host.querySelector('input').value = id; button('Topish').click(); };
-  return { ...s, button, search };
+  const profile = async () => { await s.until(() => button('Nomzod Sinov')); button('Nomzod Sinov').click(); };
+  return { ...s, button, search, profile };
 }
 test('the Owner sees the Teachers already made and only well-formed entries', async t => {
   const s = teacherSetup(t, { teachers: [{ id: crypto.randomUUID(), name: 'Ustoz Sinov', univeracademy_id: '0807896715', subjects: ['physics'] },
@@ -144,8 +145,11 @@ test('an invalid ID asks nothing of the server; a found student needs two explic
   await s.until(() => s.button('Topish'));
   await s.search('12'); await pause(20);
   assert.match(s.host.textContent, /aynan 10 ta raqam/); assert.equal(s.calls.length, 1);
-  await s.search('0101000041');
+  await s.search('0101000041'); await s.profile();
   await s.until(() => s.button('Ustoz qilish'));
+  assert.equal(s.host.querySelector('dialog')?.getAttribute('aria-label'), 'Topilgan profil');
+  assert.equal(s.button('Admin').disabled, true);
+  s.button('Admin').click();
   const lookupCall = s.calls[1];
   assert.equal(lookupCall.target, commandUrl('findStudent')); assert.equal(lookupCall.options.method, 'POST');
   assert.deepEqual(JSON.parse(lookupCall.options.body), { univeracademy_id: '0101000041' });
@@ -165,7 +169,7 @@ test('an invalid ID asks nothing of the server; a found student needs two explic
 test('a student who cannot become a Teacher gets a plain reason and no button', async t => {
   for (const [reason, text] of [['not_student', /allaqachon xodim/], ['incomplete', /tugatmagan/], ['in_group', /guruhdan chiqarish/]]) {
     const s = teacherSetup(t, { find: id => ({ found: true, univeracademy_id: id, name: 'Nomzod Sinov', role: 'student', eligible: false, reason }) });
-    await s.until(() => s.button('Topish')); await s.search('0101000041');
+    await s.until(() => s.button('Topish')); await s.search('0101000041'); await s.profile();
     await s.until(() => text.test(s.host.textContent));
     assert(!s.button('Ustoz qilish'));
   }
@@ -178,17 +182,17 @@ test('a student who cannot become a Teacher gets a plain reason and no button', 
 });
 test('a refused assignment shows the reason and changes no list; cancelling sends nothing', async t => {
   const s = teacherSetup(t, { assign: () => ({ __status: 409, error: { code: 'TARGET_IN_GROUP' } }) });
-  await s.until(() => s.button('Topish')); await s.search('0101000041');
+  await s.until(() => s.button('Topish')); await s.search('0101000041'); await s.profile();
   await s.until(() => s.button('Ustoz qilish')); s.button('Ustoz qilish').click();
   s.button('Bekor qilish').click(); assert.match(s.host.textContent, /Bekor qilindi/); assert.equal(s.calls.length, 2);
-  await s.search('0101000041'); await s.until(() => s.button('Ustoz qilish'));
+  await s.search('0101000041'); await s.profile(); await s.until(() => s.button('Ustoz qilish'));
   s.button('Ustoz qilish').click(); s.button('Ha, ustoz qilish').click();
   await s.until(() => /guruhda/.test(s.host.textContent));
   assert.equal(s.host.querySelectorAll('li').length, 1);
 });
 test('a lost answer to the assignment is reported as unknown, never as done', async t => {
   const dom = teacherSetup(t, { assign: () => { throw new TypeError('network'); } });
-  await dom.until(() => dom.button('Topish')); await dom.search('0101000041');
+  await dom.until(() => dom.button('Topish')); await dom.search('0101000041'); await dom.profile();
   await dom.until(() => dom.button('Ustoz qilish')); dom.button('Ustoz qilish').click(); dom.button('Ha, ustoz qilish').click();
   await dom.until(() => /Natija noma/.test(dom.host.textContent));
   assert(!/endi fizika ustozi/.test(dom.host.textContent)); assert(dom.button('Yangilash'));
@@ -225,13 +229,15 @@ test('invalid overview data never appears and lack of migration never enables te
   const input=s.host.querySelector('input');input.value='0101000041';
   [...s.host.querySelectorAll('button')].find(x=>x.textContent==='Topish').click();
   await s.until(()=>s.host.textContent.includes('Nomzod'));
+  [...s.host.querySelectorAll('button')].find(x=>x.textContent==='Nomzod').click();
+  assert.equal(s.host.querySelector('dialog button[disabled]')?.textContent, 'O`qituvchi');
   assert.match(s.host.textContent,/Ustoz tayinlash hozir mavjud emas/);
   assert.equal([...s.host.querySelectorAll('button')].some(x=>x.textContent==='Ustoz qilish'),false);
   assert.equal(s.calls.length,2);
 });
 test('changing the cabinet ID clears an earlier appointment confirmation', async t => {
   const s=teacherSetup(t);
-  await s.until(()=>s.button('Topish'));await s.search('0101000041');
+  await s.until(()=>s.button('Topish'));await s.search('0101000041'); await s.profile();
   await s.until(()=>s.button('Ustoz qilish'));s.button('Ustoz qilish').click();
   const stale=s.button('Ha, ustoz qilish');
   const input=s.host.querySelector('input');input.value='0101000042';input.dispatchEvent(new window.Event('input'));
@@ -259,4 +265,125 @@ test('the Owner can read a recorded teacher deletion request without approving i
   const actions=[...s.host.querySelectorAll('button')].map(x=>x.textContent);
   assert(!actions.some(x=>/tasdiqlash|rad etish/i.test(x)));
   assert.equal(s.calls.length,1);
+});
+
+const groupsEndpoint = ownerOrigin + '/api/v1/owner/pilot/groups';
+const groupRows = Array.from({length:21},(_,i)=>({
+  id:'00000000-0000-4000-8000-'+String(i+1).padStart(12,'0'),name:'Sinov guruhi '+(i+1),subjectId:'physics',
+}));
+const ownerPacket = {role:'owner',person_id:person,name:'Loyiha egasi'};
+const groupPage = (groups,nextAfter=null)=>({groups,nextAfter,transferEnabled:false});
+const detailPacket = (group)=>({...group,currentTeacher:{displayName:'Sinov ustoz'},revision:'1',blocker:null,destinations:[],nextAfter:null,transferEnabled:false});
+function groupReply(target, data, status=200) {
+  const response = new Response(JSON.stringify(status < 400 ? {data}:{error:data}),{
+    status,headers:{'content-type':'application/json','cache-control':'no-store'},
+  });
+  Object.defineProperty(response,'url',{value:target});
+  return response;
+}
+const clickLabel = (s,name)=>[...s.host.querySelectorAll('button')].find(b=>b.textContent===name).click();
+test('Owner opens group list, detail and another page without any writes',async t=>{
+  const packets = new Map([
+    [endpoint,ownerPacket],
+    [groupsEndpoint,groupPage(groupRows.slice(0,20),groupRows[19].id)],
+    [groupsEndpoint+'?groupId='+groupRows[0].id,detailPacket(groupRows[0])],
+    [groupsEndpoint+'?after='+groupRows[19].id,groupPage(groupRows.slice(20))],
+  ]);
+  const s = setup(t,{answer:(target)=>groupReply(target,packets.get(target))});
+  await s.until(()=>s.host.querySelector('h1'));
+  assert.equal(s.calls.length,1);
+  clickLabel(s,'Guruhlarni ko`rish');
+  await s.until(()=>s.host.textContent.includes('Sinov guruhi 20'));
+  clickLabel(s,'Sinov guruhi 1 (Fizika)');
+  await s.until(()=>s.host.textContent.includes('Hozirgi ustoz: Sinov ustoz'));
+  clickLabel(s,'Keyingi sahifa');
+  await s.until(()=>s.host.textContent.includes('Sinov guruhi 21'));
+  assert.doesNotMatch(s.host.textContent,/Sinov ustoz|Sinov guruhi 20|Keyingi sahifa/);
+  assert.deepEqual(s.calls.map(c=>c.target),[...packets.keys()]);
+  assert(s.calls.every(c=>c.options.method==='GET' && c.options.body===undefined && c.options.cache==='no-store'));
+});
+test('disabled group list leaves the Owner dashboard usable and supports retry',async t=>{
+  let enabled=false;
+  const s=setup(t,{answer:target=>target===endpoint?reply(ownerPacket):
+    enabled?groupReply(target,groupPage([])):groupReply(target,{code:'NOT_FOUND'},404)});
+  await s.until(()=>s.host.querySelector('h1'));
+  clickLabel(s,'Guruhlarni ko`rish');
+  await s.until(()=>s.host.textContent.includes('bo`limi hozir mavjud emas'));
+  assert.match(s.host.textContent,/Ega kabineti/);
+  enabled=true;
+  clickLabel(s,'Guruhlarni ko`rish');
+  await s.until(()=>s.host.textContent.includes('faol guruh yo`q'));
+});
+test('malformed group response shows no data and a group denial closes the cabinet',async t=>{
+  let deny=false;
+  const s=setup(t,{answer:target=>target===endpoint?reply(ownerPacket):
+    deny?groupReply(target,{code:'FORBIDDEN'},403):groupReply(target,{...groupPage([groupRows[0]]),transferEnabled:true})});
+  await s.until(()=>s.host.querySelector('h1'));
+  clickLabel(s,'Guruhlarni ko`rish');
+  await s.until(()=>s.host.textContent.includes('Guruhlarni yuklab bo`lmadi'));
+  assert.doesNotMatch(s.host.textContent,/Sinov guruhi/);
+  deny=true;
+  clickLabel(s,'Guruhlarni ko`rish');
+  await s.until(()=>s.host.textContent.includes('faqat Ega uchun'));
+  assert.equal(s.host.querySelector('h1'),null);
+});
+test('group reply from an abandoned session is never rendered',async t=>{
+  let resolve;
+  const pending=new Promise(r=>{resolve=r;});
+  const s=setup(t,{answer:target=>target===endpoint?reply(ownerPacket):pending});
+  await s.until(()=>s.host.querySelector('h1'));
+  clickLabel(s,'Guruhlarni ko`rish');
+  await s.until(()=>s.calls.length===2);
+  s.switchTo({userId:'other',generation:'session-2'});
+  assert(s.calls[1].options.signal.aborted);
+  resolve(groupReply(groupsEndpoint,groupPage([groupRows[0]])));
+  await pause(10);
+  assert.equal(s.host.textContent,'');
+});
+
+test('Owner sees advisory teacher options and can refresh a changed group',async t=>{
+  const group=groupRows[0], options=groupRows.map(g=>({id:g.id,displayName:'Nomzod '+g.name}));
+  const detailTarget=groupsEndpoint+'?groupId='+group.id;
+  const next=detailTarget+'&revision=1&after='+options[19].id;
+  let reads=0;
+  const s=setup(t,{answer:target=>{
+    if(target===endpoint)return reply(ownerPacket);
+    if(target===groupsEndpoint)return groupReply(target,groupPage([group]));
+    if(target===next)return groupReply(target,{code:'GROUP_SNAPSHOT_STALE'},409);
+    assert.equal(target,detailTarget);
+    return groupReply(target,reads++===0?{...detailPacket(group),destinations:options.slice(0,20),nextAfter:options[19].id}:
+      {...detailPacket(group),revision:'2',blocker:'EXAM_NOT_CLOSED'});
+  }});
+  await s.until(()=>s.host.querySelector('h1'));
+  clickLabel(s,'Guruhlarni ko`rish');
+  await s.until(()=>s.host.textContent.includes('Sinov guruhi 1'));
+  clickLabel(s,'Sinov guruhi 1 (Fizika)');
+  await s.until(()=>s.host.textContent.includes('Nomzod Sinov guruhi 20'));
+  assert(![...s.host.querySelectorAll('button')].some(b=>b.textContent.includes('Nomzod')));
+  clickLabel(s,'Keyingi ustozlar');
+  await s.until(()=>s.calls.length===4 && s.host.querySelector('h3')===null && [...s.host.querySelectorAll('button')].some(b=>b.textContent==='Guruh tafsilotini yangilash'));
+  assert.doesNotMatch(s.host.textContent,/Nomzod/);
+  clickLabel(s,'Guruh tafsilotini yangilash');
+  await s.until(()=>s.host.textContent.includes('imtihoni hali yopilmagan'));
+  assert.deepEqual(s.calls.map(c=>c.target),[endpoint,groupsEndpoint,detailTarget,next,detailTarget]);
+  assert(s.calls.every(c=>c.options.method==='GET'));
+});
+
+test('Owner subject panel uses exact gated same-origin command after confirmation', async t => {
+  const subjectUrl=commandUrl('addSubject');
+  for(const capability of [false,'true',true]) {
+    const s=setup(t,{answer:(target)=>target===endpoint ? reply({role:'owner',person_id:person,name:'Loyiha egasi',canAddSubject:capability}) : answerFor(subjectUrl,{subjectId:'math',title:'Matematika'})});
+    await s.until(()=>s.host.querySelector('h2'));
+    const button=name=>[...s.host.querySelectorAll('button')].find(x=>x.textContent===name);
+    const create=button('Matematika fanini qo‘shish');
+    assert.equal(Boolean(create),capability===true);
+    if(!create){assert.equal(s.calls.length,1);continue;}
+    create.click();assert.equal(s.calls.length,1);
+    button('Qo‘shishni tasdiqlash').click();
+    await s.until(()=>s.host.textContent.includes('Matematika fani qo‘shildi.'));
+    const c=s.calls[1];assert.equal(s.calls.length,2);assert.equal(c.target,subjectUrl);
+    assert.equal(c.options.method,'POST');assert.equal(c.options.credentials,'omit');
+    assert.deepEqual(JSON.parse(c.options.body),{subjectId:'math',title:'Matematika'});
+    assert.match(c.options.headers['Idempotency-Key'],/^[0-9a-f-]{36}$/);
+  }
 });

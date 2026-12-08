@@ -2,7 +2,7 @@ import {createStagingStudentPort,readStagingInvite} from './staging-student-port
 import {createDeletionHttpPort} from './account-deletion-candidate/http-port.ts';
 import {createPublicRecoveryStatus} from './account-deletion-candidate/recovery-status-port.ts';
 import type {DeletionPort} from './account-deletion-candidate/controller.ts';
-import { createProductionTelegramAtomicClient, TELEGRAM_ATOMIC_CONTRACT_SHA256 } from './owner-client/telegram-atomic-client.ts';
+import { createProductionTelegramAtomicClient, TELEGRAM_ATOMIC_CONTRACT_SHA256, createProductionTelegramRecoveryClient, TELEGRAM_RECOVERY_CONTRACT_SHA256 } from './owner-client/telegram-atomic-client.ts';
 import { createLocalStudentClient, createProductionStudentClient, STUDENT_CONTRACT_SHA256, StudentApiError, StudentClientProtocolError } from './owner-client/student-client.ts';
 import type { StudentSchema, StudentClient } from './owner-client/student-client.ts';
 import { createStudentTransport, StudentFailure } from './transport.ts';
@@ -18,21 +18,22 @@ type Client = StudentClient;
 // Canonical operation signatures and DTOs remain Backend-owned.
 // Keep the runtime capability boundary fail-closed for stale JavaScript copies.
 function returnClient(client: Client): Client {
-  if (typeof client.linkTelegramIdentity !== 'function' || typeof client.resumeTelegramSession !== 'function')
+  if (typeof client.linkTelegramIdentity !== 'function' || typeof client.resumeTelegramSession !== 'function'
+      || typeof client.verifyTelegramIdentity !== 'function')
     throw new StudentFailure('protocol', 'TELEGRAM_RETURN_CLIENT_REQUIRED');
   return client;
 }
 type View = { title: string; groupLabel: string; startAllowed: boolean };
 export type OwnerPortOptions = {
   mode: 'local_fixture' | 'production'; contractSha256: string; baseUrl: string;
-  loginMethod?: 'telegram' | 'clerk' | 'telegram_resume' | 'telegram_atomic'; loginSignal?: AbortSignal; atomicInitData?: string;
+  loginMethod?: 'telegram' | 'clerk' | 'telegram_resume' | 'telegram_atomic' | 'telegram_recover'; loginSignal?: AbortSignal; atomicInitData?: string;
   fetcher(request: Request): Promise<Response>; view(assignmentId: string, metadata?: StudentSchema['Meta']): View; assetUrl(value: string): string;
   now?: () => number; stagingPilotEnabled?: boolean;
   logoutReceiptPolicy?: { retentionMs: number; monotonicNow?: () => number };
 };
 export function createOwnerPort(options: OwnerPortOptions) {
   if (!['local_fixture', 'production'].includes(options.mode) || options.contractSha256 !== STUDENT_CONTRACT_SHA256) throw new Error('CONTRACT_HASH_MISMATCH');
-  if (options.loginMethod !== undefined && !['telegram', 'clerk', 'telegram_resume', 'telegram_atomic'].includes(options.loginMethod)) throw new Error('LOGIN_METHOD_INVALID');
+  if (options.loginMethod !== undefined && !['telegram', 'clerk', 'telegram_resume', 'telegram_atomic', 'telegram_recover'].includes(options.loginMethod)) throw new Error('LOGIN_METHOD_INVALID');
   // Native browser fetch must not receive the options object as its receiver.
   const fetcher = options.fetcher;
   const mapper = createWireMap({ assetUrl: options.assetUrl });
@@ -68,9 +69,12 @@ export function createOwnerPort(options: OwnerPortOptions) {
   async function atomicEntry(clerkJwt:string) {
     if(options.mode!=='production'||!options.atomicInitData)throw new StudentFailure('protocol','ATOMIC_CONFIG_REQUIRED');
     try {
-      return await createProductionTelegramAtomicClient({mode:'production',contractSha256:TELEGRAM_ATOMIC_CONTRACT_SHA256,baseUrl:options.baseUrl,
-        transport:request=>fetcher(new Request(request,{signal:options.loginSignal?AbortSignal.any([request.signal,options.loginSignal]):request.signal,cache:'no-store',credentials:'omit',redirect:'error'})),
-      }).enter(clerkJwt,{init_data:options.atomicInitData,confirmation:'link-telegram-account-v1'});
+      const config={mode:'production' as const,baseUrl:options.baseUrl,
+        transport:(request:Request)=>fetcher(new Request(request,{signal:options.loginSignal?AbortSignal.any([request.signal,options.loginSignal]):request.signal,cache:'no-store',credentials:'omit',redirect:'error'}))};
+      if(options.loginMethod==='telegram_recover')return await createProductionTelegramRecoveryClient({...config,contractSha256:TELEGRAM_RECOVERY_CONTRACT_SHA256})
+        .enter(clerkJwt,{init_data:options.atomicInitData,confirmation:'recover-telegram-account-v1'});
+      return await createProductionTelegramAtomicClient({...config,contractSha256:TELEGRAM_ATOMIC_CONTRACT_SHA256})
+        .enter(clerkJwt,{init_data:options.atomicInitData,confirmation:'link-telegram-account-v1'});
     }catch(error){
       if(error instanceof StudentApiError)throw new StudentFailure(error.status===401?'auth':error.status===409?'conflict':'protocol',error.code,null,error.status>=500);
       throw error;
@@ -87,7 +91,7 @@ export function createOwnerPort(options: OwnerPortOptions) {
     logoutReceiptPolicy: options.logoutReceiptPolicy,
     loginFailurePolicy: options.loginMethod === 'telegram_resume' ? 'telegram_return' : undefined,
     sessions: {
-      login: async raw => options.loginMethod === 'telegram_atomic'
+      login: async raw => (options.loginMethod === 'telegram_atomic' || options.loginMethod === 'telegram_recover')
         ? projectSession((await atomicEntry(raw)).data)
         : projectSession((await call(client => options.loginMethod === 'clerk'
         ? client.exchangeClerkSession(raw) : options.loginMethod === 'telegram_resume'
@@ -120,6 +124,9 @@ export function createOwnerPort(options: OwnerPortOptions) {
   const port: StudentPort = {
     ...(stagingPilot ? {stagingPilot} : {}),
     profile: () => transport.withAccess(async access => (await call(client => client.me(access))).data).then(projectProfile),
+    // Read-only: never retries, rotates or revokes anything; a stale/expired session simply fails closed.
+    verifyTelegram: (raw: string) => transport.withAccess(async access =>
+      (await call(client => returnClient(client).verifyTelegramIdentity(access, { init_data: raw }))).data.match),
     register: (firstName, lastName) => transport.withAccess(async access =>
       (await call(client => client.updateProfile(access, { first_name: firstName, last_name: lastName }))).data, true).then(projectProfile),
     takeEntryDashboard(exams, person) {

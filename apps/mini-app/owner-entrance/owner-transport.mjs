@@ -3,7 +3,8 @@
 const limit = 64 * 1024;
 const fail = (message = 'Kabinetdan ma’lumot olib bo‘lmadi.', info = {}) => Object.assign(new Error(message), info);
 export const uuid = value => typeof value === 'string' && /^[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}$/i.test(value);
-const commandNames = new Set(['findStudent', 'assignTeacher']);
+export const validGroupRevision = value => typeof value === 'string' && /^(0|[1-9][0-9]{0,15})$/.test(value) && Number.isSafeInteger(Number(value));
+const commandNames = new Set(['findStudent', 'assignTeacher', 'addSubject']);
 
 export function createOwnerTransport({ origin, expected, identity, getCurrentClerkToken, fetch: send, signal, onDenied }) {
   if (typeof getCurrentClerkToken !== 'function' || !expected?.generation || !expected.userId ||
@@ -48,8 +49,24 @@ export function createOwnerTransport({ origin, expected, identity, getCurrentCle
     if (!commandNames.has(name) || typeof key !== 'string' || !/^[A-Za-z0-9_.:-]{1,128}$/.test(key)) throw fail();
     return request('commands/' + name, { method: 'POST', body, key });
   };
+  const groupId = value => {
+    if (!uuid(value) || value !== value.toLowerCase()) throw fail();
+    return value;
+  };
   return {
     dashboard: () => request('dashboard', { method: 'GET' }),
+    groups: (after = null) => request(after === null ? 'groups' : 'groups?after=' + groupId(after), { method: 'GET' }),
+    group: (id, snapshot = null) => {
+      const tail = 'groups?groupId=' + groupId(id);
+      if (snapshot !== null && !validGroupRevision(snapshot.revision)) throw fail();
+      const query = snapshot === null ? tail : tail + '&revision=' + snapshot.revision + '&after=' + groupId(snapshot.after);
+      return request(query, { method: 'GET' });
+    },
+    addSubject: (subject, key) => {
+      if (subject?.subjectId !== 'math' || subject?.title !== 'Matematika' ||
+          !uuid(key) || key !== key.toLowerCase()) throw fail();
+      return command('addSubject', {subjectId:'math',title:'Matematika'}, key);
+    },
     findStudent: cabinetId => command('findStudent', { univeracademy_id: cabinetId }, crypto.randomUUID()),
     assignTeacher: (cabinetId, key) => command('assignTeacher', { univeracademy_id: cabinetId }, key),
   };
