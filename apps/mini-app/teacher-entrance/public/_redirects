@@ -1,0 +1,5 @@
+# 404.html borligi sababli Pages SPA-fallback'ni o'chiradi: topilmagan /assets/* endi
+# index.html emas, 404 qaytaradi (aks holda HTML "immutable" kesh bilan JS o'rnida qoladi).
+# Ilova faqat / va /admin yo'llarini taniydi (staff-route.mjs). Manzil "/" bo'lishi shart:
+# "/index.html" ga rewrite qilinsa Pages 308 bilan "/" ga yo'naltirib yuboradi.
+/admin / 200
