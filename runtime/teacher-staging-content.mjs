@@ -568,16 +568,25 @@ export async function assignMatchingInTransaction(tx,actor,input,key,{unified=fa
 }
 
 /** Read only the immutable published version selected by an already scoped assignment. */
+// A published snapshot is written once, from a draft, and never changes under the same revision. So its checked,
+// frozen form is kept per Worker and every answer no longer re-validates the whole test. The row is still read
+// each time, so an archived or missing version is refused exactly as before.
+const checkedPublications=new Map();
 export async function readMatchingPublicationForAttempt(tx,pin){
-  const rows=await query(tx,`SELECT published_snapshot FROM ua_private.test_versions
+  const key=pin.versionId+'/'+pin.demoId+'/'+pin.revision, cached=checkedPublications.get(key);
+  const rows=await query(tx,`SELECT ${cached?'1 AS ok':'published_snapshot'} FROM ua_private.test_versions
     WHERE id=$1 AND demo_id=$2 AND revision=$3 AND status='published'`,[pin.versionId,pin.demoId,pin.revision]);
   if(rows.length!==1)unavailable('draft_read',{testId:pin.versionId});
+  if(cached)return cached;
   const stored=rows[0].published_snapshot;
   const validators={individualEnabled:false,allowWritten:true,validateOrdinary:q=>validate('QuestionWrite',{...q,expected_revision:0}),
     validateBlock:privateMixedBlock,validateFormula:mixedFormula,ownsAsset:()=>true};
   try{
     mixedTree(stored,()=>unavailable('question_format',{testId:pin.versionId}),()=>unavailable('question_format',{testId:pin.versionId}),true);
     if(mixedBytes(stored)>MIXED_BYTES+4096)unavailable('question_format',{testId:pin.versionId});
-    return {snapshot:readMixedExamPublication(stored,pin,validators),validators};
+    const checked={snapshot:readMixedExamPublication(stored,pin,validators),validators};
+    if(checkedPublications.size>=20)checkedPublications.delete(checkedPublications.keys().next().value);
+    checkedPublications.set(key,checked);
+    return checked;
   }catch{return unavailable('question_format',{testId:pin.versionId});}
 }
