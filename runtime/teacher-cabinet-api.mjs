@@ -59,6 +59,14 @@ async function inDomainRole(tx,work) {
   await tx.client.query({text:"SELECT set_config('role',$1,true)",values:[initial]});
   return value;
 }
+/** Worker and database clocks are separate integer clocks; live, the database often
+ * runs a few milliseconds ahead of the Worker, which made every student pilot read
+ * fail with 401 SESSION_REVOKED. The later of the two governs expiry, so a session
+ * is never extended; a missing or invalid host clock still refuses. */
+export function studentCommitAllowed({completed,host,database,expiry}) {
+  if (completed!==true||!Number.isSafeInteger(host)||host<0||!Number.isSafeInteger(database)||!Number.isSafeInteger(expiry)) return false;
+  return Math.max(host,database)<expiry;
+}
 async function studentTransaction(options,pool,request,operation) {
   const token=bearer(request),digest=await proofHash(token);
   let expiry=0,checked=0,completed=false;
@@ -66,8 +74,7 @@ async function studentTransaction(options,pool,request,operation) {
     prepare:async client=>[(await locateStudentAccessOnClient(client,digest)).personId],
     beforeCommit:()=>{
       request.signal.throwIfAborted();
-      const now=options.verifier.now();
-      if (!completed||!Number.isSafeInteger(now)||now>=expiry||now<checked) fail('SESSION_REVOKED',401);
+      if (!studentCommitAllowed({completed,host:options.verifier.now(),database:checked,expiry})) fail('SESSION_REVOKED',401);
     },
   },async tx=>{
     const personId=tx.personIds[0];
