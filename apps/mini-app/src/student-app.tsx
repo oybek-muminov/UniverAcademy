@@ -15,6 +15,10 @@ type StudentAppProps = {
   onEnter?: () => Promise<void>; onLogout?: () => Promise<void>; demoControls?: ReactNode;
   onDeleteAccount?: () => void; deletionBusy?: boolean; stagingPilot?:boolean;
 };
+export type GroupSummary = {group:string; fresh:number; done:number; average:number|null};
+const initials = (first?:string, last?:string) => ((first?.[0] ?? '') + (last?.[0] ?? '')).toUpperCase() || 'U';
+const profileIcon = <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.9" strokeLinecap="round" aria-hidden="true"><circle cx="12" cy="8" r="4"/><path d="M4 21c1-4.2 4.2-6.5 8-6.5s7 2.3 8 6.5"/></svg>;
+
 export function StudentApp(props: StudentAppProps) {
   const { studentFlow } = props;
   const s = useSyncExternalStore(studentFlow.subscribe, studentFlow.snapshot, studentFlow.snapshot);
@@ -30,6 +34,7 @@ function StudentCabinet({ studentFlow: flow, state: s, mode, onEnter, onLogout, 
   const [questionIndex, setQuestionIndex] = useState(0);
   const [seconds, setSeconds] = useState(0);
   const [confirmation, setConfirmation] = useState<'start' | 'submit' | 'questions' | null>(null);
+  const [summary, setSummary] = useState<GroupSummary | null>(null);
   const dialog = useRef<HTMLDialogElement>(null);
   const firstName = useRef<HTMLInputElement>(null);
   const lastName = useRef<HTMLInputElement>(null);
@@ -91,17 +96,20 @@ function StudentCabinet({ studentFlow: flow, state: s, mode, onEnter, onLogout, 
       {!s.exams.length && !groupAssignments && (s.failure
         ? <section className="card"><h2>Testlar ro‘yxati yangilanmadi</h2><p>Ulanish yoki ruxsat bilan muammo bo‘ldi, shuning uchun ro‘yxat ko‘rsatilmayapti. Pastdagi tugma bilan qayta yuklang.</p></section>
         : <section className="card"><h2>Hozircha test yo‘q</h2><p>Guruh testiga o‘qituvchi yoki administrator biriktiradi.</p></section>)}
-      <button className="text-button" disabled={s.busy} onClick={() => void (pilot ? flow.enter() : flow.showExams())}>Testlar ro‘yxatini yangilash</button>
+      {!groupAssignments && <button className="text-button" disabled={s.busy} onClick={() => void (pilot ? flow.enter() : flow.showExams())}>Testlar ro‘yxatini yangilash</button>}
     </>;
   }
 
   return <main className={`shell${testing ? ' test-shell' : ''}`}>
-    {!testing && <><header className="brand"><span className="brand-mark" aria-hidden="true">U</span>
-      <span className="account-name">{[s.student?.firstName, s.student?.lastName].filter(Boolean).join(' ') || 'UniverAcademy'}<small>O‘quvchi kabineti</small></span>
-      {s.student && <button className="dashboard-button" aria-pressed={dashboard} disabled={s.busy || deletionBusy} onClick={() => { if (dashboard) { setDashboardPerson(null); void flow.showExams(); } else setDashboardPerson(s.student!.person); }}>{dashboard ? 'Testlar' : 'Dashboard'}</button>}{mode !== 'telegram' && <span className="demo-badge">Lokal namuna</span>}</header>
+    {!testing && <><header className="student-hero"><div className="brand"><span className="brand-mark" aria-hidden="true">{initials(s.student?.firstName, s.student?.lastName)}</span>
+      <span className="account-name">{[s.student?.firstName, s.student?.lastName].filter(Boolean).join(' ') || 'UniverAcademy'}<small>{summary?.group ? summary.group + ' guruhi' : 'O‘quvchi kabineti'}</small></span>
+      {s.student && <button className="dashboard-button" aria-pressed={dashboard} aria-label={dashboard ? undefined : 'Profil'} disabled={s.busy || deletionBusy} onClick={() => { if (dashboard) { setDashboardPerson(null); void flow.showExams(); } else setDashboardPerson(s.student!.person); }}>{dashboard ? 'Testlar' : profileIcon}</button>}{mode !== 'telegram' && <span className="demo-badge">Lokal namuna</span>}</div>
     {mode !== 'telegram' && <p className="sample-notice">{mode === 'local_fixture' ? 'Mahalliy sintetik sinov. Haqiqiy o‘quvchi yoki Telegram hisobidan foydalanmang.' : 'Bu sinov interfeysi. Telegram va haqiqiy test xizmatiga ulanmagan. Sahifa yangilansa namuna boshidan boshlanadi.'}</p>}
-    <section className="page-heading">
-      <h1 ref={focusTarget} tabIndex={-1}>{dashboard ? 'Dashboard' : title}</h1></section></>}
+    <h1 ref={focusTarget} tabIndex={-1}>{dashboard ? 'Profil' : title}</h1>
+    {summary && !dashboard && s.screen === 'exams' && <div className="hero-stats">
+      <div><strong>{summary.fresh}</strong><span>Yangi</span></div>
+      <div><strong>{summary.done}</strong><span>Yakunlangan</span></div>
+      <div><strong>{summary.average === null ? '—' : summary.average + '%'}</strong><span>O‘rtacha</span></div></div>}</header></>}
     {s.notice && <div className="notice" role="alert">{s.notice}</div>}
     {s.failure && ['exams', 'attempt', 'lifecycle'].includes(s.screen) && <button className="text-button" disabled={s.busy}
       onClick={() => void (s.screen === 'exams' ? flow.showExams() : flow.reconcile())}>Holatni qayta tekshirish</button>}
@@ -125,7 +133,7 @@ function StudentCabinet({ studentFlow: flow, state: s, mode, onEnter, onLogout, 
     </form>}
 
     {s.screen === 'exams' && (pilot && s.student && (s.student.activeGroupId || readStagingInvite()) ?
-      <Suspense fallback={ordinaryExams()}><StagingStudentPanel key={s.student.person} port={pilot} person={s.student.person}
+      <Suspense fallback={ordinaryExams()}><StagingStudentPanel key={s.student.person} port={pilot} person={s.student.person} onSummary={setSummary}
         takeEntryDashboard={() => flow.port.takeEntryDashboard?.(s.exams, s.student!.person)}
         ordinaryExams={ordinaryExams} onJoined={()=>flow.enter()} onAuthLost={()=>flow.fail(new StudentFailure('auth','FRESH_LAUNCH_REQUIRED'))}/>
       </Suspense> : ordinaryExams())}

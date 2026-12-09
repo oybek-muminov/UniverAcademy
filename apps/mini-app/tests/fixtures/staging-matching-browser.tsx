@@ -80,10 +80,12 @@ async function until<T>(read:()=>T|false|null|undefined,label:string,limit=6500)
 const button=(name:string)=>Array.from(document.querySelectorAll('button')).find(x=>x.textContent===name&&!x.disabled);
 async function press(label:string) {(await until(()=>button(label),label)).click();}
 const find=(needle:string)=>document.body.innerText.includes(needle);
-const selects=()=>Array.from(document.querySelectorAll<HTMLSelectElement>('.matching-exam-item select'));
+const rows=()=>Array.from(document.querySelectorAll<HTMLFieldSetElement>('.matching-exam-item'));
+const picked=(row:HTMLFieldSetElement)=>choices.find(c=>c.label===row.querySelector('[aria-checked="true"]')?.textContent)?.id??'';
 async function select(i:number,id:string){
-  const el=await until(()=>{const x=selects()[i];return x&&!x.closest('fieldset')?.disabled?x:null;},'enabled select');
-  el.value=id;el.dispatchEvent(new Event('change',{bubbles:true}));
+  const row=await until(()=>{const x=rows()[i];return x&&!x.disabled?x:null;},'enabled answer row');
+  const label=choices.find(c=>c.id===id)!.label;
+  Array.from(row.querySelectorAll('button')).find(b=>b.textContent===label)!.click();
   await until(()=>answers.some(x=>x.item_id===items[i].id&&x.choice_id===id),'confirmed selection');
 }
 // The question map shows only on the last page, so tests walk there with "Keyingi".
@@ -101,20 +103,20 @@ async function check(){
   assert(large.getBoundingClientRect().width<=innerWidth,'wide graph overflows viewport');
   assert(document.querySelectorAll('img[alt="Umumiy F(x) grafigi"]').length===1,'duplicated graph');
   assert(document.querySelectorAll('.matching-exam-choices li').length===6,'shared A–F choices missing');
-  assert(selects().length===3,'wrong number of answer fields');
+  assert(rows().length===3&&rows().every(r=>r.querySelectorAll('button').length===6),'wrong number of answer rows');
   assert(document.documentElement.scrollWidth<=innerWidth,'horizontal overflow');
   await select(0,choices[0].id);await select(1,choices[0].id);
   await until(()=>find('2 / 35 javob'),'independent repeated A');
   mount(2);await press('Testni davom ettirish');await until(()=>button('Keyingi'),'resumed exam');await toLast();
   const over=await until(()=>Array.from(document.querySelectorAll('nav button')).find(x=>x.textContent==='33\u201335'),'resume page');
   (over as HTMLButtonElement).click();
-  await until(()=>selects().length===3,'resumed answers');
-  assert(selects().map(x=>x.value).join(',')===[choices[0].id,choices[0].id,''].join(','),'wrong resumed choices');
+  await until(()=>rows().length===3,'resumed answers');
+  assert(rows().map(picked).join(',')===[choices[0].id,choices[0].id,''].join(','),'wrong resumed choices');
   await press('Testni yakunlash');await press('Yakunlash');
-  await until(()=>find('2.0 / 35.0')&&find('Test natijasi'),'confirmed result');
+  await until(()=>find('2 / 35')&&find('Test yakunlandi'),'confirmed result');
   assert(!document.querySelector('.matching-exam-block'),'terminal questions still visible');
   status='available';answers=[];expires=true;mount(3);await press('Testni boshlash');await press('Boshlash');
-  await until(()=>find('Test natijasi')&&status==='expired','automatic expiry');
+  await until(()=>find('Test yakunlandi')&&status==='expired','automatic expiry');
   assert(!events.includes('client-calculated-score'),'unexpected local scoring');
   ordinaryMode=true;status='available';mount(4);await press('Testni boshlash');await press('Boshlash');
   await until(()=>find('0 / 1'),'ordinary screen');

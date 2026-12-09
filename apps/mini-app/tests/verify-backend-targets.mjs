@@ -826,6 +826,8 @@ const TEACHER_GLASS_DESIGN_SHA256 = '1650e2b5015d713bca0c5853fd891b5eab4a1f29c48
 applySourceTransition('teacher-glass-design-overlay.json', TEACHER_GLASS_DESIGN_SHA256, '632da43c3993454290944804dac44a6cc249b465', 'TEACHER_GLASS_DESIGN');
 const STUDENT_TEST_WINDOW_SHA256 = 'a094a4da79e77aea4bc5826c7f92996df2c38dad28845d739485cba095a7c551';
 applySourceTransition('student-test-window-overlay.json', STUDENT_TEST_WINDOW_SHA256, '60368c43632dfda083d0404d830549ef0e3b2403', 'STUDENT_TEST_WINDOW');
+const STUDENT_CABINET_B_SHA256 = '5858037aceb404d32bdd5dd3737414ff299594ac09ef10f4d9a35920df766d03';
+applySourceTransition('student-cabinet-b-overlay.json', STUDENT_CABINET_B_SHA256, '6855cefb9f2799289e0d18e72a9d9be4e5ec9e49', 'STUDENT_CABINET_B');
 for (const file of selected.values()) {
   const bytes = readTarget(file.path);
   if (currentRuntimePaths.includes(file.path)) {

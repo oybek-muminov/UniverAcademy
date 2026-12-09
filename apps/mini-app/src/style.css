@@ -170,3 +170,70 @@ dialog h2 { margin-top: 0; }
 .exam-missing { display: flex; flex-wrap: wrap; gap: 8px; padding: 14px; border-radius: 16px; background: #fffaf2; border: 1px solid #f3dcb7; }
 .exam-missing p { flex-basis: 100%; margin: 0; color: #7a4a0c; font-weight: 600; font-size: .85rem; }
 .exam-missing button { min-width: 44px; min-height: 40px; padding: 0 12px; white-space: nowrap; background: #fff7ea; color: #7a4a0c; border: 1.5px solid #e3b26b; }
+
+/* O‘quvchi kabineti (B varianti): to‘q yashil sarlavha, test kartalari, bitta aniq tugma. */
+.student-hero { margin: -24px -22px 20px; padding: max(22px, env(safe-area-inset-top)) 18px 24px; background: #173f32; color: #fff; border-radius: 0 0 28px 28px; display: grid; gap: 18px; }
+.student-hero .brand { gap: 12px; letter-spacing: 0; }
+.student-hero .brand-mark { width: 42px; height: 42px; flex: none; border-radius: 13px; background: #8cc9a2; color: #0c2a1d; font-size: .95rem; font-weight: 700; }
+.student-hero .account-name { flex: 1; min-width: 0; font-weight: 600; overflow-wrap: anywhere; }
+.student-hero .account-name small { color: #cfe3d6; font-size: .78rem; letter-spacing: 0; font-weight: 500; }
+.student-hero .dashboard-button { flex: none; display: grid; place-items: center; min-width: 44px; min-height: 44px; padding: 0 12px; border-radius: 999px; background: rgb(255 255 255 / 12%); color: #fff; border: 0; }
+.student-hero .dashboard-button:not(:disabled):hover { background: rgb(255 255 255 / 20%); }
+.student-hero h1 { color: #fff; font-size: 1.75rem; letter-spacing: -.02em; }
+.student-hero .demo-badge { margin-left: 0; }
+.hero-stats { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 10px; }
+.hero-stats div { display: grid; gap: 2px; padding: 12px; border-radius: 16px; background: rgb(255 255 255 / 10%); }
+.hero-stats strong { font-size: 1.35rem; }
+.hero-stats span { font-size: .75rem; color: #cfe3d6; }
+@media (max-width: 400px) { .student-hero { margin: -20px -16px 18px; } }
+.group-tests { display: grid; gap: 12px; margin-bottom: 18px; }
+.group-tests > p[role=status]:empty { display: none; }
+.section-head { display: flex; align-items: center; justify-content: space-between; gap: 12px; }
+.section-head h2 { margin: 0; font-size: 1.05rem; }
+.refresh-button { margin-left: auto; display: inline-flex; align-items: center; gap: 6px; min-height: 40px; padding: 0 12px; background: #fff; color: #173f32; border: 1px solid #d3ddd6; font-size: .85rem; }
+.test-card { display: grid; gap: 14px; padding: 16px; background: #fff; border: 1px solid #e2e8e3; border-radius: 20px; box-shadow: 0 1px 2px rgb(16 40 28 / 4%), 0 6px 18px rgb(16 40 28 / 5%); }
+.test-card h3 { margin: 0; font-size: 1rem; line-height: 1.35; overflow-wrap: anywhere; }
+.test-card > button { width: 100%; }
+.test-card-top { display: flex; align-items: center; gap: 12px; }
+.test-card-top > div { flex: 1; min-width: 0; display: grid; gap: 3px; }
+.test-card-top > div span { font-size: .8rem; color: #4a5d52; }
+.test-tile { flex: none; width: 48px; height: 48px; border-radius: 14px; display: grid; place-items: center; }
+.test-tile.new { background: #dcefe2; color: #1f7449; }
+.test-tile.done, .test-tile.wait { background: #eef1ef; color: #4a5d52; }
+.badge { flex: none; padding: 4px 9px; border-radius: 999px; background: #eef1ef; color: #3d4a43; font-size: .72rem; font-weight: 600; white-space: nowrap; }
+.badge.new { background: #1f7449; color: #fff; }
+.badge.going { background: #fff1e0; color: #8a4b06; }
+.card-score { flex: none; font-size: 1.1rem; color: #173f32; }
+.score-bar { display: block; height: 6px; border-radius: 999px; background: #e3ebe5; overflow: hidden; }
+.score-bar span { display: block; height: 100%; border-radius: inherit; background: #2f8f5b; }
+.card-note, .empty-note { margin: 0; font-size: .85rem; }
+.start-facts { margin: 14px 0 0; display: grid; }
+.start-facts div { display: grid; gap: 2px; padding: 10px 0; border-top: 1px solid #edf1ee; }
+.start-facts div:last-child { border-bottom: 1px solid #edf1ee; }
+.start-facts dt { font-size: .8rem; color: #4a5d52; }
+.start-facts dd { margin: 0; font-weight: 650; overflow-wrap: anywhere; }
+.result-screen { display: grid; gap: 14px; text-align: center; }
+.result-kicker { margin: 0; font-size: .85rem; }
+.result-screen h2 { margin: 0; font-size: 1.3rem; }
+.result-card { display: grid; justify-items: center; gap: 18px; padding: 26px 20px; background: #fff; border: 1px solid #e2e8e3; border-radius: 28px; }
+.result-ring { position: relative; width: 200px; height: 200px; }
+.result-ring svg { width: 100%; height: 100%; transform: rotate(-90deg); }
+.result-ring circle { fill: none; stroke: #dcefe2; stroke-width: 16; }
+.result-ring .result-ring-fill { stroke: #1f7449; stroke-linecap: round; animation: ring-fill 1.2s cubic-bezier(.2,.7,.2,1) both; }
+@keyframes ring-fill { from { stroke-dashoffset: 502.7; } }
+.result-ring > div { position: absolute; inset: 0; display: grid; place-content: center; gap: 2px; }
+.result-ring strong { font-size: 2.6rem; letter-spacing: -.03em; color: #0f1f17; }
+.result-ring span { font-size: .85rem; color: #4a5d52; }
+.result-facts { width: 100%; display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px; }
+.result-facts div { display: grid; gap: 4px; padding: 14px; border-radius: 18px; background: #f4f7f5; text-align: left; }
+.result-facts span { font-size: .8rem; color: #4a5d52; }
+.result-facts strong { font-size: 1.3rem; }
+@media (prefers-reduced-motion: reduce) { .result-ring .result-ring-fill { animation: none; } }
+/* Moslashtirish: savol ostida darhol A–F qatori; sig‘masa yonga suriladi. */
+.exam-card .matching-exam-choices { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 4px 14px; padding: 12px 14px; border-radius: 14px; background: #f4f7f5; }
+.exam-card .matching-exam-choices li { margin: 0; }
+.exam-card .matching-exam-item { margin: 0; padding-top: 14px; border-top: 1px solid #edf1ee; }
+.exam-card .matching-exam-item legend { float: left; width: 100%; margin-bottom: 10px; font-size: 1rem; }
+.matching-picks { clear: both; display: flex; gap: 8px; overflow-x: auto; padding: 2px 2px 14px; }
+.matching-picks button { flex: none; width: 44px; min-height: 44px; padding: 0; border-radius: 12px; background: #fff; color: #33463b; border: 1.5px solid #d3ddd6; font-weight: 700; }
+.matching-picks button.on { background: #1f7449; border-color: #1f7449; color: #fff; }

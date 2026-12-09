@@ -112,9 +112,9 @@ test('topshirilgandan keyin ro‘yxatni yangilash uzilsa ham natija ekranda qola
   await begin();
   document.querySelector('input[type=radio]').click();await until(()=>!text().includes('saqlanmoqda'));
   await click('Testni yakunlash');await click('Yakunlash');
-  await until(()=>text().includes('100.00%'));
+  await until(()=>text().includes('100%'));
   await until(()=>text().includes('Natija saqlandi'));
-  assert(text().includes('100.00%'));
+  assert(text().includes('100%'));
 });
 
 test('ruxsat yo‘qolsa test yashiriladi, sababi aytiladi va haqiqiy holat qayta o‘qiladi',async t=>{
