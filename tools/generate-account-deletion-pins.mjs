@@ -65,6 +65,7 @@ const transitions = [
   readPinned(manifests+'teacher-matching-preview-overlay.json', /const MATCHING_DRAFT_PREVIEW_SHA256 = '([a-f0-9]{64})';/),
   readPinned(manifests+'teacher-unified-assessment-overlay.json', /const UNIFIED_ASSESSMENT_SHA256 = '([a-f0-9]{64})';/),
   readPinned(manifests+'local-work-merge-20261208-overlay.json', /const LOCAL_WORK_MERGE_SHA256 = '([a-f0-9]{64})';/),
+  readPinned(manifests+'telegram-silent-renew-overlay.json', /const SILENT_RENEW_SHA256 = '([a-f0-9]{64})';/),
 ].map(release => new Map(release.files.map(file => [file.path,file])));
 const previousFiles = new Map(previous.files.map(file => [file.path, file]));
 const rows = [];

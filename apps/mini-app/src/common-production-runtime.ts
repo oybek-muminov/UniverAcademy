@@ -29,6 +29,7 @@ export function readCommonEntryConfig(env: Readonly<Record<string, unknown>>, pa
     telegramClerkRecovery: env.VITE_TELEGRAM_CLERK_RECOVERY === 'true',
     telegramMobileRecoveryGoogle: env.VITE_TELEGRAM_MOBILE_RECOVERY_GOOGLE === 'true',
     telegramInAppRecovery: env.VITE_TELEGRAM_IN_APP_RECOVERY === 'true',
+    telegramSilentRenew: env.VITE_TELEGRAM_SILENT_RENEW === 'true',
     telegramBrowserLink: readTelegramLoginConfig(env, config.appOrigin) });
 }
 export type CommonEntryConfig = ReturnType<typeof readCommonEntryConfig>;
