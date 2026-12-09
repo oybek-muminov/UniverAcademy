@@ -481,6 +481,8 @@ test('classroom workflow with restricted logins and the captured PostgreSQL cata
     assert.equal((await good(teacher.dashboard())).assignments.find(a=>a.id===scheduled.id).closesAt,scheduled.closesAt);
     const scheduledRow=(await good(student.dashboard())).assignments.find(a=>a.id===scheduled.id);
     assert.equal(scheduledRow.status,'scheduled');assert.equal(scheduledRow.opensAt,startsAt);
+    assert.equal(scheduledRow.durationSeconds,300);assert.equal(scheduledRow.questionCount,1);
+    assert(!('durationSeconds' in (await good(teacher.dashboard())).assignments.find(a=>a.id===scheduled.id)));
     const attemptKey=randomUUID();
     const start=()=>student.command('startAttempt',{assignmentId:scheduled.id},attemptKey);
     await rejected(start(),409);

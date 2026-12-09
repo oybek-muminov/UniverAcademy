@@ -84,22 +84,22 @@ test('normal ready StudentApp accepts a scoped invitation and saves and submits 
   await click('Testni yakunlash');assert(!seen.includes('submitAttempt'));
   assert(document.querySelector('[aria-label="2-savolga qaytish"]'),'unanswered questions are listed');
   await click('Testga qaytish');assert(!seen.includes('submitAttempt'));await click('Testni yakunlash');await click('Yakunlash');
-  await until(()=>document.body.textContent.includes('100.00%'));
+  await until(()=>document.body.textContent.includes('100%'));
   assert(!document.body.textContent.includes('Sinov hisobiga'));
   await click('Kabinetga qaytish');
   dashboardReply=()=>Response.json({data:{...data,person_id:'another',group:{...group,name:'Begona guruh'}}});
-  await click('Guruhni yangilash');await until(()=>document.body.textContent.includes(overlap.title));
+  await click('Yangilash');await until(()=>document.body.textContent.includes(overlap.title));
   assert(!document.body.textContent.includes('Begona guruh'));
   assert(!button('Testni boshlash'));
   // An ID-enrolled student discovers the group directly, without the invitation in the URL.
   dashboardReply=()=>Response.json({data});
-  await click('Guruhni yangilash');
+  await click('Yangilash');
   await until(()=>document.body.textContent.includes('Guruh testlari'));
   assert(!document.body.textContent.includes(overlap.title));
   assert(document.body.textContent.includes(ordinary.title));
   // Removing membership drops group content and restores overlapping ordinary exam IDs.
   dashboardReply=()=>Response.json({data:{...data,group:null}});
-  await click('Guruhni yangilash');
+  await click('Yangilash');
   await until(()=>document.body.textContent.includes(overlap.title));
   assert(!document.body.textContent.includes('Guruhim'));
   assert(!document.body.textContent.includes('Harakat'));

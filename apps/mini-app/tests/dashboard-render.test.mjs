@@ -14,13 +14,13 @@ test('cabinet header and dashboard render accessible controls without placeholde
   flow.patch({student,screen:'exams'});
   const html=renderToStaticMarkup(createElement(StudentApp,{studentFlow:flow,mode:'telegram'}));
   assert.match(html,/Namuna O‘quvchi/);
-  assert.match(html,/>Dashboard<\/button>/);
+  assert.match(html,/aria-label="Profil"/);
   assert.doesNotMatch(html,/Salom,|Tez kunda/);
   flow.patch({student: {...student, staffCabinet:'teacher'}});
   const teacherHtml = renderToStaticMarkup(createElement(StudentApp,{studentFlow:flow,mode:'telegram'}));
   assert.match(teacherHtml, /O‘qituvchi kabineti/);
   assert.match(teacherHtml, /href="https:\/\/ustoz\.univeracademy\.uz\/"/);
-  assert.doesNotMatch(teacherHtml, /Mening testlarim|Dashboard<\/button>/);
+  assert.doesNotMatch(teacherHtml, /Mening testlarim|aria-label="Profil"/);
   const panel=renderToStaticMarkup(createElement(AccountDashboard,{student,flow,busy:false,onLogout:async()=>{},onDeleteAccount(){}}));
   assert.match(panel,/UniverAcademy ID: 0000000001</);
   assert.match(panel,/dashboard-first-name/);

@@ -10,7 +10,13 @@ import {isTransient,failureOutcome,remainingSeconds,resyncDelay,clockText} from 
 import {renderBlocks} from './rich-blocks.mjs';
 import {asFailure, createOperationJournal, failureMessage, StudentFailure} from './transport.ts';
 import './rich-blocks.css';
+import type {GroupSummary} from './student-app.tsx';
 
+// "15.0" → "15"; fractional points keep their digits.
+const points = (value:string) => String(Number(value));
+const testIcon = <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.9" strokeLinecap="round" strokeLinejoin="round"><path d="M14 3H6.5A1.5 1.5 0 0 0 5 4.5v15A1.5 1.5 0 0 0 6.5 21h11a1.5 1.5 0 0 0 1.5-1.5V8z"/><path d="M14 3v5h5M8.5 13h7M8.5 17h5"/></svg>;
+const doneIcon = <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round"><path d="m5 12 5 5 9-10"/></svg>;
+const refreshIcon = <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d="M20 11a8 8 0 1 0-2.3 5.7"/><path d="M20 4v7h-7"/></svg>;
 function Rich({blocks,port}:{blocks:QuestionBlock[];port:StagingStudentPort}) {
   const host = useRef<HTMLSpanElement>(null);
   useEffect(() => {
@@ -29,16 +35,17 @@ function MatchingPage({question,first,answers,disabled,port,selected}:{
   return <section className="matching-exam-block" aria-label={'Moslashtirish savollari '+first+' dan '+(first+question.items.length-1)+' gacha'}>
     <h3>{first}&ndash;{first+question.items.length-1}. Moslashtiring</h3>
     <Rich blocks={question.prompt_blocks} port={port}/>
-    <p>Har bir savolga {question.choices[0].label}&ndash;{question.choices.at(-1)?.label} variantlaridan birini tanlang. Bir variant bir necha marta tanlanishi mumkin.</p>
+    <p>Har bir savolga {question.choices[0].label}&ndash;{question.choices.at(-1)?.label} variantlaridan birini bosing. Bir variant bir necha marta tanlanishi mumkin.</p>
     <ol className="matching-exam-choices" aria-label={'Umumiy '+question.choices[0].label+'-'+question.choices.at(-1)?.label+' variantlari'}>
       {question.choices.map(choice=><li key={choice.id}><strong>{choice.label}.</strong> <Rich blocks={choice.blocks} port={port}/></li>)}
     </ol>
     {question.items.map((item,i)=><fieldset className="matching-exam-item" key={item.id} disabled={disabled}>
       <legend>{first+i}. <Rich blocks={item.prompt_blocks} port={port}/></legend>
-      <label>{first+i}-savol javobi <select value={label(item.id)} onChange={e=>selected(item.id,e.currentTarget.value||null)}>
-        <option value="">Javobsiz</option>
-        {question.choices.map(choice=><option key={choice.id} value={choice.id}>{choice.label}</option>)}
-      </select></label>
+      <div className="matching-picks" role="radiogroup" aria-label={(first+i)+'-savol javobi'}>
+        {question.choices.map(choice=>{const on=label(item.id)===choice.id;
+          return <button type="button" role="radio" key={choice.id} aria-checked={on} className={on?'on':undefined}
+            onClick={()=>selected(item.id,on?null:choice.id)}>{choice.label}</button>;})}
+      </div>
     </fieldset>)}
   </section>;
 }
@@ -81,8 +88,8 @@ const messages: Record<string,string> = {
   EXAM_ACCESS_REVOKED:'Bu testga kirish huquqingiz yopilgan.',
   NOT_FOUND:'Test topilmadi. Ro‘yxat qayta o‘qiladi.',
 };
-export default function StagingStudentPanel({port,person,onAuthLost,onJoined,ordinaryExams,takeEntryDashboard}:{
-  takeEntryDashboard?(): EntryGroupDashboard | undefined;
+export default function StagingStudentPanel({port,person,onAuthLost,onJoined,ordinaryExams,takeEntryDashboard,onSummary}:{
+  takeEntryDashboard?(): EntryGroupDashboard | undefined; onSummary?(summary:GroupSummary|null):void;
   port:StagingStudentPort;person:string;onAuthLost():void;onJoined():Promise<void>;ordinaryExams(groupAssignments?:ReadonlySet<string>):ReactNode;
 }) {
   const [dashboard,setDashboard] = useState<PilotDashboard|null>(null);
@@ -163,6 +170,16 @@ export default function StagingStudentPanel({port,person,onAuthLost,onJoined,ord
     catch (error) { if (mounted.current) fail(error); }
     finally { lock.current = false; if (mounted.current) setBusy(false); }
   }
+  // The header above the list shows the group name and these counts; the panel owns the data.
+  useEffect(() => {
+    if (!onSummary) return;
+    if (!dashboard || dashboard.group?.status !== 'active') { onSummary(null); return; }
+    const scores = dashboard.results.map(row => Number(row.percentage)).filter(Number.isFinite);
+    onSummary({group:dashboard.group.name, done:dashboard.results.length,
+      fresh:dashboard.assignments.filter(row => row.status === 'available' || row.status === 'in_progress').length,
+      average:scores.length ? Math.round(scores.reduce((sum,n) => sum+n, 0)/scores.length) : null});
+    return () => onSummary(null);
+  },[dashboard,onSummary]);
   useEffect(() => {
     mounted.current = true;
     void run(() => refresh(takeEntryDashboard?.()));
@@ -371,8 +388,19 @@ export default function StagingStudentPanel({port,person,onAuthLost,onJoined,ord
       </div></div>}
     </div>;
   }
-  if (result) return <section className="card">{feedback}<h2>Test natijasi</h2><p>{result.title}</p><p>{result.earned} / {result.maximum} ball · {result.percentage}%</p>
-    <button disabled={busy} onClick={()=>void run(refresh)}>Kabinetga qaytish</button></section>;
+  if (result) {
+    const percent = Math.max(0, Math.min(100, Number(result.percentage) || 0)), shown = Math.round(percent);
+    return <section className="result-screen">{feedback}
+      <p className="result-kicker">Test yakunlandi</p><h2>{result.title}</h2>
+      <div className="result-card">
+        <div className="result-ring"><svg viewBox="0 0 200 200" role="img" aria-label={'Natija: '+shown+' foiz'}>
+          <circle cx="100" cy="100" r="80"/><circle className="result-ring-fill" cx="100" cy="100" r="80" strokeDasharray="502.7" strokeDashoffset={502.7*(1-percent/100)}/></svg>
+          <div><strong>{shown}%</strong><span>natija</span></div></div>
+        <div className="result-facts"><div><span>To‘plangan ball</span><strong>{points(result.earned)} / {points(result.maximum)}</strong></div>
+          <div><span>Natija</span><strong>{shown}%</strong></div></div>
+      </div>
+      <button className="primary" disabled={busy} onClick={()=>void run(refresh)}>Kabinetga qaytish</button></section>;
+  }
   const grouped = dashboard?.group?.status === 'active';
   if (!grouped && !invite && !previouslyGrouped) return <>{notice && feedback}{ordinaryExams()}</>;
   const assignedAttempts = new Set(dashboard?.assignments.map(exam => exam.attemptId));
@@ -381,9 +409,16 @@ export default function StagingStudentPanel({port,person,onAuthLost,onJoined,ord
     const id = row.attemptId;
     if (id !== undefined && !resultByAttempt.has(id)) resultByAttempt.set(id, row);
   }
-  return <><section className="card">{feedback}<h2>Guruhim</h2>
-    {dashboard && <><p>{dashboard.group?.name ?? 'Hozircha guruhga biriktirilmagansiz.'}</p>
-      {invite && <button disabled={busy} onClick={()=>void run(async()=>{
+  const facts = (exam:PilotDashboard['assignments'][number]) => [exam.questionCount && exam.questionCount+' savol',
+    exam.durationSeconds && Math.round(exam.durationSeconds/60)+' daqiqa'].filter(Boolean).join(' · ');
+  const card = (key:string, title:string, meta:string, badge:ReactNode, body:ReactNode, tone:'new'|'done'|'wait') =>
+    <article className="test-card" key={key}>
+      <div className="test-card-top"><span className={'test-tile '+tone} aria-hidden="true">{tone==='done'?doneIcon:testIcon}</span>
+        <div><h3>{title}</h3>{meta && <span>{meta}</span>}</div>{badge}</div>
+      {body}</article>;
+  return <><section className="group-tests">{feedback}
+    {dashboard && !grouped && <article className="test-card"><h3>{dashboard.group?.name ?? 'Hozircha guruhga biriktirilmagansiz.'}</h3>
+      {invite && <button className="primary" disabled={busy} onClick={()=>void run(async()=>{
         const group = await command('acceptInvite',{token:invite});
         const joined = await refresh();
         if (!mounted.current) return;
@@ -392,26 +427,36 @@ export default function StagingStudentPanel({port,person,onAuthLost,onJoined,ord
         if (!mounted.current) return;
         const url = new URL(location.href); url.searchParams.delete('invite'); history.replaceState(null,'',url);
         setInvite(null); setNotice('Siz «'+joined.group.name+'» guruhiga qo‘shildingiz.');
-      })}>Taklifni qabul qilish</button>}
-    </>}
-    {dashboard && grouped && <><h2>Guruh testlari</h2>
-      {!dashboard.assignments.length && <p>Hozircha sizga guruh testi tayinlanmagan.</p>}
+      })}>Taklifni qabul qilish</button>}</article>}
+    <div className="section-head">{dashboard && grouped && <h2>Guruh testlari</h2>}
+      <button className="refresh-button" disabled={busy} onClick={()=>void run(refresh)}>{refreshIcon}Yangilash</button></div>
+    {dashboard && grouped && <>
+      {!dashboard.assignments.length && <p className="empty-note">Hozircha sizga guruh testi tayinlanmagan.</p>}
       {dashboard.assignments.map(exam => {
         const result = exam.attemptId === null ? undefined : resultByAttempt.get(exam.attemptId);
-        return <section key={exam.id}><h3>{exam.title}</h3>
-        {exam.status==='scheduled' && exam.opensAt !== undefined ? <p>{openingLabel(exam.opensAt)}</p> :
-          exam.status==='closed' ? <p>Testni boshlash muddati tugagan.</p> :
-          exam.status==='available' ? <button disabled={busy} onClick={()=>setStartIntent(exam)}>Testni boshlash</button> :
-          exam.status==='in_progress' && exam.attemptId ? <button disabled={busy} onClick={()=>void run(async()=>adopt(await readAttempt(exam.attemptId!,exam.format),exam.title))}>Testni davom ettirish</button> :
-          result ? <button disabled={busy} onClick={()=>setResult(result)}>Natijani ko‘rish</button> :
-          <p>Test yakunlangan.</p>}</section>;
+        if (exam.status==='available') return card(exam.id,exam.title,facts(exam),<span className="badge new">Yangi</span>,
+          <button className="primary" disabled={busy} onClick={()=>setStartIntent(exam)}>Testni boshlash</button>,'new');
+        if (exam.status==='in_progress' && exam.attemptId) return card(exam.id,exam.title,facts(exam),<span className="badge going">Davom etmoqda</span>,
+          <button className="primary" disabled={busy} onClick={()=>void run(async()=>adopt(await readAttempt(exam.attemptId!,exam.format),exam.title))}>Testni davom ettirish</button>,'new');
+        if (exam.status==='scheduled' && exam.opensAt !== undefined) return card(exam.id,exam.title,facts(exam),<span className="badge">Kutilmoqda</span>,
+          <p className="card-note">{openingLabel(exam.opensAt)}</p>,'wait');
+        if (exam.status==='closed') return card(exam.id,exam.title,facts(exam),<span className="badge">Muddati tugagan</span>,
+          <p className="card-note">Testni boshlash muddati tugagan.</p>,'wait');
+        if (result) return card(exam.id,exam.title,facts(exam),<strong className="card-score">{Math.round(Number(result.percentage)||0)}%</strong>,
+          <><span className="score-bar"><span style={{width:Math.max(0,Math.min(100,Number(result.percentage)||0))+'%'}}/></span>
+          <button className="secondary" disabled={busy} onClick={()=>setResult(result)}>Natijani ko‘rish</button></>,'done');
+        return card(exam.id,exam.title,facts(exam),<span className="badge">Yakunlangan</span>,<p className="card-note">Test yakunlangan.</p>,'done');
       })}
       {dashboard.results.filter(row => row.attemptId === undefined || !assignedAttempts.has(row.attemptId)).map(row=>
-        <section key={row.attemptId}><h3>{row.title}</h3><button disabled={busy} onClick={()=>setResult(row)}>Natijani ko‘rish</button></section>)}</>}
-    <button disabled={busy} onClick={()=>void run(refresh)}>Guruhni yangilash</button></section>
+        card(row.attemptId ?? row.title ?? '',row.title ?? 'Guruh testi','',<strong className="card-score">{Math.round(Number(row.percentage)||0)}%</strong>,
+          <button className="secondary" disabled={busy} onClick={()=>setResult(row)}>Natijani ko‘rish</button>,'done'))}</>}
+    </section>
     {startIntent && dashboard && <div className="exam-modal"><div role="dialog" aria-modal="true" aria-labelledby="start-title">
       <h2 id="start-title">Testni boshlaysizmi?</h2>
-      <p>{startIntent.title}. Boshlashingiz bilan test vaqti ketadi va uni to‘xtatib bo‘lmaydi.</p>
+      <p>Boshlashingiz bilan vaqt ketadi va uni to‘xtatib bo‘lmaydi.</p>
+      <dl className="start-facts"><div><dt>Test nomi</dt><dd>{startIntent.title}</dd></div>
+        {startIntent.questionCount && <div><dt>Savollar soni</dt><dd>{startIntent.questionCount} ta</dd></div>}
+        {startIntent.durationSeconds && <div><dt>Beriladigan vaqt</dt><dd>{Math.round(startIntent.durationSeconds/60)} daqiqa</dd></div>}</dl>
       <div className="exam-modal-actions"><button className="secondary" disabled={busy} onClick={()=>setStartIntent(null)}>Ortga qaytish</button>
         <button className="primary" autoFocus disabled={busy} onClick={()=>void run(async()=>adopt(await (startIntent.format===MATCHING_FORMAT
           ?matchingCommand('startAttempt',{assignmentId:startIntent.id}):command('startAttempt',{assignmentId:startIntent.id})),startIntent.title))}>Boshlash</button></div>

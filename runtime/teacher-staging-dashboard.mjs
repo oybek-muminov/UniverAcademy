@@ -28,6 +28,8 @@ export async function expireVisible(tx,person,groupIds,teacher){
     if(before!==after)await persist.persist(locked,before,after);
   }
 }
+// PostgreSQL bigint arrives as text; only a whole positive number is passed on, anything else is left out.
+const positive=(key,value)=>{const n=Number(value);return value!==null&&Number.isSafeInteger(n)&&n>0?{[key]:n}:{};};
 export async function dashboard(tx,actor,matchingDashboard=false,assignmentReady=false){
   const base={role:actor.role,person_id:actor.personId,name:displayName(actor.profile)};
   if(actor.role==='owner'){
@@ -118,8 +120,14 @@ export async function dashboard(tx,actor,matchingDashboard=false,assignmentReady
   await expireVisible(tx,person,ids,teacher);
   const assignments=ids.length?await query(tx,`SELECT a.id,a.group_id "groupId",a.version_id "testId",d.title,
     a.record#>'{admission,opensAt}' AS "opensAt",a.record#>'{admission,closesAt}' AS "closesAt",a.record#>>'{reviewGate,timezone}' AS timezone,
-    a.record->'cancelled' AS cancelled,a.record->>'format' AS format,t.id "attemptId",t.body->>'status' AS status FROM ua_private.assignments a
-    JOIN ua_private.demos d ON d.id=a.demo_id LEFT JOIN ua_private.grants gr ON gr.assignment_id=a.id AND gr.person_id=$2
+    a.record->'cancelled' AS cancelled,a.record->>'format' AS format,t.id "attemptId",t.body->>'status' AS status,
+    COALESCE(CASE WHEN jsonb_typeof(a.record#>'{published,durationMs}')='number' THEN round((a.record#>>'{published,durationMs}')::numeric/1000) END,
+      CASE WHEN jsonb_typeof(v.published_snapshot->'duration_seconds')='number' THEN (v.published_snapshot->>'duration_seconds')::numeric END,
+      CASE WHEN jsonb_typeof(v.wire->'duration_seconds')='number' THEN (v.wire->>'duration_seconds')::numeric END)::bigint "durationSeconds",
+    COALESCE(CASE WHEN jsonb_typeof(v.published_snapshot->'question_count')='number' THEN (v.published_snapshot->>'question_count')::numeric::bigint END,(SELECT NULLIF(COALESCE(sum(CASE WHEN q.record->>'type'='matching' AND jsonb_typeof(q.record#>'{group,items}')='array'
+      THEN jsonb_array_length(q.record#>'{group,items}') ELSE 1 END),0),0)::bigint FROM ua_private.draft_questions q WHERE q.version_id=a.version_id)) "questionCount"
+    FROM ua_private.assignments a
+    JOIN ua_private.demos d ON d.id=a.demo_id LEFT JOIN ua_private.test_versions v ON v.id=a.version_id LEFT JOIN ua_private.grants gr ON gr.assignment_id=a.id AND gr.person_id=$2
     LEFT JOIN ua_private.memberships m ON m.person_id=gr.person_id LEFT JOIN ua_private.exam_series es ON es.person_id=$2 AND es.demo_id=a.demo_id
     LEFT JOIN ua_private.attempts t ON t.id=es.current_attempt_id AND t.assignment_id=a.id
     WHERE a.group_id=ANY($1::uuid[]) AND ($3::boolean OR(gr.rostered AND m.active AND m.epoch=gr.grant_epoch)) ORDER BY a.id`,[ids,person,teacher]):[];
@@ -131,7 +139,8 @@ export async function dashboard(tx,actor,matchingDashboard=false,assignmentReady
     percentage:candidateHalfUp2(decodeRatio(exact_result.percentage))}));
   if(!teacher)return {...base,univeracademy_id:actor.cabinetId,group:groups.length?groupView(groups[0]):null,serverNow:tx.now,
     assignments:assignments.filter(({format})=>!format||matchingDashboard&&format==='mixed-assignment-v1')
-      .map(({cancelled,format,...row})=>({...row,...(format?{format:'mixed-v1'}:{}),
+      .map(({cancelled,format,durationSeconds,questionCount,...row})=>({...row,...(format?{format:'mixed-v1'}:{}),
+        ...positive('durationSeconds',durationSeconds),...positive('questionCount',questionCount),
         status:studentAssignmentStatus(row,tx.now,row.status,cancelled)})),results};
   const members=await query(tx,`SELECT m.affinity_group_id,${profileNameSql} AS name,p.univeracademy_id FROM ua_private.people_registration p
     JOIN ua_private.memberships m ON m.person_id=p.id WHERE p.enabled AND m.active AND m.affinity_group_id=ANY($1::uuid[]) ORDER BY p.id`,[groups.map(g=>g.id)]);
@@ -141,5 +150,5 @@ export async function dashboard(tx,actor,matchingDashboard=false,assignmentReady
     rosters.get(affinity_group_id).push({name,univeracademy_id});
   }
   return {...base,subjects,groups:groups.map(g=>({...groupView(g),members:rosters.get(g.id)??[]})),archivedGroups,
-    tests,assignments:assignments.map(({attemptId,status,cancelled,format,...a})=>a),results};
+    tests,assignments:assignments.map(({attemptId,status,cancelled,format,durationSeconds,questionCount,...a})=>a),results};
 }

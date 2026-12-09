@@ -8,7 +8,7 @@ function nodes(node) {
  if (typeof node.tag === 'function') return nodes(node.tag(node.props));
  return [node, ...[node.props?.children].flat(Infinity).flatMap(nodes)];
 }
-test('dashboard top-right becomes Testlar and returns to tests, not a second back control',async()=>{
+test('profile button top-right becomes Testlar and returns to tests, not a second back control',async()=>{
  const source=await readFile(new URL('../src/student-app.tsx',import.meta.url),'utf8');
  const out=await transformWithOxc(source,'student-app.tsx',{jsx:{runtime:'automatic'}});
  let hook=0,dashboard='p1',reads=0;
@@ -19,6 +19,6 @@ test('dashboard top-right becomes Testlar and returns to tests, not a second bac
  const button=nodes(tree).find(n=>n.props?.className==='dashboard-button');
  assert.equal(button.props.children,'Testlar');button.props.onClick();assert.equal(dashboard,null);assert.equal(reads,1);
  hook=0;tree=context.StudentApp({studentFlow:flow,mode:'telegram'});
- assert.equal(nodes(tree).find(n=>n.props?.className==='dashboard-button').props.children,'Dashboard');
+ assert.equal(nodes(tree).find(n=>n.props?.className==='dashboard-button').props['aria-label'],'Profil');
  assert.doesNotMatch(source,/Kabinetga qaytish/);
 });
