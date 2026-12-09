@@ -12,6 +12,7 @@ const staticRoutes = new Map([
   ['/packages/test-content/duration.mjs', '../packages/test-content/duration.mjs'],
   ['/src/group-test-schedule.mjs', '../apps/mini-app/src/group-test-schedule.mjs'],
   ['/teacher/workspace.mjs', '../apps/teacher-web/src/workspace.mjs'],
+  ['/teacher/mixed-draft-access.mjs', '../apps/teacher-web/src/mixed-draft-access.mjs'],
   ['/', './teacher-local-ui/index.html'],
   ['/admin/', './teacher-local-ui/admin.html'],
   ['/admin/admin.mjs', './teacher-local-ui/admin.mjs'],
@@ -26,8 +27,11 @@ const staticRoutes = new Map([
   ['/teacher/', '../apps/teacher-web/local-pilot/index.html'],
   ['/student/', '../apps/mini-app/local-teacher-pilot/index.html'],
 ]);
-for (const file of ['teacher.mjs', 'rich-editor.mjs', 'visual-formula.mjs', 'styles.css', 'sample.json', 'sample.txt']) {
+for (const file of ['teacher.mjs', 'rich-editor.mjs', 'visual-formula.mjs', 'draft-autosave.mjs', 'typed-editor-fields.mjs', 'styles.css', 'sample.json', 'sample.txt']) {
   staticRoutes.set('/teacher/' + file, '../apps/teacher-web/local-pilot/' + file);
+}
+for (const file of ['assessment-layout.mjs', 'matching-question.mjs', 'written-question.mjs']) {
+  staticRoutes.set('/packages/test-content/' + file, '../packages/test-content/' + file);
 }
 for (const file of ['student.mjs', 'styles.css']) {
   staticRoutes.set('/student/' + file, '../apps/mini-app/local-teacher-pilot/' + file);

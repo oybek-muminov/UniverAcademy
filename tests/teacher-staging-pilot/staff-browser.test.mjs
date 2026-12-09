@@ -147,7 +147,8 @@ test('the teacher can use a new group immediately and the staff browser keeps ea
   assert(!host.textContent.includes('Mahalliy'));
   // The cabinet opens on the home page; both the side menu and the phone bottom bar carry the same four sections.
   assert(!el('bosh').hidden && el('guruhlar').hidden);
-  assert(el('home-stats').children.length === 5);
+  assert(el('home-stats').children.length === 6);
+  assert.equal(el('home-stats').lastElementChild.textContent, '—O‘rtacha natija');
   for (const bar of ['side-nav','bottom-nav']) {
     assert.deepEqual([...host.querySelectorAll('.'+bar+' a')].map(a => a.hash), ['#bosh','#guruhlar','#testlar','#natijalar','#profil']);
   }

@@ -86,7 +86,9 @@ test('teacher authors, previews, publishes, invites and reads an ordinary score 
 
   await until(() => el('identity-name').textContent, 'teacher session');
   const txt = await (await browserFetch('/teacher/sample.txt')).arrayBuffer();
+  assert.equal(el('test-file-name').textContent, 'Fayl tanlanmagan');
   selectFile(el('test-file'), new File([txt], 'my.txt', { type: 'text/plain' }));
+  assert.equal(el('test-file-name').textContent, 'my.txt');
   await until(() => !el('edit-file').disabled, 'TXT preview');
   el('view-file').click();
   await until(() => el('preview-content').querySelector('input'), 'file in student modal');
@@ -229,6 +231,7 @@ test('teacher authors, previews, publishes, invites and reads an ordinary score 
   assert.deepEqual([...el('results-body').rows[0].cells].slice(2).map(cell => cell.textContent),
     [score.earned + ' / ' + score.maximum, score.percentage + '%']);
   assert.equal(Number(score.percentage), 100);
+  assert.equal(el('home-stats').lastElementChild.textContent, '100%O‘rtacha natija');
 
   const options = ['A','B','C','D'].map(markdown => ({id: crypto.randomUUID(), blocks: [{type:'text', markdown}]}));
   window.location.hash = 'testlar';

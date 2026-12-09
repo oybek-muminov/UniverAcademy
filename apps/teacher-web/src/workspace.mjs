@@ -344,6 +344,7 @@ export function mountTeacherWorkspace(root, options) {
     if (!group) return;
     const active = group.status === 'active';
     el('group-status').textContent = groupStatusLabel(group.status);
+    el('group-status').dataset.state = group.status;
     el('member-form').hidden = !active;
     el('invite-section').hidden = !active;
     el('group-delete').hidden = !active || deletingGroup === group.id;
@@ -448,6 +449,7 @@ export function mountTeacherWorkspace(root, options) {
     const typed=test.format!==undefined;
     const canAssign=!typed||(test.format===matchingFormat&&matchingAssignment()&&
       Number.isSafeInteger(test.publicationRevision)&&test.publicationRevision>0);
+    el('test-meta').dataset.state = published ? 'published' : 'draft';
     el('test-meta').textContent = [published ? 'Nashr qilingan' : 'Qoralama', ...(test.format===matchingFormat?['A–F']:[]), test.questionCount + ' ta savol',
       hoursFromSeconds(test.duration_seconds) + ' soat'].join(' · ');
     el('publish-button').hidden = published;
@@ -492,7 +494,8 @@ export function mountTeacherWorkspace(root, options) {
       : !published ? 'Guruh tayyor. Endi test yozing yoki yuklang va nashr qiling.'
       : 'Hammasi joyida. Yangi natijalar shu yerda ko‘rinadi.';
     el('home-stats').replaceChildren(...[[groups.length, 'Guruhlar'], [students, 'O‘quvchilar'], [drafts, 'Qoralama testlar'],
-      [published, 'Nashr qilingan testlar'], [results.length, 'Topshirilgan testlar']].map(([value, label]) => {
+      [published, 'Nashr qilingan testlar'], [results.length, 'Topshirilgan testlar'],
+      [results.length ? Math.round(results.reduce((sum, result) => sum + Number(result.percentage), 0) / results.length) + '%' : '—', 'O‘rtacha natija']].map(([value, label]) => {
       const card = document.createElement('div');
       card.className = 'stat-card';
       card.append(node('strong', String(value)), node('span', label));
@@ -667,6 +670,7 @@ export function mountTeacherWorkspace(root, options) {
     resetPreview();
     notice();
     const file = el('test-file').files[0];
+    el('test-file-name').textContent = file?.name ?? 'Fayl tanlanmagan';
     if (!file) return;
     try {
       if (file.size > maxBytes) throw Error('Fayl juda katta. Bitta yuklama uchun hajm chegarasi 512 KiB.');
@@ -691,6 +695,7 @@ export function mountTeacherWorkspace(root, options) {
     command('importTest', preview, 'Test qoralamasi saqlandi.', data => {
       if (fileVersion === version) {
         el('test-file').value = '';
+        el('test-file-name').textContent = 'Fayl tanlanmagan';
         resetPreview();
       }
       return { tab:'drafts', test:data.id };
@@ -760,7 +765,8 @@ export function mountTeacherWorkspace(root, options) {
     const changed = page !== currentPage && ['bosh', 'guruhlar', 'testlar', 'natijalar', 'profil'].includes(page);
     if (page !== currentPage) { savedSelection++; modal.dismiss(false); }
     if (['bosh', 'guruhlar', 'testlar', 'natijalar', 'profil'].includes(page)) currentPage = page;
-    if (changed) root.ownerDocument.documentElement.scrollTop = 0;
+    // The local pilot mounts on `document` itself, whose ownerDocument is null.
+    if (changed) (root.ownerDocument ?? root).documentElement.scrollTop = 0;
     if (currentPage === 'testlar' && !editor) editor = createEditor();
     if (dashboard) {
       renderGroup();
