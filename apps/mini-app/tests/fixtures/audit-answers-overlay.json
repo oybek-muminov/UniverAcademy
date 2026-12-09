@@ -1,0 +1,30 @@
+{
+  "format_version": 1,
+  "base_commit": "cddbd4ce67c81927511a7bb7b6c9c04a083257fd",
+  "files": [
+    {
+      "path": "apps/mini-app/src/staging-student-panel.tsx",
+      "previous_sha256": "5edf4c8eededeaa64e4d4a6d410d37046bc399dcf80faa54d1bf3d7d6536bca3",
+      "bytes": 34742,
+      "sha256": "fb10ed03eb5817810c2d936a1c34b891b8f9e17bce2889d6d9dae4ab5c760585"
+    },
+    {
+      "path": "apps/mini-app/src/style.css",
+      "previous_sha256": "9e72521f4eaadb4257733bcb297fde7a8e42812ec9fafcf34bac78145791bb94",
+      "bytes": 20843,
+      "sha256": "abd37eee1d19d579d4281598f61f1b2da39aa4c56e927f8099b66cd477c4644f"
+    },
+    {
+      "path": "runtime/teacher-staging-content.mjs",
+      "previous_sha256": "9c32824b6beacc960dd3d922995f7d718ac34c2eab05e931cf787b2d0e7fce7c",
+      "bytes": 43915,
+      "sha256": "0012c3861faa75c6d75100e9c8b1ac74dcf37636105d7a8a15fc65b828a71832"
+    },
+    {
+      "path": "tools/generate-account-deletion-pins.mjs",
+      "previous_sha256": "ab6b85ef81a0107dee9f27f32d2e061a1b4a90ff18e2fc59aaef664bfb35c8af",
+      "bytes": 8733,
+      "sha256": "4583df0a11a31d38c489946960fefaab8851eaa4589fe5e9adfa088e1fbd6bec"
+    }
+  ]
+}
