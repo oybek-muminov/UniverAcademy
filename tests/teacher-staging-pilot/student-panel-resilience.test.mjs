@@ -68,7 +68,7 @@ function mount(t,handlers,{attempt}) {
 }
 const questions=[{id:'q',prompt_blocks:[{type:'text',markdown:'Tezlik?'}],options:[{id:'y',blocks:[{type:'text',markdown:'5 m/s'}]}]}];
 const attemptAt=(deadline,serverNow)=>()=>({id:'a',status:'in_progress',deadlineAt:new Date(deadline).toISOString(),...(serverNow===undefined?{}:{serverNow}),answers:[],questions});
-async function begin(){await click('Testni boshlash');await click('Ha, boshlash');await until(()=>document.querySelector('input[type=radio]'));}
+async function begin(){await click('Testni boshlash');await click('Boshlash');await until(()=>document.querySelector('input[type=radio]'));}
 const FUTURE=Date.UTC(2031,0,1,12,0,0); // far from this computer's clock on purpose
 
 test('soat serverning vaqtiga tayanadi: telefon soati noto‘g‘ri bo‘lsa ham qolgan vaqt to‘g‘ri',async t=>{
@@ -90,8 +90,8 @@ test('aloqa uzilsa javob berish qulflanmaydi; saqlangan holat o‘zi qayta o‘q
   await until(()=>seen.includes('resumeAttempt'));            // avtomatik qayta o‘qish
   await until(()=>!text().includes('Aloqa muammosi')||true);
   document.querySelector('input[type=radio]').click();
-  await until(()=>text().includes('1-savolning javobi saqlandi.'));
-  assert.equal(saves,2);
+  await until(()=>saves===2&&!text().includes('saqlanmoqda')&&!text().includes('Aloqa muammosi'));
+  assert(document.querySelector('input:checked'));
 });
 
 test('holat o‘zgargan xatoda (conflict) javob berish avval qayta o‘qilguncha qulflanadi',async t=>{
@@ -110,8 +110,8 @@ test('topshirilgandan keyin ro‘yxatni yangilash uzilsa ham natija ekranda qola
   let dashboards=0;
   mount(t,{dashboard:(_,data)=>{if(++dashboards>=2)net();return Response.json({data});}},{attempt:attemptAt(FUTURE,FUTURE-3600000)});
   await begin();
-  document.querySelector('input[type=radio]').click();await until(()=>text().includes('1-savolning javobi saqlandi.'));
-  await click('Testni yakunlash');await click('Ha, javoblarni yuborish');
+  document.querySelector('input[type=radio]').click();await until(()=>!text().includes('saqlanmoqda'));
+  await click('Testni yakunlash');await click('Yakunlash');
   await until(()=>text().includes('100.00%'));
   await until(()=>text().includes('Natija saqlandi'));
   assert(text().includes('100.00%'));
