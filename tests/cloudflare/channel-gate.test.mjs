@@ -103,3 +103,8 @@ test('kirish nuqtasi: tekshiruv o‘chiq -> Telegram\'ga umuman so‘rov yo‘q'
 test('kirish nuqtasi: "faqat ro‘yxatdan o‘tish" rejimi kabineti borligini yashirmaydi',async()=>{
  const f=fixture({env:{...gateEnv,UA_TELEGRAM_START_MODE:'registration_only'}}),r=await f.resume();assert.equal(r.status,403);
 });
+// Live 2026-12-09: teacher authoring flags on the shared Worker made every student resume 503.
+test('kirish nuqtasi: ustoz kabineti bayroqlari o‘quvchi kirishini buzmaydi',async()=>{
+ const env={...gateEnv,UA_MATCHING_DRAFT_AUTHORING:'true',UA_UNIFIED_EDITOR_AUTHORING:'true',UA_UNIFIED_EXAMS_ENABLED:'true'};
+ const f=fixture({reply:'member',env}),r=await f.resume();assert.equal(r.status,409);assert.equal((await r.json()).error.code,'TELEGRAM_LINK_REQUIRED');
+});
