@@ -1,31 +1,33 @@
-import {ApiFault} from '../supabase/functions/univeracademy-api/fault.ts';
+import {ApiFault,fail} from '../supabase/functions/univeracademy-api/fault.ts';
 import {verifyTelegramLaunch} from '../supabase/functions/univeracademy-api/telegram-return.ts';
 import {createTelegramRegister,createRegisterLimiter,registerInput} from '../supabase/functions/univeracademy-api/telegram-register.ts';
-import {fail} from '../supabase/functions/univeracademy-api/fault.ts';
 import {TelegramRegisterRows} from '../supabase/functions/univeracademy-api/storage/telegram-register-rows.ts';
 import {createCloudflarePostgres} from './cloudflare-postgres.mjs';
 import {createClerkRegisterTransport} from './telegram-register-clerk.mjs';
 
 export const REGISTER_PATH='/api/v1/auth/telegram/register';
-/** Same flag and same service: a linked student whose app session ended gets a fresh ticket. */
+/** A linked student whose app session ended gets a fresh ticket. Needs BOTH
+ * UA_TELEGRAM_REGISTER_ENABLED and its own UA_TELEGRAM_RENEW_ENABLED. */
 export const RENEW_PATH='/api/v1/auth/telegram/renew';
 function renewInput(body){
   if(!body||typeof body!=='object'||Array.isArray(body)||Object.keys(body).join(',')!=='init_data'||typeof body.init_data!=='string'||!body.init_data||body.init_data.length>16384)fail('VALIDATION_ERROR',422);
   return {init_data:body.init_data};
 }
-export const telegramRegisterEnvironmentKeys=Object.freeze(['UA_TELEGRAM_REGISTER_ENABLED']);
+export const telegramRegisterEnvironmentKeys=Object.freeze(['UA_TELEGRAM_REGISTER_ENABLED','UA_TELEGRAM_RENEW_ENABLED']);
 const unavailable=()=>new ApiFault('SERVICE_UNAVAILABLE',503);
 /** Default off. Only the exact string "true" enables; any other present value fails closed. */
-export function telegramRegisterEnabled(env){
-  const d=env&&Object.getOwnPropertyDescriptor(env,'UA_TELEGRAM_REGISTER_ENABLED');
+function flag(env,key){
+  const d=env&&Object.getOwnPropertyDescriptor(env,key);
   if(!d)return false;
   if(!Object.hasOwn(d,'value')||!['true','false'].includes(d.value))throw unavailable();
   return d.value==='true';
 }
+export const telegramRegisterEnabled=env=>flag(env,'UA_TELEGRAM_REGISTER_ENABLED');
+export const telegramRenewEnabled=env=>flag(env,'UA_TELEGRAM_RENEW_ENABLED');
 // Per-isolate soft limit (5 per 10 minutes per Telegram ID).
 const sharedLimiter=createRegisterLimiter();
 
-/** POST /api/v1/auth/telegram/register — see telegram-register.ts. */
+/** POST /api/v1/auth/telegram/register and /renew — see telegram-register.ts. */
 export function createTelegramRegisterApi({allowedOrigins,getBindings,loadClient,transport,now=Date.now,
   makePostgres=createCloudflarePostgres,makeClerk=createClerkRegisterTransport,makeRows=options=>new TelegramRegisterRows(options),
   allow=sharedLimiter,timeoutMs=15000}={}){
@@ -38,9 +40,9 @@ export function createTelegramRegisterApi({allowedOrigins,getBindings,loadClient
     const error=(status,code)=>reply(status,{error:{code,message:code,request_id:crypto.randomUUID()}});
     // Every public gate precedes any private binding, provider or database access.
     if(!origin||!allowedOrigins.includes(origin))return error(403,'FORBIDDEN');
-    try{if(!telegramRegisterEnabled(env))return error(404,'NOT_FOUND');}catch{return error(503,'SERVICE_UNAVAILABLE');}
     const url=new URL(request.url);
     const path=url.pathname.replace(/\/$/,'');
+    try{if(!telegramRegisterEnabled(env)||(path===RENEW_PATH&&!telegramRenewEnabled(env)))return error(404,'NOT_FOUND');}catch{return error(503,'SERVICE_UNAVAILABLE');}
     if((path!==REGISTER_PATH&&path!==RENEW_PATH)||url.search)return error(404,'NOT_FOUND');
     if(request.method==='OPTIONS')return new Response(null,{status:204,headers:{'access-control-allow-origin':origin,'access-control-allow-methods':'POST, OPTIONS','access-control-allow-headers':'content-type','access-control-max-age':'600','cache-control':'no-store','vary':'Origin'}});
     if(request.method!=='POST')return error(405,'METHOD_NOT_ALLOWED');
@@ -74,6 +76,7 @@ export function createTelegramRegisterApi({allowedOrigins,getBindings,loadClient
       };
       const service=createTelegramRegister({
         verifyLaunch:raw=>verifyTelegramLaunch(raw,bindings.botToken,bindings.sessionPolicy,now()),
+        telegramLinked:async id=>(await db()).telegramLinked(id),
         renewTarget:async id=>(await db()).renewTarget(id),
         clerkMapped:async id=>(await db()).clerkMapped(id),
         clerk,allow,

@@ -8,10 +8,13 @@ import {fail} from "./fault.ts";
  * Telegram replay and never creates, links or reads a cabinet session. */
 export type TelegramRegisterInput={init_data:string;first_name:string;last_name:string};
 export type StaffCabinet="owner"|"admin"|"teacher";
-/** "staff": a teacher/admin/owner is never given a Telegram-only ticket (a ticket
- * is a full Clerk sign-in, valid on the staff browser sites too); the Mini App
- * offers the browser cabinet instead. */
-export type TelegramRegisterResult={status:"ticket";ticket:string}|{status:"staff";cabinet:StaffCabinet};
+/** Unchanged since the first release: Mini Apps already in students' hands
+ * understand exactly these two answers. */
+export type TelegramRegisterResult={status:"already_registered"}|{status:"ticket";ticket:string};
+/** Silent renewal (separate route and flag). "staff": a teacher/admin/owner is
+ * never given a Telegram-only ticket (a ticket is a full Clerk sign-in, valid on
+ * the staff browser sites too); the Mini App offers the browser cabinet instead. */
+export type TelegramRenewResult={status:"ticket";ticket:string}|{status:"staff";cabinet:StaffCabinet};
 export type RenewTarget={kind:"none"}|{kind:"disabled"}|{kind:"no_identity"}|{kind:"clerk";userId:string;staff:StaffCabinet|null};
 /** hasUsername: Clerk refuses a sign-in ticket for a user with no identifier
  * (no email, phone or username). Every quick-registered account gets a username. */
@@ -19,6 +22,8 @@ export type ClerkRegisterUser={id:string;hasUsername:boolean};
 export type TelegramRegisterPorts={
   /** Verifies HMAC and freshness only. Must not consume the replay digest. */
   verifyLaunch(raw:string):Promise<{telegramUserId:number}>;
+  /** true when this Telegram ID already belongs to a cabinet. */
+  telegramLinked(telegramUserId:number):Promise<boolean>;
   /** Who owns this Telegram ID's cabinet ("none" for a new student). */
   renewTarget(telegramUserId:number):Promise<RenewTarget>;
   /** true when this Clerk user is already mapped to any cabinet. */
@@ -29,8 +34,9 @@ export type TelegramRegisterPorts={
     createUser(input:{externalId:string;firstName:string;lastName:string;username:string}):Promise<ClerkRegisterUser|"exists"|"username_taken">;
     /** Adds a username to an existing account; "taken" when another account holds it. */
     setUsername(userId:string,username:string):Promise<"ok"|"taken">;
-    /** null: no such Clerk user. active=false: banned, locked or deprovisioned. */
-    getUser(userId:string):Promise<{active:boolean;hasUsername:boolean}|null>;
+    /** null: no such Clerk user. active=false: banned, locked or deprovisioned.
+     * externalId: "tg:<id>" only for accounts this service created from Telegram. */
+    getUser(userId:string):Promise<{active:boolean;hasUsername:boolean;externalId:string|null}|null>;
     createSignInToken(userId:string,expiresInSeconds:number):Promise<string>;
   };
   /** Returns false when the caller exceeded its budget. */
@@ -96,14 +102,17 @@ export function createTelegramRegister(ports:TelegramRegisterPorts,options:{tick
     for(const username of usernames)if(await ports.clerk.setUsername(userId,username)==="ok")return;
     fail("SERVICE_UNAVAILABLE",503);
   }
-  async function mint(userId:string):Promise<TelegramRegisterResult>{
+  async function mint(userId:string):Promise<{status:"ticket";ticket:string}>{
     const ticket=await ports.clerk.createSignInToken(userId,ticketSeconds);
     if(typeof ticket!=="string"||!ticket||ticket.length>4096||/[\s\x00-\x1f\x7f]/.test(ticket))fail("SERVICE_UNAVAILABLE",503);
     return {status:"ticket",ticket};
   }
   /** Existing cabinet whose app session has ended: a fresh ticket for the SAME
-   * Clerk user the cabinet is bound to. Disabled, blocked or staff: no ticket. */
-  async function renewExisting(telegramUserId:number,target:RenewTarget):Promise<TelegramRegisterResult>{
+   * Clerk user the cabinet is bound to. Disabled, blocked or staff: no ticket.
+   * Only accounts made from this Telegram ID (external_id "tg:<id>") qualify: a
+   * Telegram launch must never become a sign-in to an account the student
+   * created with their own email or another provider. */
+  async function renewExisting(telegramUserId:number,target:RenewTarget):Promise<TelegramRenewResult>{
     if(target.kind==="none")fail("TELEGRAM_LINK_REQUIRED",409);
     if(target.kind==="disabled")fail("ACCOUNT_DISABLED",403);
     if(target.kind!=="clerk")fail("CLERK_IDENTITY_REVOKED",401);
@@ -115,19 +124,19 @@ export function createTelegramRegister(ports:TelegramRegisterPorts,options:{tick
     const user=await ports.clerk.getUser(target.userId);
     if(!user)fail("CLERK_IDENTITY_REVOKED",401);
     if(user.active!==true)fail("ACCOUNT_DISABLED",403);
+    if(user.externalId!==telegramExternalId(telegramUserId))fail("RENEW_NOT_ELIGIBLE",403);
     await ensureUsername(target.userId,user.hasUsername===true,registerUsernames(telegramUserId,options.randomSuffix));
     return mint(target.userId);
   }
   return Object.freeze({
-  async renew(input:{init_data:string}):Promise<TelegramRegisterResult>{
+  async renew(input:{init_data:string}):Promise<TelegramRenewResult>{
     const telegramUserId=await launch(input.init_data);
     return renewExisting(telegramUserId,await ports.renewTarget(telegramUserId));
   },
   async register(input:TelegramRegisterInput):Promise<TelegramRegisterResult>{
     const telegramUserId=await launch(input.init_data);
-    // Already has a cabinet (e.g. a second tap after success): renew, never a second account.
-    const target=await ports.renewTarget(telegramUserId);
-    if(target.kind!=="none")return renewExisting(telegramUserId,target);
+    // Already has a cabinet (e.g. a second tap after success): the client resumes it.
+    if(await ports.telegramLinked(telegramUserId))return {status:"already_registered"};
     const externalId=telegramExternalId(telegramUserId);
     const usernames=registerUsernames(telegramUserId,options.randomSuffix);
     let user=await single(externalId),madeNow=false;

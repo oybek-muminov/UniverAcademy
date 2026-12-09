@@ -1,5 +1,5 @@
 import test from 'node:test';import assert from 'node:assert/strict';
-import {createTelegramRegisterApi,telegramRegisterEnabled} from '../../runtime/telegram-register-api.mjs';
+import {createTelegramRegisterApi,telegramRegisterEnabled,telegramRenewEnabled} from '../../runtime/telegram-register-api.mjs';
 import {createTelegramClerkEntryApi} from '../../runtime/telegram-clerk-entry-api.mjs';
 import {createClerkRegisterTransport} from '../../runtime/telegram-register-clerk.mjs';
 import {createCloudflareEntrypoint} from '../../runtime/cloudflare-entry.mjs';
@@ -9,7 +9,7 @@ import {testPolicy,botKey,clock,signedInitData} from '../backend/http-fixture.ts
 
 const mini='https://mini.example.com',api='https://api.example.com',issuer='https://clerk.example.com';
 const settings={issuer,authorizedParties:[mini],audience:{kind:'clerk_default_no_audience'}};
-const env=(extra={})=>({UA_TELEGRAM_REGISTER_ENABLED:'true',...extra});
+const env=(extra={})=>({UA_TELEGRAM_REGISTER_ENABLED:'true',UA_TELEGRAM_RENEW_ENABLED:'true',...extra});
 const body=(over={})=>JSON.stringify({init_data:signedInitData(4000000001,'q-'+Math.random()),first_name:'Aziz',last_name:'Karimov',...over});
 const request=(b=body(),headers={},path='register')=>new Request(api+'/api/v1/auth/telegram/'+path,{method:'POST',headers:{origin:mini,'content-type':'application/json',...headers},body:b});
 const renewBody=(id=4000000001)=>JSON.stringify({init_data:signedInitData(id,'r-'+Math.random())});
@@ -29,7 +29,7 @@ function world({cabinets=new Map(),mapped=new Set(),allow,users=[]}={}){
       if(users.some(u=>u.external_id===externalId))return 'exists'; // Clerk keeps external_id unique
       if(taken(username))return 'username_taken';
       const u={id:'user_'+(++n),external_id:externalId,first_name:firstName,last_name:lastName,username};users.push(u);return view(u);},
-    async getUser(id){events.push('user?');await null;const u=users.find(x=>x.id===id);return u?{active:!u.banned&&!u.locked,hasUsername:!!u.username}:null;},
+    async getUser(id){events.push('user?');await null;const u=users.find(x=>x.id===id);return u?{active:!u.banned&&!u.locked,hasUsername:!!u.username,externalId:u.external_id??null}:null;},
     async setUsername(id,username){events.push('username:'+username);await null;
       if(taken(username))return 'taken';users.find(u=>u.id===id).username=username;return 'ok';},
     async createSignInToken(id,seconds){events.push('ticket');assert.ok(seconds>=120&&seconds<=300);
@@ -37,7 +37,7 @@ function world({cabinets=new Map(),mapped=new Set(),allow,users=[]}={}){
       if(!u||!(u.username||u.email||u.phone))throw Object.assign(Error('Clerk: no identifier for ticket sign-in'),{status:503});
       return 'ticket_'+id;},
   };
-  const rows={renewTarget:async id=>{events.push('cabinet?');return cabinets.get(id)??{kind:'none'};},clerkMapped:async id=>{events.push('mapped?');return mapped.has(id);}};
+  const rows={telegramLinked:async id=>{events.push('linked?');return cabinets.has(id);},renewTarget:async id=>{events.push('cabinet?');return cabinets.get(id)??{kind:'none'};},clerkMapped:async id=>{events.push('mapped?');return mapped.has(id);}};
   const registerApi=createTelegramRegisterApi({allowedOrigins:[mini],now:()=>clock,transport:async()=>{throw Error('no network')},
     getBindings:()=>({settings,secretKey:'sk_fixture',botToken:botKey,sessionPolicy:testPolicy,postgres:{connectionString:'x'}}),
     loadClient:async()=>class{},makePostgres:()=>({pool:{},close:async()=>events.push('db-close')}),
@@ -73,15 +73,15 @@ test('existing account without a username gets one before the ticket',async()=>{
   assert.ok(!w.events.some(e=>e.startsWith('create:')));
 });
 test('no usable username at all: no ticket, a temporary error',async()=>{
-  const w=world({users:[{id:'user_old',external_id:'tg:4000000001'}]});
-  w.users.push({id:'x',username:'tg4000000001'});
+  let tried=0;
   const api=createTelegramRegisterApi({allowedOrigins:[mini],now:()=>clock,transport:async()=>{throw Error('no network')},
     getBindings:()=>({settings,secretKey:'sk_fixture',botToken:botKey,sessionPolicy:testPolicy,postgres:{connectionString:'x'}}),
     loadClient:async()=>class{},makePostgres:()=>({pool:{},close:async()=>{}}),
     makeClerk:()=>({findByExternalId:async()=>[{id:'user_old',hasUsername:false}],createUser:async()=>{throw Error('unused');},
-      setUsername:async()=>'taken',createSignInToken:async()=>{throw Error('must not mint');}}),
+      getUser:async()=>({active:true,hasUsername:false,externalId:'tg:4000000001'}),
+      setUsername:async()=>{tried++;return 'taken';},createSignInToken:async()=>{throw Error('must not mint');}}),
     makeRows:()=>({telegramLinked:async()=>false,clerkMapped:async()=>false}),allow:()=>true});
-  const r=await json(await api.fetch(request(),env()));assert.equal(r.status,503);
+  const r=await json(await api.fetch(request(),env()));assert.equal(r.status,503);assert.equal(tried,3,'every username was tried');
 });
 test('double tap (sequential and concurrent) never creates a second Clerk account',async()=>{
   const w=world();
@@ -91,13 +91,23 @@ test('double tap (sequential and concurrent) never creates a second Clerk accoun
 });
 // Silent renewal (2026-11-28): app sessions last 24 h; old students had none left and hit a dead end.
 test('renew: student whose session ended gets a ticket for the SAME Clerk user, nothing created',async()=>{
-  const w=world({cabinets:linked('user_google'),users:[{id:'user_google',email:'a@b.c',username:'aziz'}]});
+  const w=world({cabinets:linked('user_tg'),users:[{id:'user_tg',external_id:'tg:4000000001',username:'tg4000000001'}]});
   const r=await json(await w.api.fetch(renew(),env()));
-  assert.equal(r.status,200);assert.deepEqual(r.body,{status:'ticket',ticket:'ticket_user_google'});
+  assert.equal(r.status,200);assert.deepEqual(r.body,{status:'ticket',ticket:'ticket_user_tg'});
   assert.equal(w.users.length,1);assert.ok(!w.events.some(e=>e==='find'||e.startsWith('create:')||e.startsWith('username:')));
 });
+// Owner decision 2026-12-09: Telegram proof never signs into an account the student made another way.
+test('renew: an account not created from this Telegram ID never gets a ticket',async()=>{
+  for(const user of [{id:'user_mail',email:'a@b.c',username:'aziz'},{id:'user_mail',external_id:'tg:4000000002',username:'tg4000000002'},
+    {id:'user_mail',external_id:'crm:4000000001',username:'aziz'}]){
+    const w=world({cabinets:linked('user_mail'),users:[user]});
+    const r=await json(await w.api.fetch(renew(),env()));
+    assert.equal(r.status,403,JSON.stringify(user));assert.equal(r.body.error.code,'RENEW_NOT_ELIGIBLE');
+    assert.ok(!w.events.includes('ticket')&&!w.events.some(e=>e.startsWith('username:')));assert.equal(w.users[0].username,user.username);
+  }
+});
 test('renew: an old account without a username gets one first',async()=>{
-  const w=world({cabinets:linked('user_old'),users:[{id:'user_old'}]});
+  const w=world({cabinets:linked('user_old'),users:[{id:'user_old',external_id:'tg:4000000001'}]});
   const r=await json(await w.api.fetch(renew(),env()));
   assert.equal(r.status,200);assert.equal(w.users[0].username,'tg4000000001');
   assert.ok(w.events.indexOf('username:tg4000000001')<w.events.indexOf('ticket'));
@@ -129,10 +139,18 @@ test('renew: unknown Telegram is sent to the name card; bad bodies are rejected'
   assert.equal((await w.api.fetch(renew(JSON.stringify({})),env())).status,422);
   assert.equal((await w.api.fetch(renew(),{})).status,404);
 });
-test('register for a Telegram that already has a cabinet renews instead of creating',async()=>{
-  const w=world({cabinets:linked('user_old'),users:[{id:'user_old',username:'tg4000000001'}]});
+// Mini Apps already installed understand only these two answers: /register keeps its first-release shape.
+test('register for a Telegram that already has a cabinet answers already_registered, nothing else happens',async()=>{
+  for(const cabinet of [{kind:'clerk',userId:'user_old',staff:null},{kind:'clerk',userId:'user_old',staff:'teacher'},{kind:'disabled'}]){
+    const w=world({cabinets:new Map([[4000000001,cabinet]]),users:[{id:'user_old',external_id:'tg:4000000001',username:'tg4000000001'}]});
+    const r=await json(await w.api.fetch(request(),env()));
+    assert.equal(r.status,200);assert.deepEqual(r.body,{status:'already_registered'});assert.deepEqual(w.events,['linked?','db-close']);
+  }
+});
+test('register reuses an earlier Clerk account only while it is not blocked',async()=>{
+  const w=world({users:[{id:'user_old',external_id:'tg:4000000001',username:'tg4000000001',banned:true}]});
   const r=await json(await w.api.fetch(request(),env()));
-  assert.deepEqual(r.body,{status:'ticket',ticket:'ticket_user_old'});assert.equal(w.users.length,1);assert.ok(!w.events.includes('find'));
+  assert.equal(r.status,403);assert.equal(r.body.error.code,'ACCOUNT_DISABLED');assert.ok(!w.events.includes('ticket'));
 });
 test('Clerk account already tied to another cabinet is a conflict, no ticket',async()=>{
   const w=world({mapped:new Set(['user_1'])});const r=await json(await w.api.fetch(request(),env()));
@@ -174,6 +192,20 @@ test('default off, wrong origin, preflight: no private work at all',async()=>{
   assert.equal((await w.api.fetch(new Request(api+'/api/v1/auth/telegram/register',{method:'OPTIONS',headers:{origin:mini}}),env())).status,204);
   assert.deepEqual(w.events,[]);assert.equal(telegramRegisterEnabled({}),false);
 });
+test('renew has its own default-off flag on top of the register flag',async()=>{
+  const w=world({cabinets:linked('user_tg'),users:[{id:'user_tg',external_id:'tg:4000000001',username:'tg4000000001'}]});
+  const preflight=()=>new Request(api+'/api/v1/auth/telegram/renew',{method:'OPTIONS',headers:{origin:mini}});
+  for(const flags of [{UA_TELEGRAM_REGISTER_ENABLED:'true'},{UA_TELEGRAM_REGISTER_ENABLED:'true',UA_TELEGRAM_RENEW_ENABLED:'false'},{UA_TELEGRAM_RENEW_ENABLED:'true'}]){
+    assert.equal((await w.api.fetch(renew(),flags)).status,404,JSON.stringify(flags));
+    assert.equal((await w.api.fetch(preflight(),flags)).status,404,JSON.stringify(flags));
+  }
+  assert.equal((await w.api.fetch(renew(),{UA_TELEGRAM_REGISTER_ENABLED:'true',UA_TELEGRAM_RENEW_ENABLED:'yes'})).status,503);
+  assert.deepEqual(w.events,[]);
+  // Registration itself does not depend on the renew flag.
+  assert.equal((await w.api.fetch(request(body(),{}),{UA_TELEGRAM_REGISTER_ENABLED:'true'})).status,200);
+  assert.equal((await w.api.fetch(preflight(),env())).status,204);
+  assert.equal(telegramRenewEnabled({}),false);assert.equal(telegramRenewEnabled({UA_TELEGRAM_RENEW_ENABLED:'true'}),true);
+});
 test('register flag opens /auth/telegram/entry without atomic-mode side effects',async()=>{
   const entry=createTelegramClerkEntryApi({allowedOrigins:[mini],getBindings:()=>{throw Error('stop here')},loadClient:async()=>class{},makeClerk:async()=>({}),transport:async()=>{}});
   const req=()=>new Request(api+'/api/v1/auth/telegram/entry',{method:'OPTIONS',headers:{origin:mini}});
@@ -186,6 +218,8 @@ test('Worker entry accepts the new flag in its environment and routes the path',
     UA_CLERK_SECRET_KEY:'fixture',HYPERDRIVE:{connectionString:'postgres://f:f@hyperdrive.invalid:5432/f'},UA_TELEGRAM_BOT_TOKEN:botKey,UA_TELEGRAM_REGISTER_ENABLED:'true'};
   // Invalid name is rejected by the routed handler (422), proving routing + env allow-list.
   assert.equal((await worker.fetch(request(body({first_name:''})),bindings)).status,422);
+  assert.equal((await worker.fetch(renew(JSON.stringify({init_data:'x',extra:1})),bindings)).status,404,'renew flag absent');
+  bindings.UA_TELEGRAM_RENEW_ENABLED='true';
   assert.equal((await worker.fetch(renew(JSON.stringify({init_data:'x',extra:1})),bindings)).status,422);
   delete bindings.UA_TELEGRAM_REGISTER_ENABLED;
   assert.equal((await worker.fetch(request(),bindings)).status,404);
@@ -197,6 +231,9 @@ test('Clerk transport: exact calls, no password, no email, secret only in header
     if(r.url.includes('/users?'))return reply([{id:'user_A',external_id:'tg:7',username:null},{id:'user_B',external_id:'tg:77'}]);
     if(r.url.endsWith('/users'))return reply({id:'user_C',external_id:'tg:7',username:'tg7'});
     if(r.method==='PATCH')return reply({id:'user_A',username:'tg7'});
+    if(r.url.endsWith('/users/user_A'))return reply({id:'user_A',external_id:'tg:7',username:'tg7',banned:false,locked:false});
+    if(r.url.endsWith('/users/user_M'))return reply({id:'user_M',external_id:null,username:null,banned:false,locked:true});
+    if(r.url.endsWith('/users/user_X'))return reply({id:'user_X',external_id:7,banned:false,locked:false});
     return reply({object:'sign_in_token',user_id:'user_C',token:'tok123',status:'pending'});}});
   assert.deepEqual(await t.findByExternalId('tg:7'),[{id:'user_A',hasUsername:false}]);
   assert.deepEqual(await t.createUser({externalId:'tg:7',firstName:'A',lastName:'B',username:'tg7'}),{id:'user_C',hasUsername:true});
@@ -206,6 +243,10 @@ test('Clerk transport: exact calls, no password, no email, secret only in header
   assert.deepEqual(seen[1].b,{external_id:'tg:7',first_name:'A',last_name:'B',username:'tg7',skip_password_requirement:true});
   assert.equal(seen[2].m,'PATCH');assert.equal(seen[2].u,'https://api.clerk.com/v1/users/user_A');
   assert.deepEqual(seen[3].b,{user_id:'user_C',expires_in_seconds:180});
+  assert.deepEqual(await t.getUser('user_A'),{active:true,hasUsername:true,externalId:'tg:7'});
+  assert.deepEqual(await t.getUser('user_M'),{active:false,hasUsername:false,externalId:null});
+  await assert.rejects(t.getUser('user_X'),e=>e.status===503);
+  assert.equal(seen[4].m,'GET');assert.equal(seen[4].u,'https://api.clerk.com/v1/users/user_A');
   assert.ok(seen.every(s=>s.a==='Bearer sk_x'));
   await assert.rejects(t.createUser({externalId:'tg:7',firstName:'A',lastName:'B',username:'tg_7'}),e=>e.status===503);
   const dup=createClerkRegisterTransport({secretKey:'sk_x',transport:async()=>reply({errors:[]},422)});
@@ -235,6 +276,13 @@ test('review contract describes exactly this endpoint and is pinned by the Mini 
   assert.deepEqual(op.requestBody.content['application/json'].schema.required,['init_data','first_name','last_name']);
   assert.equal(op.security,undefined);
   for(const code of ['200','401','409','422','429'])assert.ok(op.responses[code],code);
+  const statuses=s=>s.responses['200'].content['application/json'].schema.oneOf.map(o=>o.properties.status.const).sort();
+  assert.deepEqual(statuses(op),['already_registered','ticket'],'register keeps its first-release answers');
+  const renewOp=doc.paths['/api/v1/auth/telegram/renew'].post;
+  assert.deepEqual(renewOp.requestBody.content['application/json'].schema.required,['init_data']);
+  assert.equal(renewOp.security,undefined);assert.deepEqual(statuses(renewOp),['staff','ticket']);
+  for(const code of ['200','401','403','409','422','429'])assert.ok(renewOp.responses[code],code);
+  assert.match(renewOp.responses['403'].description,/RENEW_NOT_ELIGIBLE/);
   const {TELEGRAM_REGISTER_CONTRACT_SHA256}=await import('../../apps/mini-app/src/telegram-register-client.ts');
   assert.equal(createHash('sha256').update(raw).digest('hex'),TELEGRAM_REGISTER_CONTRACT_SHA256);
   // The canonical student contract is deliberately untouched (its hash is pinned in many places).

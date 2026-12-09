@@ -9,7 +9,7 @@ const usernameTaken=r=>r.status===422&&object(r.value)&&Array.isArray(r.value.er
   r.value.errors.some(e=>object(e)&&e.code==='form_identifier_exists'&&object(e.meta)&&e.meta.param_name==='username');
 
 /** Quick-registration Clerk Backend API calls only: find by external_id,
- * create a password-less user with a username, add a missing username, and mint a one-time sign-in token. Uses the
+ * create a password-less user with a username, read one user's status, add a missing username, and mint a one-time sign-in token. Uses the
  * API Worker's existing secret key. Never logs or returns bodies, tokens or
  * identities; never follows redirects. Every call shares one deadline. */
 export function createClerkRegisterTransport({secretKey,transport,timeoutMs=5000,maxResponseBytes=65536,signal}={}){
@@ -65,8 +65,10 @@ export function createClerkRegisterTransport({secretKey,transport,timeoutMs=5000
       const r=await call('/users/'+id,'GET');
       if(r.status===404)return null;
       if(r.status!==200||!object(r.value)||r.value.id!==id||!['banned','locked'].every(k=>typeof r.value[k]==='boolean'))throw unavailable();
+      if(r.value.external_id!==null&&r.value.external_id!==undefined&&typeof r.value.external_id!=='string')throw unavailable();
       // A blocked, locked or deprovisioned account never gets a sign-in ticket.
-      return Object.freeze({active:!r.value.banned&&!r.value.locked&&r.value.deprovisioned!==true,hasUsername:hasUsername(r.value)});
+      return Object.freeze({active:!r.value.banned&&!r.value.locked&&r.value.deprovisioned!==true,hasUsername:hasUsername(r.value),
+        externalId:typeof r.value.external_id==='string'?r.value.external_id:null});
     },
     async setUsername(id,name){
       if(!userId(id)||!username(name))throw unavailable();

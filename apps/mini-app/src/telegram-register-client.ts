@@ -3,7 +3,7 @@ import type { FailureKind } from './transport.ts';
 
 // Additive client for POST /api/v1/auth/telegram/register (contracts/telegram-register.review.openapi.json).
 // No Clerk token: the signed Telegram launch data is the only proof. Keeps and retries nothing.
-export const TELEGRAM_REGISTER_CONTRACT_SHA256 = 'a2e7bd91160501a1b27134d9e659cae1fd6ce32c5d51d6893d9f72f05d9ddd67';
+export const TELEGRAM_REGISTER_CONTRACT_SHA256 = 'b72e238ee08ba88204c9dd5e935a68d8bae3b310bea502f347c1a0ad49b38286';
 export type TelegramRegisterResult = { status: 'already_registered' } | { status: 'ticket'; ticket: string };
 const plain = (value: unknown): value is Record<string, unknown> => !!value && typeof value === 'object' && !Array.isArray(value);
 const kinds: Record<number, FailureKind> = { 400: 'validation', 401: 'auth', 403: 'forbidden', 404: 'missing', 409: 'conflict', 422: 'validation', 429: 'limited' };

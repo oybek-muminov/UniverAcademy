@@ -2,8 +2,8 @@
   "openapi": "3.1.0",
   "info": {
     "title": "UniverAcademy quick Telegram registration (review fragment)",
-    "version": "0.1.0-quick-register.1",
-    "description": "Additive and default-off (UA_TELEGRAM_REGISTER_ENABLED). For a new student inside the Telegram Mini App the server creates the Clerk account itself (external_id tg:<telegram id>, no email, no password) and returns only a short-lived one-time Clerk sign-in token. The Mini App signs in with it (ticket strategy) and then calls the existing atomic entry POST /api/v1/auth/telegram/entry with the same init_data. This operation never records a Telegram replay, never creates a cabinet and never issues an app session. It changes no existing operation in telegram-return.openapi.json."
+    "version": "0.2.0-silent-renew.1",
+    "description": "Additive and default-off (UA_TELEGRAM_REGISTER_ENABLED). For a new student inside the Telegram Mini App the server creates the Clerk account itself (external_id tg:<telegram id>, no email, no password) and returns only a short-lived one-time Clerk sign-in token. The Mini App signs in with it (ticket strategy) and then calls the existing atomic entry POST /api/v1/auth/telegram/entry with the same init_data. This operation never records a Telegram replay, never creates a cabinet and never issues an app session. It changes no existing operation in telegram-return.openapi.json. POST /api/v1/auth/telegram/renew is separately default-off (UA_TELEGRAM_RENEW_ENABLED, in addition to UA_TELEGRAM_REGISTER_ENABLED)."
   },
   "paths": {
     "/api/v1/auth/telegram/register": {
@@ -42,6 +42,45 @@
           "404": { "description": "Route disabled." },
           "409": { "description": "IDENTITY_LINK_CONFLICT: the Clerk account for this Telegram account already belongs to another cabinet, or more than one exists." },
           "422": { "description": "VALIDATION_ERROR: body shape or names." },
+          "429": { "description": "RATE_LIMITED." },
+          "503": { "description": "SERVICE_UNAVAILABLE: Clerk or the database is unavailable." }
+        }
+      }
+    },
+    "/api/v1/auth/telegram/renew": {
+      "post": {
+        "operationId": "renewTelegramStudent",
+        "summary": "Silently sign an existing Telegram student in again after the app session ended",
+        "description": "No bearer token: the signed init_data is the only proof and is verified (HMAC and freshness) without being consumed. Only for a Telegram account that already owns an enabled cabinet whose Clerk account was created from this Telegram account (external_id tg:<telegram id>) and is not banned or locked. Returns a one-time sign-in ticket for that same Clerk account; the Mini App then calls POST /api/v1/auth/telegram/entry with the same init_data, which reopens the same cabinet. Teachers, admins and owners never receive a ticket here: staff names the browser cabinet to open instead. Nothing is created or changed except a missing Clerk username. Shares the 5 calls per 10 minutes limit with /register.",
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "additionalProperties": false,
+                "required": ["init_data"],
+                "properties": {
+                  "init_data": { "type": "string", "minLength": 1, "maxLength": 16384 }
+                }
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "A one-time sign-in ticket (valid 180 seconds), or the staff cabinet to open in a browser.",
+            "content": { "application/json": { "schema": { "oneOf": [
+              { "type": "object", "additionalProperties": false, "required": ["status", "ticket"], "properties": { "status": { "const": "ticket" }, "ticket": { "type": "string", "minLength": 1, "maxLength": 4096 } } },
+              { "type": "object", "additionalProperties": false, "required": ["status", "cabinet"], "properties": { "status": { "const": "staff" }, "cabinet": { "enum": ["owner", "admin", "teacher"] } } }
+            ] } } }
+          },
+          "400": { "description": "MALFORMED_JSON." },
+          "401": { "description": "INIT_DATA_INVALID, INIT_DATA_EXPIRED, or CLERK_IDENTITY_REVOKED: the cabinet has no usable Clerk account." },
+          "403": { "description": "FORBIDDEN: origin not allowed. ACCOUNT_DISABLED: cabinet, identity or Clerk account disabled. RENEW_NOT_ELIGIBLE: the Clerk account was not created from this Telegram account; use the existing re-verification instead." },
+          "404": { "description": "Route disabled." },
+          "409": { "description": "TELEGRAM_LINK_REQUIRED: this Telegram account has no cabinet yet." },
+          "422": { "description": "VALIDATION_ERROR: body shape." },
           "429": { "description": "RATE_LIMITED." },
           "503": { "description": "SERVICE_UNAVAILABLE: Clerk or the database is unavailable." }
         }
