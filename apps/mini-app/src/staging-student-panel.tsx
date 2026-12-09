@@ -106,7 +106,7 @@ export default function StagingStudentPanel({port,person,onAuthLost,onJoined,ord
   const [syncDue,setSyncDue] = useState(false), [reloadDue,setReloadDue] = useState(false), retries = useRef(0);
   const mounted = useRef(false), lock = useRef(false), dashboardReceived = useRef(0);
   const attemptRef = useRef<OpenAttempt|null>(null); attemptRef.current = attempt;
-  const saves = useRef<Promise<void>>(Promise.resolve()), saveEpoch = useRef(0), [saving,setSaving] = useState(0);
+  const saves = useRef<Promise<void>>(Promise.resolve()), saveEpoch = useRef(0), [saving,setSaving] = useState(0), [retrying,setRetrying] = useState(false);
   const bodyRef = useRef<HTMLDivElement>(null);
   const [journal] = useState(() => {
     try { return createOperationJournal(window.sessionStorage); } catch { return createOperationJournal(); }
@@ -249,7 +249,8 @@ export default function StagingStudentPanel({port,person,onAuthLost,onJoined,ord
   const feedback = <p role="status">{notice}</p>;
   function putAttempt(next:OpenAttempt) { attemptRef.current = next; setAttempt(next); }
   // The answer shows at once and saves run one after another in the background, so the screen never locks.
-  // A failure drops the saves queued behind it; the usual recovery then re-reads the real state.
+  // A dropped connection retries the same save (same receipt key, so the server never applies it twice) and keeps
+  // the saves behind it waiting in order. Any other failure drops them; the usual recovery re-reads the real state.
   function queueSave(apply:(a:OpenAttempt)=>OpenAttempt, send:(a:OpenAttempt)=>Promise<(a:OpenAttempt)=>OpenAttempt>) {
     const start = attemptRef.current;
     if (!start || needsRead || timeIsUp) return;
@@ -258,10 +259,21 @@ export default function StagingStudentPanel({port,person,onAuthLost,onJoined,ord
     saves.current = saves.current.then(async () => {
       const now = attemptRef.current;
       if (epoch !== saveEpoch.current || !now || now.id !== start.id) return;
-      try {
-        const merge = await send(now), latest = attemptRef.current;
-        if (mounted.current && latest?.id === start.id) putAttempt(merge(latest));
-      } catch (error) { saveEpoch.current++; if (mounted.current) fail(error); }
+      for (let tries = 0;; tries++) {
+        try {
+          const merge = await send(now), latest = attemptRef.current;
+          if (mounted.current && latest?.id === start.id) putAttempt(merge(latest));
+          break;
+        } catch (error) {
+          const wait = isTransient(asFailure(error).kind) ? resyncDelay(tries) : null;
+          if (wait === null || !mounted.current || epoch !== saveEpoch.current || attemptRef.current?.id !== start.id) {
+            saveEpoch.current++; if (mounted.current) fail(error); break;
+          }
+          setRetrying(true);
+          await new Promise(resolve => setTimeout(resolve, wait));
+        }
+      }
+      if (mounted.current) setRetrying(false);
     }).finally(() => { if (mounted.current) setSaving(n=>n-1); });
   }
   function saveChoice(questionId:string, optionId:string) {
@@ -353,7 +365,7 @@ export default function StagingStudentPanel({port,person,onAuthLost,onJoined,ord
       <header className="exam-top">
         <div className="exam-progress">
           <div className="exam-progress-line"><span>Savol <strong>{pages[index].label}</strong>/{count}</span>
-            <span>{saved} / {count} javob{saving>0?' · saqlanmoqda…':''}</span></div>
+            <span className={retrying?'save-retry':undefined}>{retrying?'Aloqa yo‘q · qayta urinilmoqda…':saved+' / '+count+' javob'+(saving>0?' · saqlanmoqda…':'')}</span></div>
           <div className="progress-track" role="progressbar" aria-label="Javob berilgan savollar" aria-valuemin={0} aria-valuemax={count} aria-valuenow={saved}>
             <span className="progress-fill" style={{width:Math.max(2,ratio*100)+'%',background:color}}/></div>
         </div>

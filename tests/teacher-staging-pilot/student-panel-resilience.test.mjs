@@ -79,19 +79,19 @@ test('soat serverning vaqtiga tayanadi: telefon soati noto‘g‘ri bo‘lsa ham
   assert(!document.querySelector('fieldset').disabled);
 });
 
-test('aloqa uzilsa javob berish qulflanmaydi; saqlangan holat o‘zi qayta o‘qiladi va keyingi urinish saqlanadi',async t=>{
-  let saves=0;
-  const {seen}=mount(t,{saveAnswer:body=>{saves++;if(saves===1)net();return Response.json({data:{questionId:body.questionId,optionId:body.optionId,revision:body.expectedRevision+1}});}},
+test('aloqa uzilsa javob yo‘qolmaydi: o‘sha javob o‘zi qayta yuboriladi va saqlanadi, ekran qulflanmaydi',async t=>{
+  let saves=0;const bodies=[];
+  const {seen}=mount(t,{saveAnswer:body=>{saves++;bodies.push(JSON.stringify(body));if(saves===1)net();return Response.json({data:{questionId:body.questionId,optionId:body.optionId,revision:body.expectedRevision+1}});}},
     {attempt:attemptAt(FUTURE,FUTURE-3600000)});
   await begin();
   document.querySelector('input[type=radio]').click();
-  await until(()=>text().includes('Aloqa muammosi'));
+  await until(()=>text().includes('qayta urinilmoqda'));
   assert(!document.querySelector('fieldset').disabled,'javob berish ochiq qolishi kerak');
-  await until(()=>seen.includes('resumeAttempt'));            // avtomatik qayta o‘qish
-  await until(()=>!text().includes('Aloqa muammosi')||true);
-  document.querySelector('input[type=radio]').click();
-  await until(()=>saves===2&&!text().includes('saqlanmoqda')&&!text().includes('Aloqa muammosi'));
+  assert(document.querySelector('input:checked'),'tanlangan javob ko‘rinib turadi');
+  await until(()=>saves===2&&!text().includes('qayta urinilmoqda'));
+  assert.equal(bodies[0],bodies[1],'aynan o‘sha javob qayta yuboriladi');
   assert(document.querySelector('input:checked'));
+  assert(!seen.includes('resumeAttempt'),'qayta o‘qish shart emas');
 });
 
 test('holat o‘zgargan xatoda (conflict) javob berish avval qayta o‘qilguncha qulflanadi',async t=>{

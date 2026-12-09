@@ -141,6 +141,7 @@ dialog h2 { margin-top: 0; }
 .exam-progress { flex: 1; min-width: 0; display: grid; gap: 8px; }
 .exam-progress-line { display: flex; justify-content: space-between; gap: 8px; font-size: .85rem; color: #33463b; white-space: nowrap; }
 .exam-progress-line strong { color: #0f1f17; font-size: 1rem; }
+.exam-progress-line .save-retry { color: #8a4b06; font-weight: 650; }
 .exam-top .progress-track { height: 8px; }
 .exam-top .progress-fill { transition: width .3s, background .3s; }
 .exam-timer { flex: none; display: flex; align-items: center; min-height: 44px; padding: 0 12px; border-radius: 14px; background: #fff; border: 1px solid #e2e8e3; font-size: 1.05rem; font-variant-numeric: tabular-nums; color: #173f32; }
