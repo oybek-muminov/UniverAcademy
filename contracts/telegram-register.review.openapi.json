@@ -51,7 +51,7 @@
       "post": {
         "operationId": "renewTelegramStudent",
         "summary": "Silently sign an existing Telegram student in again after the app session ended",
-        "description": "No bearer token: the signed init_data is the only proof and is verified (HMAC and freshness) without being consumed. Only for a Telegram account that already owns an enabled cabinet whose Clerk account was created from this Telegram account (external_id tg:<telegram id>) and is not banned or locked. Returns a one-time sign-in ticket for that same Clerk account; the Mini App then calls POST /api/v1/auth/telegram/entry with the same init_data, which reopens the same cabinet. Teachers, admins and owners never receive a ticket here: staff names the browser cabinet to open instead. Nothing is created or changed except a missing Clerk username. Shares the 5 calls per 10 minutes limit with /register.",
+        "description": "No bearer token: the signed init_data is the only proof and is verified (HMAC and freshness) without being consumed. Only for a Telegram account that already owns an enabled cabinet whose Clerk account was created from this Telegram account (external_id tg:<telegram id>) and is not banned or locked, and only when that cabinet's latest app session simply expired (never after a logout or revocation). Each signed launch yields at most one ticket: the renewal is recorded under its own replay digest, separate from the launch's own digest. Returns a one-time sign-in ticket for that same Clerk account; the Mini App then calls POST /api/v1/auth/telegram/entry with the same init_data, which reopens the same cabinet. Teachers, admins and owners never receive a ticket here: staff names the browser cabinet to open instead. Nothing else is created or changed except a missing Clerk username. Shares the 5 calls per 10 minutes limit with /register.",
         "requestBody": {
           "required": true,
           "content": {
@@ -76,10 +76,10 @@
             ] } } }
           },
           "400": { "description": "MALFORMED_JSON." },
-          "401": { "description": "INIT_DATA_INVALID, INIT_DATA_EXPIRED, or CLERK_IDENTITY_REVOKED: the cabinet has no usable Clerk account." },
+          "401": { "description": "INIT_DATA_INVALID or INIT_DATA_EXPIRED; CLERK_IDENTITY_REVOKED: the cabinet has no usable Clerk account; CLERK_SESSION_REVOKED: the latest app session was logged out or revoked, or is still running." },
           "403": { "description": "FORBIDDEN: origin not allowed. ACCOUNT_DISABLED: cabinet, identity or Clerk account disabled. RENEW_NOT_ELIGIBLE: the Clerk account was not created from this Telegram account; use the existing re-verification instead." },
           "404": { "description": "Route disabled." },
-          "409": { "description": "TELEGRAM_LINK_REQUIRED: this Telegram account has no cabinet yet." },
+          "409": { "description": "TELEGRAM_LINK_REQUIRED: this Telegram account has no cabinet yet. INIT_DATA_REPLAY: this launch was already used for a renewal." },
           "422": { "description": "VALIDATION_ERROR: body shape." },
           "429": { "description": "RATE_LIMITED." },
           "503": { "description": "SERVICE_UNAVAILABLE: Clerk or the database is unavailable." }

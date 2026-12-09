@@ -3,7 +3,7 @@ import type { FailureKind } from './transport.ts';
 
 // Additive client for POST /api/v1/auth/telegram/register and /renew (contracts/telegram-register.review.openapi.json).
 // No Clerk token: the signed Telegram launch data is the only proof. Keeps and retries nothing.
-export const TELEGRAM_REGISTER_CONTRACT_SHA256 = 'b72e238ee08ba88204c9dd5e935a68d8bae3b310bea502f347c1a0ad49b38286';
+export const TELEGRAM_REGISTER_CONTRACT_SHA256 = '285ba4d933ce75e21552a814c94232f452a1cb6e208bc456316de91c6bd36b7b';
 export type TelegramRegisterResult = { status: 'already_registered' } | { status: 'ticket'; ticket: string };
 export type StaffCabinet = 'owner' | 'admin' | 'teacher';
 export type TelegramRenewResult = { status: 'ticket'; ticket: string } | { status: 'staff'; cabinet: StaffCabinet };

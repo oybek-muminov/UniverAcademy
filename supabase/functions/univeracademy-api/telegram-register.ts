@@ -15,17 +15,18 @@ export type TelegramRegisterResult={status:"already_registered"}|{status:"ticket
  * never given a Telegram-only ticket (a ticket is a full Clerk sign-in, valid on
  * the staff browser sites too); the Mini App offers the browser cabinet instead. */
 export type TelegramRenewResult={status:"ticket";ticket:string}|{status:"staff";cabinet:StaffCabinet};
-export type RenewTarget={kind:"none"}|{kind:"disabled"}|{kind:"no_identity"}|{kind:"clerk";userId:string;staff:StaffCabinet|null};
+export type RenewTarget={kind:"none"}|{kind:"disabled"}|{kind:"no_identity"}|{kind:"session_ended"}|{kind:"replayed"}|{kind:"clerk";userId:string;staff:StaffCabinet|null};
 /** hasUsername: Clerk refuses a sign-in ticket for a user with no identifier
  * (no email, phone or username). Every quick-registered account gets a username. */
 export type ClerkRegisterUser={id:string;hasUsername:boolean};
 export type TelegramRegisterPorts={
   /** Verifies HMAC and freshness only. Must not consume the replay digest. */
-  verifyLaunch(raw:string):Promise<{telegramUserId:number}>;
+  verifyLaunch(raw:string):Promise<{telegramUserId:number;replayDigest:string}>;
   /** true when this Telegram ID already belongs to a cabinet. */
   telegramLinked(telegramUserId:number):Promise<boolean>;
-  /** Who owns this Telegram ID's cabinet ("none" for a new student). */
-  renewTarget(telegramUserId:number):Promise<RenewTarget>;
+  /** Who owns this Telegram ID's cabinet ("none" for a new student). When the
+   * answer allows a ticket, this launch has been recorded as used for renewal. */
+  renewTarget(telegramUserId:number,replayDigest:string):Promise<RenewTarget>;
   /** true when this Clerk user is already mapped to any cabinet. */
   clerkMapped(userId:string):Promise<boolean>;
   clerk:{
@@ -89,12 +90,12 @@ export function createTelegramRegister(ports:TelegramRegisterPorts,options:{tick
     if(found.length>1)fail("IDENTITY_LINK_CONFLICT",409);
     return found[0]??null;
   }
-  async function launch(raw:string):Promise<number>{
+  async function launch(raw:string):Promise<{telegramUserId:number;replayDigest:string}>{
     const verified=await ports.verifyLaunch(raw);
-    const telegramUserId=verified?.telegramUserId;
-    if(!Number.isSafeInteger(telegramUserId)||telegramUserId<=0)fail("SERVICE_UNAVAILABLE",503);
+    const telegramUserId=verified?.telegramUserId,replayDigest=verified?.replayDigest;
+    if(!Number.isSafeInteger(telegramUserId)||telegramUserId<=0||typeof replayDigest!=="string"||!/^[a-f0-9]{64}$/.test(replayDigest))fail("SERVICE_UNAVAILABLE",503);
     if(!await ports.allow(telegramUserId))fail("RATE_LIMITED",429);
-    return telegramUserId;
+    return {telegramUserId,replayDigest};
   }
   async function ensureUsername(userId:string,hasUsername:boolean,usernames:string[]):Promise<void>{
     // An account without a username cannot use a ticket: add one first.
@@ -115,6 +116,8 @@ export function createTelegramRegister(ports:TelegramRegisterPorts,options:{tick
   async function renewExisting(telegramUserId:number,target:RenewTarget):Promise<TelegramRenewResult>{
     if(target.kind==="none")fail("TELEGRAM_LINK_REQUIRED",409);
     if(target.kind==="disabled")fail("ACCOUNT_DISABLED",403);
+    if(target.kind==="session_ended")fail("CLERK_SESSION_REVOKED",401);
+    if(target.kind==="replayed")fail("INIT_DATA_REPLAY",409);
     if(target.kind!=="clerk")fail("CLERK_IDENTITY_REVOKED",401);
     if(!/^user_[A-Za-z0-9]+$/.test(target.userId))fail("SERVICE_UNAVAILABLE",503);
     if(target.staff!==null){
@@ -130,11 +133,11 @@ export function createTelegramRegister(ports:TelegramRegisterPorts,options:{tick
   }
   return Object.freeze({
   async renew(input:{init_data:string}):Promise<TelegramRenewResult>{
-    const telegramUserId=await launch(input.init_data);
-    return renewExisting(telegramUserId,await ports.renewTarget(telegramUserId));
+    const {telegramUserId,replayDigest}=await launch(input.init_data);
+    return renewExisting(telegramUserId,await ports.renewTarget(telegramUserId,replayDigest));
   },
   async register(input:TelegramRegisterInput):Promise<TelegramRegisterResult>{
-    const telegramUserId=await launch(input.init_data);
+    const {telegramUserId}=await launch(input.init_data);
     // Already has a cabinet (e.g. a second tap after success): the client resumes it.
     if(await ports.telegramLinked(telegramUserId))return {status:"already_registered"};
     const externalId=telegramExternalId(telegramUserId);

@@ -29,8 +29,8 @@
     {
       "path": "apps/mini-app/tests/telegram-quick-register.test.mjs",
       "previous_sha256": "6f37051175bc0d5bc40703600f4d3139c78a1e690712c2ec9aaf090586d95cc0",
-      "bytes": 18309,
-      "sha256": "964a553ced18a6ed45adc4a8bd80b9ccf1bde3a558bad29e00926a2412f2e90f"
+      "bytes": 20030,
+      "sha256": "e125cb4c8370e13f07101f418a63fee45cd7a5f000acf4b393074ef26ba305c3"
     }
   ]
 }

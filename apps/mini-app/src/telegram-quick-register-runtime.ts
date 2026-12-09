@@ -78,12 +78,24 @@ export function createQuickRegisterRuntime(options:{
     if(code==='RATE_LIMITED')return 'Juda ko‘p urinish bo‘ldi. 10 daqiqadan keyin qayta urinib ko‘ring.';
     if(code==='VALIDATION_ERROR')return 'Ism va familiyani faqat harflar bilan yozing.';
     if(code==='IDENTITY_LINK_CONFLICT')return 'Bu Telegram hisobi bilan muammo bor. Ustozingizga murojaat qiling.';
+    if(code==='ACCOUNT_DISABLED')return 'Hisobingiz faol emas. Ustozingizga murojaat qiling.';
     if(network)return 'Internet aloqasi uzildi. Internetni tekshirib, qayta urinib ko‘ring.';
     return 'Kabinetni ochishda xatolik yuz berdi. Qayta urinib ko‘ring. Takrorlansa, pastdagi kodni ustozingizga yuboring.';
   };
+  /** Server answers meaning "no silent renewal for this account": the existing re-verification path applies. */
+  const refused=['RENEW_NOT_ELIGIBLE','CLERK_SESSION_REVOKED','CLERK_IDENTITY_REVOKED','NOT_FOUND'];
+  /** The cabinet session exists but a later step (profile read) failed: keep it
+   * open and let the cabinet ask, exactly like a fresh registration does. */
+  async function keepEstablished(n:number):Promise<boolean>{
+    if(!connection?.auth.person())return false;
+    const flow=new StudentFlow(connection.port,undefined,undefined,'clerk');
+    try{await flow.enter();check(n);if(!flow.snapshot().failure){set({phase:'ready',flow,notice:'',errorCode:''});return true;}}catch{/* fall through */}
+    return false;
+  }
   /** Session ended for an existing cabinet: ask the server for a one-time ticket for the
-   * same account and reopen the cabinet. Any refusal ends on exactly the screen the
-   * student would have seen without silent renewal (CLERK_SESSION_REVOKED). */
+   * same account and reopen the cabinet. A refusal by the server ends on exactly the screen
+   * the student would have seen without silent renewal (CLERK_SESSION_REVOKED); any other
+   * failure keeps its own code and message so the report says which step failed. */
   async function silentRenew(n:number,renew:NonNullable<typeof options.renew>){
     try{
       const result=await renew({init_data:launch()});check(n);
@@ -92,15 +104,18 @@ export function createQuickRegisterRuntime(options:{
       await open('telegram_atomic',token,n);
     }catch(error){
       if(disposed||n!==epoch)return;
+      const established=!!connection?.auth.person();
+      // The atomic entry has already used this launch: never send the student to a recovery that needs it again.
+      if(established&&await keepEstablished(n))return;
+      if(disposed||n!==epoch)return;
       connection?.auth.clear();connection=null;
       const {code}=describeFailure(error);
-      if(code==='TELEGRAM_LINK_REQUIRED')set({phase:'name',notice:'',errorCode:'',flow:null});
-      else if(code==='ACCOUNT_DISABLED')clear('Hisobingiz faol emas. Ustozingizga murojaat qiling.',code);
-      else if(code==='INIT_DATA_EXPIRED'||code==='INIT_DATA_REPLAY'||code==='INIT_DATA_INVALID')clear(failureNotice(error),code);
-      else clear(reopen,'CLERK_SESSION_REVOKED');
+      if(!established&&code==='TELEGRAM_LINK_REQUIRED')set({phase:'name',notice:'',errorCode:'',flow:null});
+      else if(!established&&refused.includes(code))clear(reopen,'CLERK_SESSION_REVOKED');
+      else clear(failureNotice(error),code);
     }
   }
-  const fatal=(error:unknown)=>error instanceof StudentFailure&&['INIT_DATA_EXPIRED','INIT_DATA_REPLAY','INIT_DATA_INVALID','IDENTITY_LINK_CONFLICT'].includes(error.code);
+  const fatal=(error:unknown)=>error instanceof StudentFailure&&['INIT_DATA_EXPIRED','INIT_DATA_REPLAY','INIT_DATA_INVALID','IDENTITY_LINK_CONFLICT','ACCOUNT_DISABLED'].includes(error.code);
   async function resume(){
     if(disposed)return;const n=++epoch;set({phase:'resuming',notice:'',errorCode:''});
     try{await open('telegram_resume',launch(),n);}
@@ -132,12 +147,9 @@ export function createQuickRegisterRuntime(options:{
         await open('telegram_atomic',token,n,{firstName,lastName});
       }catch(error){
         if(disposed||n!==epoch)return;
-        const established=!!connection?.auth.person();
-        if(established){
-          // Cabinet exists; only the profile step failed. Keep it open and let the cabinet ask.
-          const flow=new StudentFlow(connection!.port,undefined,undefined,'clerk');
-          try{await flow.enter();check(n);if(!flow.snapshot().failure){set({phase:'ready',flow,notice:'',errorCode:''});return;}}catch{/* fall through */}
-        }
+        // Cabinet exists; only the profile step failed. Keep it open and let the cabinet ask.
+        if(await keepEstablished(n))return;
+        if(disposed||n!==epoch)return;
         connection?.auth.clear();connection=null;
         const errorCode=describeFailure(error).code;
         if(fatal(error))clear(failureNotice(error),errorCode);

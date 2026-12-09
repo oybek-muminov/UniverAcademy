@@ -77,7 +77,7 @@ export function createTelegramRegisterApi({allowedOrigins,getBindings,loadClient
       const service=createTelegramRegister({
         verifyLaunch:raw=>verifyTelegramLaunch(raw,bindings.botToken,bindings.sessionPolicy,now()),
         telegramLinked:async id=>(await db()).telegramLinked(id),
-        renewTarget:async id=>(await db()).renewTarget(id),
+        renewTarget:async(id,digest)=>(await db()).renewTarget(id,digest),
         clerkMapped:async id=>(await db()).clerkMapped(id),
         clerk,allow,
       });

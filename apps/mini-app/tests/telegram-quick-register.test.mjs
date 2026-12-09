@@ -164,13 +164,17 @@ test('staff answer shows the browser cabinet, never signs in inside Telegram',as
   assert.deepEqual(h.calls,['telegram_resume','renew']);
   const s=h.runtime.snapshot();assert.equal(s.phase,'staff');assert.equal(s.cabinet,'teacher');assert.equal(s.flow,null);
 });
-test('every refusal ends on the screen the student would have seen anyway',async()=>{
+test('a server refusal ends on the old screen; any other failure keeps its own code and message',async()=>{
   for(const [failure,phase,code,notice] of [
     [new StudentFailure('forbidden','RENEW_NOT_ELIGIBLE'),'blocked','CLERK_SESSION_REVOKED',/\/start/],
     [new StudentFailure('auth','CLERK_IDENTITY_REVOKED'),'blocked','CLERK_SESSION_REVOKED',/\/start/],
-    [new StudentFailure('temporary','SERVICE_UNAVAILABLE'),'blocked','CLERK_SESSION_REVOKED',/\/start/],
-    [new StudentFailure('limited','RATE_LIMITED'),'blocked','CLERK_SESSION_REVOKED',/\/start/],
-    [new StudentFailure('protocol','CLIENT_INVALID_RESPONSE'),'blocked','CLERK_SESSION_REVOKED',/\/start/],
+    [new StudentFailure('auth','CLERK_SESSION_REVOKED'),'blocked','CLERK_SESSION_REVOKED',/\/start/],
+    [new StudentFailure('missing','NOT_FOUND'),'blocked','CLERK_SESSION_REVOKED',/\/start/],
+    [new StudentFailure('temporary','SERVICE_UNAVAILABLE'),'blocked','SERVICE_UNAVAILABLE',/Qayta urinib/],
+    [new StudentFailure('temporary','CLIENT_REQUEST_UNCONFIRMED'),'blocked','CLIENT_REQUEST_UNCONFIRMED',/Internet aloqasi uzildi/],
+    [new StudentFailure('limited','RATE_LIMITED'),'blocked','RATE_LIMITED',/10 daqiqadan/],
+    [new StudentFailure('protocol','CLIENT_INVALID_RESPONSE'),'blocked','CLIENT_INVALID_RESPONSE',/Qayta urinib/],
+    [new StudentFailure('conflict','INIT_DATA_REPLAY'),'blocked','INIT_DATA_REPLAY',/Vaqt tugadi/],
     [new StudentFailure('forbidden','ACCOUNT_DISABLED'),'blocked','ACCOUNT_DISABLED',/Ustozingizga/],
     [new StudentFailure('auth','INIT_DATA_EXPIRED'),'blocked','INIT_DATA_EXPIRED',/Vaqt tugadi/],
     [new StudentFailure('conflict','TELEGRAM_LINK_REQUIRED'),'name','',/^$/],
@@ -185,7 +189,7 @@ test('a failed ticket sign-in or cabinet entry also falls back, and renewal is t
   const a=setup({resumeError:ended(),renew:async()=>({status:'ticket',ticket:'tkt2'}),ticket:async()=>{throw Object.assign(Error('x'),{code:'CLERK_TICKET_X'});}});
   await a.runtime.resume();
   assert.deepEqual(a.calls,['telegram_resume','renew','ticket:tkt2']);
-  assert.equal(a.runtime.snapshot().phase,'blocked');assert.equal(a.runtime.snapshot().errorCode,'CLERK_SESSION_REVOKED');
+  assert.equal(a.runtime.snapshot().phase,'blocked');assert.equal(a.runtime.snapshot().errorCode,'CLERK_TICKET_X','the failing step is named');
   const b=setup({resumeError:ended(),renew:async()=>({status:'ticket',ticket:'tkt2'}),entry:async()=>{throw ended();}});
   await b.runtime.resume();
   assert.equal(b.calls.filter(c=>c==='renew').length,1);assert.equal(b.runtime.snapshot().errorCode,'CLERK_SESSION_REVOKED');
@@ -220,4 +224,18 @@ test('wiring: silent renewal is default off and passed to the runtime only when 
   const entry=await readFile(new URL('../src/telegram-quick-register-entry.tsx',import.meta.url),'utf8');
   assert.match(entry,/\.\.\.\(config\.telegramSilentRenew\?\{renew:/);
   assert.match(entry,/state\.phase==='staff'&&state\.cabinet\)return <StaffBrowserEntry role=\{state\.cabinet\}\/>/);
+});
+test('cabinet entry already done but the profile read failed: the cabinet stays open, never the recovery card',async()=>{
+  let reads=0;
+  const ok=setup({resumeError:ended(),renew:async()=>({status:'ticket',ticket:'tkt2'}),readProfile:async()=>{if(++reads===1)throw new StudentFailure('temporary','SERVICE_UNAVAILABLE');return profile(true);}});
+  await ok.runtime.resume();assert.equal(ok.runtime.snapshot().phase,'ready');assert.equal(reads,2);
+  const bad=setup({resumeError:ended(),renew:async()=>({status:'ticket',ticket:'tkt2'}),readProfile:async()=>{throw new StudentFailure('temporary','SERVICE_UNAVAILABLE');}});
+  await bad.runtime.resume();
+  assert.equal(bad.runtime.snapshot().phase,'blocked');assert.equal(bad.runtime.snapshot().errorCode,'SERVICE_UNAVAILABLE');
+});
+test('a disabled account during registration is final, not a retry loop on the name card',async()=>{
+  const h=setup({register:async()=>{throw new StudentFailure('forbidden','ACCOUNT_DISABLED');}});
+  await h.runtime.resume();await h.runtime.submit({firstName:'A',lastName:'B'});
+  assert.equal(h.runtime.snapshot().phase,'blocked');assert.equal(h.runtime.snapshot().errorCode,'ACCOUNT_DISABLED');
+  assert.match(h.runtime.snapshot().notice,/Ustozingizga/);
 });

@@ -20,7 +20,7 @@ const linked=(userId,staff=null)=>new Map([[4000000001,{kind:'clerk',userId,staf
  * Like production Clerk, a user with no identifier (no email, phone or username)
  * cannot sign in with a ticket: the live test on 2026-11-27 failed exactly there. */
 function world({cabinets=new Map(),mapped=new Set(),allow,users=[]}={}){
-  const events=[];let n=0;
+  const events=[],digests=[];let n=0;
   const view=u=>({id:u.id,hasUsername:!!u.username});
   const taken=name=>users.some(u=>u.username===name);
   const clerk={
@@ -37,12 +37,12 @@ function world({cabinets=new Map(),mapped=new Set(),allow,users=[]}={}){
       if(!u||!(u.username||u.email||u.phone))throw Object.assign(Error('Clerk: no identifier for ticket sign-in'),{status:503});
       return 'ticket_'+id;},
   };
-  const rows={telegramLinked:async id=>{events.push('linked?');return cabinets.has(id);},renewTarget:async id=>{events.push('cabinet?');return cabinets.get(id)??{kind:'none'};},clerkMapped:async id=>{events.push('mapped?');return mapped.has(id);}};
+  const rows={telegramLinked:async id=>{events.push('linked?');return cabinets.has(id);},renewTarget:async(id,digest)=>{events.push('cabinet?');assert.match(digest,/^[a-f0-9]{64}$/);digests.push(digest);return cabinets.get(id)??{kind:'none'};},clerkMapped:async id=>{events.push('mapped?');return mapped.has(id);}};
   const registerApi=createTelegramRegisterApi({allowedOrigins:[mini],now:()=>clock,transport:async()=>{throw Error('no network')},
     getBindings:()=>({settings,secretKey:'sk_fixture',botToken:botKey,sessionPolicy:testPolicy,postgres:{connectionString:'x'}}),
     loadClient:async()=>class{},makePostgres:()=>({pool:{},close:async()=>events.push('db-close')}),
     makeClerk:()=>clerk,makeRows:()=>rows,allow:allow??createRegisterLimiter({now:()=>clock})});
-  return {api:registerApi,users,events,clerk};
+  return {api:registerApi,users,events,clerk,digests};
 }
 const json=async r=>({status:r.status,body:await r.json()});
 
@@ -124,6 +124,18 @@ test('renew: disabled cabinet, revoked identity or blocked Clerk user never get 
     const r=await json(await w.api.fetch(renew(),env()));
     assert.equal(r.status,status,JSON.stringify(cabinet));assert.equal(r.body.error.code,code);assert.ok(!w.events.includes('ticket'));
   }
+});
+test('renew: a logged-out or still-running session and a reused launch get no ticket',async()=>{
+  for(const [cabinet,status,code] of [[{kind:'session_ended'},401,'CLERK_SESSION_REVOKED'],[{kind:'replayed'},409,'INIT_DATA_REPLAY']]){
+    const w=world({cabinets:new Map([[4000000001,cabinet]]),users:[{id:'user_tg',external_id:'tg:4000000001',username:'tg4000000001'}]});
+    const r=await json(await w.api.fetch(renew(),env()));
+    assert.equal(r.status,status);assert.equal(r.body.error.code,code);assert.ok(!w.events.includes('ticket')&&!w.events.includes('user?'));
+  }
+});
+test('renew passes the launch replay digest to the one-time check; different launches differ',async()=>{
+  const w=world({cabinets:linked('user_tg'),users:[{id:'user_tg',external_id:'tg:4000000001',username:'tg4000000001'}]});
+  await w.api.fetch(renew(),env());await w.api.fetch(renew(),env());
+  assert.equal(w.digests.length,2);assert.notEqual(w.digests[0],w.digests[1]);
 });
 test('renew: staff get no Telegram-only ticket, only the browser cabinet hint',async()=>{
   for(const role of ['teacher','admin','owner']){
