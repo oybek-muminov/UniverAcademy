@@ -818,6 +818,8 @@ const SILENT_RENEW_SHA256 = 'afe91ae9d3e082b6827e6a73aee29831f66797512ed7be24105
 applySourceTransition('telegram-silent-renew-overlay.json', SILENT_RENEW_SHA256, '59f63cfbb9d5f1e1418c1ca98cbb76028bbcd4b6', 'SILENT_RENEW');
 const STUDENT_ENV_ALLOWLIST_SHA256 = '993a01f07c6c4de6d711bc9852ee524adedc8cde30882c145622656b5b1a91e0';
 applySourceTransition('student-env-allowlist-overlay.json', STUDENT_ENV_ALLOWLIST_SHA256, '97b922f752ad26f736b46a0c22df619ef7186f88', 'STUDENT_ENV_ALLOWLIST');
+const STUDENT_MIXED_SKIP_SHA256 = 'fa66cc592b6121652dd8664482d89eea77dfd1923cef16a4d0b4d58c4d62713a';
+applySourceTransition('student-mixed-skip-overlay.json', STUDENT_MIXED_SKIP_SHA256, '0ae98da9a278f4120b23ac9853317cacd31af8c1', 'STUDENT_MIXED_SKIP');
 for (const file of selected.values()) {
   const bytes = readTarget(file.path);
   if (currentRuntimePaths.includes(file.path)) {
