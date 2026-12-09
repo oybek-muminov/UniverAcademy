@@ -1,0 +1,18 @@
+{
+  "format_version": 1,
+  "base_commit": "0ae98da9a278f4120b23ac9853317cacd31af8c1",
+  "files": [
+    {
+      "path": "supabase/functions/univeracademy-api/storage/student-http-rows.ts",
+      "previous_sha256": "e0e5bf238b44c864074eec011c7f6d9e244c4c95c0eaab2789088acb72dd2c0c",
+      "bytes": 15046,
+      "sha256": "ab4405f9eaced0454f41abb9fd5f7d3634f676f40d627cbca0dcd8fa8666ec51"
+    },
+    {
+      "path": "tools/generate-account-deletion-pins.mjs",
+      "previous_sha256": "c3d8031c282654fc083be77960c14f73d758f84eae8e9a4aa4251a545e3d59b0",
+      "bytes": 8167,
+      "sha256": "660446f7815804d4561ff194511e1fdada9dd73ecf6da3b2e4c4ab6c8fcb000f"
+    }
+  ]
+}

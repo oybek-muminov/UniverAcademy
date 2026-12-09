@@ -7,6 +7,8 @@ import type { LockedTransaction } from "./postgres-transaction.ts";
 
 const same = (a: unknown, b: unknown) => JSON.stringify(a) === JSON.stringify(b);
 const digest = (s: string) => /^[0-9a-f]{64}$/.test(s);
+/** A published test in a format this legacy student view cannot read (e.g. a mixed publication pointer). */
+const foreignFormat = (published: unknown) => !!published && typeof published === "object" && Object.hasOwn(published, "format");
 export class StudentHttpRows {
   private readonly attempts = new AttemptRows();
   private readonly options:{boundClerk?:boolean;externalAuthWriter?:boolean};
@@ -43,6 +45,9 @@ export class StudentHttpRows {
     const assignments = await query(tx, "ua_http_assignments", `SELECT a.record FROM ua_private.assignments a WHERE EXISTS(SELECT 1 FROM ua_private.grants g WHERE g.assignment_id=a.id AND g.person_id=$1) OR EXISTS(SELECT 1 FROM ua_private.attempts t WHERE t.assignment_id=a.id AND t.person_id=$1)`, [personId]);
     for (const row of assignments.rows) {
       const a = row.record as Omit<AssignmentRecord,"published"> & {published: Parameters<typeof decodePublished>[0]};
+      // Matching/unified tests ("mixed-assignment-v1") share this table but are served by the student
+      // pilot cabinet. This legacy view leaves them out instead of refusing the whole student state.
+      if (foreignFormat(a.published)) continue;
       s.assignments[a.admission.assignmentId] = { ...a,published: decodePublished(a.published) };
     }
     for (const row of (await query(tx, "ua_http_series", "SELECT demo_id::text,id::text,current_attempt_id::text,generation::text,normal_attempt_used,official_attempt_id::text,recovery_state,recovery_window FROM ua_private.exam_series WHERE person_id=$1", [personId])).rows) {
@@ -50,16 +55,26 @@ export class StudentHttpRows {
         generation: integer(row.generation),normalAttemptUsed: row.normal_attempt_used as boolean,officialAttemptId: row.official_attempt_id as string|null,
         recoveryState: row.recovery_state as SeriesRecord["recoveryState"],recovery: row.recovery_window as SeriesRecord["recovery"] };
     }
-    for (const row of (await query(tx,"ua_http_attempt_ids","SELECT id::text FROM ua_private.attempts WHERE person_id=$1 ORDER BY id",[personId])).rows)
+    // Attempts of those tests (frozen_test is a publication pointer with a format) are left out too,
+    // together with their series, bonuses and cancellations.
+    const foreignAttempts = new Set<string>();
+    for (const row of (await query(tx,"ua_http_attempt_ids","SELECT id::text,(frozen_test ? 'format') AS foreign_format FROM ua_private.attempts WHERE person_id=$1 ORDER BY id",[personId])).rows) {
+      if (row.foreign_format === true) { foreignAttempts.add(row.id as string); continue; }
       s.attempts[row.id as string] = await this.attempts.load(tx,personId,row.id as string);
+    }
+    for (const [key,series] of Object.entries(s.series))
+      if (foreignAttempts.has(series.currentAttemptId)) delete s.series[key];
     for (const r of (await query(tx,"ua_http_receipts","SELECT key,payload,attempt_id::text FROM ua_private.command_receipts WHERE person_id=$1",[personId])).rows)
       s.receipts[r.key as string] = {payload:r.payload as string,attemptId:r.attempt_id as string};
     for (const row of (await query(tx,"ua_http_bonuses","SELECT attempt_id::text,record FROM ua_private.statistical_bonuses WHERE person_id=$1",[personId])).rows) {
+      if (foreignAttempts.has(row.attempt_id as string)) continue;
       const b=row.record as Omit<StudentState["bonuses"][string],"earned">&{earned:Parameters<typeof decodeRatio>[0]};
       s.bonuses[row.attempt_id as string]={...b,earned:decodeRatio(b.earned)};
     }
-    for (const row of (await query(tx,"ua_http_cancellations","SELECT attempt_id::text,record FROM ua_private.attempt_cancellations WHERE person_id=$1",[personId])).rows)
+    for (const row of (await query(tx,"ua_http_cancellations","SELECT attempt_id::text,record FROM ua_private.attempt_cancellations WHERE person_id=$1",[personId])).rows) {
+      if (foreignAttempts.has(row.attempt_id as string)) continue;
       s.cancellations[row.attempt_id as string]=row.record as StudentState["cancellations"][string];
+    }
     return s;
   }
   async flush(tx: LockedTransaction, personId: string, before: StudentState, after: StudentState): Promise<void> {
