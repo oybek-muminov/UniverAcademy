@@ -816,6 +816,8 @@ applySourceTransition('teacher-unified-assessment-overlay.json', UNIFIED_ASSESSM
 applySourceTransition('local-work-merge-20261208-overlay.json', LOCAL_WORK_MERGE_SHA256, '21b432f7d37383c6f8e030ee4dc273c93d53e6a6', 'LOCAL_WORK_MERGE');
 const SILENT_RENEW_SHA256 = 'afe91ae9d3e082b6827e6a73aee29831f66797512ed7be2410559a5af83234ac';
 applySourceTransition('telegram-silent-renew-overlay.json', SILENT_RENEW_SHA256, '59f63cfbb9d5f1e1418c1ca98cbb76028bbcd4b6', 'SILENT_RENEW');
+const STUDENT_ENV_ALLOWLIST_SHA256 = '993a01f07c6c4de6d711bc9852ee524adedc8cde30882c145622656b5b1a91e0';
+applySourceTransition('student-env-allowlist-overlay.json', STUDENT_ENV_ALLOWLIST_SHA256, '97b922f752ad26f736b46a0c22df619ef7186f88', 'STUDENT_ENV_ALLOWLIST');
 for (const file of selected.values()) {
   const bytes = readTarget(file.path);
   if (currentRuntimePaths.includes(file.path)) {

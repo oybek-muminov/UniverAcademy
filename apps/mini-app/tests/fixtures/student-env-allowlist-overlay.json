@@ -1,0 +1,18 @@
+{
+  "format_version": 1,
+  "base_commit": "97b922f752ad26f736b46a0c22df619ef7186f88",
+  "files": [
+    {
+      "path": "runtime/cloudflare-entry.mjs",
+      "previous_sha256": "1beda403be166712c79042157528d09d84e26a59cabdb4db79daf9200da61dab",
+      "bytes": 14784,
+      "sha256": "493dc98ba600b644c0c5c5af89a1ec6fe95f74ae6bbefdcbe52f8c9d180c4dd6"
+    },
+    {
+      "path": "tools/generate-account-deletion-pins.mjs",
+      "previous_sha256": "6d48521bbc6e124796a76c065213830a68751a4507274f7752536af4414d1977",
+      "bytes": 8053,
+      "sha256": "c3d8031c282654fc083be77960c14f73d758f84eae8e9a4aa4251a545e3d59b0"
+    }
+  ]
+}

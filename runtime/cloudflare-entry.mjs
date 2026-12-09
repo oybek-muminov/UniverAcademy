@@ -29,12 +29,18 @@ const pilotEnvironmentKeys=[
   "UA_CABINET_OWNER_ORIGIN","UA_OWNER_GROUP_READ_ENABLED","UA_CABINET_STAGING_ENABLED","UA_CABINET_STAGING_NODE_ORIGIN","UA_CABINET_STAGING_PROXY_SECRET",
   "UA_CABINET_STUDENT_ORIGIN","UA_TELEGRAM_PILOT_DIRECTORY_ENABLED","UA_TELEGRAM_PILOT_DISPATCH_ENABLED","UA_TEACHER_NOTICES_ENABLED",
   "TEACHER_PILOT_HYPERDRIVE","CABINET_HYPERDRIVE","UA_CABINET_RUNTIME","UA_CABINET_TEACHER_ORIGIN","UA_CABINET_ALLOW_LEGACY_TELEGRAM",
+  // Teacher cabinet authoring flags on the same Worker (cloudflare-cabinet-composition.mjs,
+  // teacher-matching-append-pilot.mjs). Missing here, every student route failed closed with 503.
+  "UA_MATCHING_DRAFT_AUTHORING","UA_UNIFIED_EDITOR_AUTHORING","UA_UNIFIED_EXAMS_ENABLED","UA_MATCHING_APPEND_PILOT",
+  "UA_CABINET_API", // teacher-staging-proxy.mjs (student pilot proxy on this Worker)
 ];
-const envKeys=["UA_API_ORIGIN","UA_ALLOWED_ORIGINS","UA_SESSION_POLICY",
+/** Every binding name the API Worker may carry; any other name makes private routes fail closed. */
+export const entryEnvironmentKeys=Object.freeze(["UA_API_ORIGIN","UA_ALLOWED_ORIGINS","UA_SESSION_POLICY",
   "UA_CLERK_PROVIDER_SETTINGS","UA_CLERK_SECRET_KEY","HYPERDRIVE","UA_TELEGRAM_BOT_TOKEN","UA_TELEGRAM_LOOKUP_TIMEOUT_MS","UA_TELEGRAM_START_MODE",
   "UA_CHANNEL_GATE_ENABLED","UA_REQUIRED_CHANNEL","UA_REQUIRED_CHANNEL_URL",
   "UA_TELEGRAM_LOGIN_ENABLED","UA_TELEGRAM_LOGIN_CLIENT_ID","UA_TELEGRAM_LOGIN_CLIENT_SECRET","UA_TELEGRAM_LOGIN_REDIRECT_URI",
-  ...pilotEnvironmentKeys,...deletionRequestEnvironmentKeys,...atomicEntryEnvironmentKeys,...telegramMenuEnvironmentKeys,...telegramRegisterEnvironmentKeys];
+  ...pilotEnvironmentKeys,...deletionRequestEnvironmentKeys,...atomicEntryEnvironmentKeys,...telegramMenuEnvironmentKeys,...telegramRegisterEnvironmentKeys]);
+const envKeys=entryEnvironmentKeys;
 const policyKeys=["initDataMaxAgeSeconds","futureSkewSeconds","accessTtlMs",
   "familyTtlMs","logoutTombstoneMs","identityCollisionAttempts","newLogin"];
 
