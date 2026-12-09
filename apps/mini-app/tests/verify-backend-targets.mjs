@@ -820,6 +820,8 @@ const STUDENT_ENV_ALLOWLIST_SHA256 = '993a01f07c6c4de6d711bc9852ee524adedc8cde30
 applySourceTransition('student-env-allowlist-overlay.json', STUDENT_ENV_ALLOWLIST_SHA256, '97b922f752ad26f736b46a0c22df619ef7186f88', 'STUDENT_ENV_ALLOWLIST');
 const STUDENT_MIXED_SKIP_SHA256 = 'fa66cc592b6121652dd8664482d89eea77dfd1923cef16a4d0b4d58c4d62713a';
 applySourceTransition('student-mixed-skip-overlay.json', STUDENT_MIXED_SKIP_SHA256, '0ae98da9a278f4120b23ac9853317cacd31af8c1', 'STUDENT_MIXED_SKIP');
+const STUDENT_PILOT_CLOCK_SHA256 = '3f6a89b9b8a26e3bf0ddced1dfaf46f35c4efd17755781fe58bf72c347a70eaf';
+applySourceTransition('student-pilot-clock-overlay.json', STUDENT_PILOT_CLOCK_SHA256, 'e21bb20fd83d720f4d5009e3940c9594cb590c9c', 'STUDENT_PILOT_CLOCK');
 for (const file of selected.values()) {
   const bytes = readTarget(file.path);
   if (currentRuntimePaths.includes(file.path)) {

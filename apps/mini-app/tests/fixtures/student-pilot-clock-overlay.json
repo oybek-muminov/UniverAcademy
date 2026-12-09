@@ -1,0 +1,18 @@
+{
+  "format_version": 1,
+  "base_commit": "e21bb20fd83d720f4d5009e3940c9594cb590c9c",
+  "files": [
+    {
+      "path": "runtime/teacher-cabinet-api.mjs",
+      "previous_sha256": "78fbf5bb482ab3e1fbe4e10c4bc3c8268de9cc46a48de3210f80b4d887e4879c",
+      "bytes": 17363,
+      "sha256": "c0f914131ecc9765abb198db5bb2e47aa598b1346394702db30bb293f2d798aa"
+    },
+    {
+      "path": "tools/generate-account-deletion-pins.mjs",
+      "previous_sha256": "660446f7815804d4561ff194511e1fdada9dd73ecf6da3b2e4c4ab6c8fcb000f",
+      "bytes": 8283,
+      "sha256": "84b3832d1d1ec29f198366e0c7d60f24e579553c5e39026a960b7f697c563bfa"
+    }
+  ]
+}
