@@ -1,7 +1,7 @@
 import {useEffect, useRef, useState} from 'react';
 import type {ReactNode} from 'react';
 import {MATCHING_FORMAT} from './staging-matching.ts';
-import type {MixedAnswer,MixedAttempt,MixedCommands,MixedQuestion,WrittenValue} from './staging-matching.ts';
+import type {MixedAnswer,MixedAttempt,MixedCommands,MixedQuestion,MixedSaveCommand,WrittenValue} from './staging-matching.ts';
 type OpenAttempt=(PilotAttempt & {format?:undefined})|MixedAttempt;
 import {readStagingInvite} from './staging-student-port.ts';
 import type {EntryGroupDashboard, PilotAttempt, PilotCommands, PilotDashboard, PilotResult, QuestionBlock, StagingStudentPort} from './staging-student-port.ts';
@@ -61,9 +61,8 @@ function WrittenPage({question,first,attemptId,answers,pending,disabled,port,cha
             value={values[i].value??''} onChange={event=>{
               const value=event.currentTarget.value||null;
               changed(key,values.map((v,k)=>k===i?{field_id:f.id,value}:v));
-            }}/></label>)}
-        <button type="button" className="secondary" disabled={!pending[key]} onClick={()=>save(p.id,values)}>Javobni saqlash</button>
-        <small role="status">{pending[key]?'Saqlanmagan':saved?'Saqlandi':''}</small>
+            }} onBlur={()=>{if(pending[key])save(p.id,values);}}/></label>)}
+        <small role="status" className="save-note">{pending[key]?'Yozilmoqda…':saved?'Saqlandi ✓':''}</small>
       </fieldset>;
     })}
   </section>;
@@ -99,6 +98,9 @@ export default function StagingStudentPanel({port,person,onAuthLost,onJoined,ord
   const [clock,setClock] = useState<{serverNow:number;receivedAt:number}|null>(null), [seconds,setSeconds] = useState<number|null>(null);
   const [syncDue,setSyncDue] = useState(false), [reloadDue,setReloadDue] = useState(false), retries = useRef(0);
   const mounted = useRef(false), lock = useRef(false), dashboardReceived = useRef(0);
+  const attemptRef = useRef<OpenAttempt|null>(null); attemptRef.current = attempt;
+  const saves = useRef<Promise<void>>(Promise.resolve()), saveEpoch = useRef(0), [saving,setSaving] = useState(0);
+  const bodyRef = useRef<HTMLDivElement>(null);
   const [journal] = useState(() => {
     try { return createOperationJournal(window.sessionStorage); } catch { return createOperationJournal(); }
   });
@@ -137,28 +139,29 @@ export default function StagingStudentPanel({port,person,onAuthLost,onJoined,ord
     setNeedsRead(false); setConfirm(false); setSyncDue(false); retries.current = 0;
     return next;
   }
+  function fail(error:unknown) {
+    const failure = asFailure(error);
+    if (failure.kind === 'auth') { setDashboard(null); setAttempt(null); setResult(null); onAuthLost(); return; }
+    const outcome = failureOutcome(failure.kind, !!attemptRef.current);
+    if (outcome.scopeLost) {
+      // Scope was lost: hide protected content, then read the real state once instead of leaving an empty page.
+      setAttempt(null); setDashboard(null); setResult(null); setStartIntent(null); setConfirm(false); setSyncDue(false); setReloadDue(true);
+    } else if (outcome.resync) {
+      setConfirm(false);
+      if (outcome.lockAnswers) setNeedsRead(true);
+      setSyncDue(true);
+    }
+    if (failure.code === 'ADMISSION_CLOSED') setStartIntent(null);
+    setNotice(messages[failure.code] ?? (attemptRef.current && isTransient(failure.kind)
+      ? 'Aloqa muammosi: oxirgi amal tasdiqlanmadi. Qayta urinib ko‘ring; aloqa tiklanganda saqlangan javoblar o‘zi tekshiriladi.'
+      : failureMessage(failure,'clerk')));
+  }
   async function run(operation:()=>Promise<unknown>, keepNotice = false) {
     if (lock.current) return;
     lock.current = true; setBusy(true); if (!keepNotice) setNotice('');
     try { await operation(); }
-    catch (error) {
-      if (!mounted.current) return;
-      const failure = asFailure(error);
-      if (failure.kind === 'auth') { setDashboard(null); setAttempt(null); setResult(null); onAuthLost(); return; }
-      const outcome = failureOutcome(failure.kind, !!attempt);
-      if (outcome.scopeLost) {
-        // Scope was lost: hide protected content, then read the real state once instead of leaving an empty page.
-        setAttempt(null); setDashboard(null); setResult(null); setStartIntent(null); setConfirm(false); setSyncDue(false); setReloadDue(true);
-      } else if (outcome.resync) {
-        setConfirm(false);
-        if (outcome.lockAnswers) setNeedsRead(true);
-        setSyncDue(true);
-      }
-      if (failure.code === 'ADMISSION_CLOSED') setStartIntent(null);
-      setNotice(messages[failure.code] ?? (attempt && isTransient(failure.kind)
-        ? 'Aloqa muammosi: oxirgi amal tasdiqlanmadi. Qayta urinib ko‘ring; aloqa tiklanganda saqlangan javoblar o‘zi tekshiriladi.'
-        : failureMessage(failure,'clerk')));
-    } finally { lock.current = false; if (mounted.current) setBusy(false); }
+    catch (error) { if (mounted.current) fail(error); }
+    finally { lock.current = false; if (mounted.current) setBusy(false); }
   }
   useEffect(() => {
     mounted.current = true;
@@ -227,119 +230,149 @@ export default function StagingStudentPanel({port,person,onAuthLost,onJoined,ord
     setAttempt(data); setConfirm(false); setNeedsRead(false); setSyncDue(false); retries.current = 0;
   }
   const feedback = <p role="status">{notice}</p>;
-  if (attempt?.format===MATCHING_FORMAT) {
-    const numbered:Array<{q:MixedQuestion;first:number;last:number;done:boolean}>=[];
-    let first=1;
-    const savedByQuestion=new Map<string,number>();
-    const answered=(a:MixedAnswer)=>a.written_values?a.written_values.every(v=>v.value!==null&&v.value.trim()!==''):a.choice_id!==null;
-    for(const a of attempt.answers)if(answered(a))savedByQuestion.set(a.question_id,(savedByQuestion.get(a.question_id)??0)+1);
-    for(const q of attempt.questions){
-      const size=q.type==='matching'?q.items.length:1;
-      const slots=q.type==='written'?q.parts.length:size;
-      numbered.push({q,first,last:first+size-1,done:savedByQuestion.get(q.id)===slots});
-      first+=size;
-    }
-    const count=attempt.scoreCount??attempt.questionCount, saved=attempt.answers.filter(answered).length;
-    const hasUnsaved=Object.keys(pendingWritten).some(k=>k.startsWith(attempt.id+'/'));
-    const index=Math.min(questionIndex,numbered.length-1), page=numbered[index], q=page.q;
-    const locked=busy||needsRead||confirm||timeIsUp;
-    async function saveMixed(itemId:string|null,optionId:string|null) {
-      if(!attempt||attempt.format!==MATCHING_FORMAT||locked)return;
-      const current=attempt.answers.find(a=>a.question_id===q.id&&a.item_id===itemId);
-      const ack=await matchingCommand('saveAnswer',{attemptId:attempt.id,questionId:q.id,itemId,optionId,expectedRevision:current?.revision??0});
-      setAttempt({...attempt,answers:[...attempt.answers.filter(a=>a.question_id!==q.id||a.item_id!==itemId),ack]});
-      setNotice('Javob saqlandi.');
-    }
-    async function saveWritten(partId:string,values:WrittenValue[]){
-      if(!attempt||attempt.format!==MATCHING_FORMAT||locked||q.type!=='written')return;
-      const key=attempt.id+'/'+q.id+'/'+partId;
-      const current=attempt.answers.find(a=>a.question_id===q.id&&a.item_id===partId);
-      const ack=await matchingCommand('saveAnswer',{attemptId:attempt.id,questionId:q.id,itemId:partId,writtenValues:values,
-        expectedRevision:current?.revision??0});
-      setAttempt({...attempt,answers:[...attempt.answers.filter(a=>a.question_id!==q.id||a.item_id!==partId),ack]});
-      setPendingWritten(all=>{const next={...all};delete next[key];return next;});
-      setNotice('Javob saqlandi.');
-    }
-    return <section className="card">{feedback}<h2>{attemptTitle||'Guruh testi'}</h2>
-      {seconds!==null&&<p><strong role="timer" aria-label="Qolgan vaqt" className={seconds<=60?'urgent':''}>{clockText(seconds)}</strong></p>}
-      <p>Saqlangan javoblar: {saved} / {count}</p>
-      {attempt.instructions.length>0&&<Rich blocks={attempt.instructions} port={port}/>}
-      <nav className="question-nav" aria-label="Savollar">
-        {numbered.map(({q,first,last,done},i)=><button type="button" key={q.id} disabled={busy||confirm}
-          aria-current={i===index?'step':undefined} aria-label={(first===last?String(first):first+' dan '+last+' gacha')+' savol, '+(done?'javob saqlangan':'to‘liq javob berilmagan')}
-          className={done?'answered':'unanswered'} onClick={()=>setQuestionIndex(i)}>{first===last?first:<>{first}&ndash;{last}</>}</button>)}
-      </nav>
-      {q.type==='matching'?<MatchingPage key={q.id} question={q} first={page.first} answers={attempt.answers}
-        disabled={locked} port={port} selected={(item,choice)=>void run(()=>saveMixed(item,choice))}/>:
-        q.type==='written'?<WrittenPage question={q} first={page.first} attemptId={attempt.id} answers={attempt.answers} pending={pendingWritten}
-          changed={(key,values)=>setPendingWritten(all=>({...all,[key]:values}))} disabled={locked} port={port}
-          save={(id,values)=>void run(()=>saveWritten(id,values))}/>:
-        <fieldset key={q.id} disabled={locked}><legend>{page.first}. <Rich blocks={q.prompt_blocks} port={port}/></legend>
-          {q.options.map(opt=><label className="option" key={opt.id}><input type="radio" name={q.id}
-            checked={attempt.answers.some(a=>a.question_id===q.id&&a.item_id===null&&a.choice_id===opt.id)}
-            onChange={()=>void run(()=>saveMixed(null,opt.id))}/><Rich blocks={opt.blocks} port={port}/></label>)}
-        </fieldset>}
-      <div className="question-actions"><button className="secondary" disabled={busy||confirm||index===0}
-        onClick={()=>setQuestionIndex(index-1)}>Oldingi</button>
-        <button className="secondary" disabled={busy||confirm||index===numbered.length-1}
-          onClick={()=>setQuestionIndex(index+1)}>Keyingi</button></div>
-      {confirm?<><p>Testni yakunlaysizmi? {saved} ta javob saqlangan. {count-saved} ta savol javobsiz.</p>
-        <button disabled={busy||timeIsUp} onClick={()=>void run(async()=>adopt(await matchingCommand('submitAttempt',{attemptId:attempt.id})))}>
-          Ha, javoblarni yuborish</button><button disabled={busy} onClick={()=>setConfirm(false)}>Testga qaytish</button></>:
-        <button disabled={locked} onClick={()=>hasUnsaved?setNotice('Avval yozma javoblaringizni saqlang.'):setConfirm(true)}>Testni yakunlash</button>}
-      <button disabled={busy} onClick={()=>void run(async()=>adopt(await readAttempt(attempt.id,attempt.format)))}>Saqlangan javoblarni yangilash</button>
-      <button disabled={busy} onClick={()=>void run(refresh)}>Kabinetga qaytish</button></section>;
+  function putAttempt(next:OpenAttempt) { attemptRef.current = next; setAttempt(next); }
+  // The answer shows at once and saves run one after another in the background, so the screen never locks.
+  // A failure drops the saves queued behind it; the usual recovery then re-reads the real state.
+  function queueSave(apply:(a:OpenAttempt)=>OpenAttempt, send:(a:OpenAttempt)=>Promise<(a:OpenAttempt)=>OpenAttempt>) {
+    const start = attemptRef.current;
+    if (!start || needsRead || timeIsUp) return;
+    putAttempt(apply(start)); setNotice('');
+    const epoch = saveEpoch.current; setSaving(n=>n+1);
+    saves.current = saves.current.then(async () => {
+      const now = attemptRef.current;
+      if (epoch !== saveEpoch.current || !now || now.id !== start.id) return;
+      try {
+        const merge = await send(now), latest = attemptRef.current;
+        if (mounted.current && latest?.id === start.id) putAttempt(merge(latest));
+      } catch (error) { saveEpoch.current++; if (mounted.current) fail(error); }
+    }).finally(() => { if (mounted.current) setSaving(n=>n-1); });
   }
+  function saveChoice(questionId:string, optionId:string) {
+    type Answer = PilotAttempt['answers'][number];
+    const same = (x:Answer) => x.questionId === questionId;
+    queueSave(a => { const p = a as PilotAttempt; return {...p, answers:[...p.answers.filter(x=>!same(x)), {questionId, optionId, revision:p.answers.find(same)?.revision ?? 0}]} as OpenAttempt; },
+      async now => {
+        const ack = await command('saveAnswer',{attemptId:now.id, questionId, optionId, expectedRevision:(now as PilotAttempt).answers.find(same)?.revision ?? 0});
+        return latest => { const p = latest as PilotAttempt; return {...p, answers:p.answers.map(x=>same(x)?{...x, revision:ack.revision}:x)} as OpenAttempt; };
+      });
+  }
+  function saveMixed(questionId:string, itemId:string|null, change:{optionId:string|null}|{writtenValues:WrittenValue[]}) {
+    const same = (x:MixedAnswer) => x.question_id === questionId && x.item_id === itemId;
+    const local = (revision:number):MixedAnswer => 'writtenValues' in change
+      ? {question_id:questionId, item_id:itemId, revision, written_values:change.writtenValues}
+      : {question_id:questionId, item_id:itemId, revision, choice_id:change.optionId};
+    if ('writtenValues' in change) {
+      const key = attemptRef.current?.id+'/'+questionId+'/'+itemId;
+      setPendingWritten(all => { const next = {...all}; delete next[key]; return next; });
+    }
+    queueSave(a => { const m = a as MixedAttempt; return {...m, answers:[...m.answers.filter(x=>!same(x)), local(m.answers.find(same)?.revision ?? 0)]}; },
+      async now => {
+        const ack = await matchingCommand('saveAnswer',{attemptId:now.id, questionId, itemId,
+          expectedRevision:(now as MixedAttempt).answers.find(same)?.revision ?? 0, ...change} as MixedSaveCommand);
+        return latest => { const m = latest as MixedAttempt; return {...m, answers:m.answers.map(x=>same(x)?{...x, revision:ack.revision}:x)}; };
+      });
+  }
+  // Written answers save when the field is left; anything still typed is saved before moving on or finishing.
+  function flushWritten() {
+    const id = attemptRef.current?.id;
+    for (const [key,values] of Object.entries(pendingWritten)) {
+      const [owner,questionId,partId] = key.split('/');
+      if (owner === id) saveMixed(questionId, partId, {writtenValues:values});
+    }
+  }
+  useEffect(() => { if (bodyRef.current) bodyRef.current.scrollTop = 0; },[questionIndex,attempt?.id]);
   if (attempt) {
-    const answered = new Set(attempt.answers.filter(a=>a.optionId !== null).map(a=>a.questionId));
-    const saved = answered.size, count = attempt.questions.length;
-    const index = Math.min(questionIndex,count-1), q = attempt.questions[index];
-    const currentAnswer = attempt.answers.find(answer => answer.questionId === q.id);
-    return <section className="card">{feedback}<h2>{attemptTitle || 'Guruh testi'}</h2>
-      {seconds !== null && <p><strong role="timer" aria-label="Qolgan vaqt" className={seconds <= 60 ? 'urgent' : ''}>{clockText(seconds)}</strong></p>}
-      <p>Saqlangan javoblar: {saved} / {attempt.questions.length} · Tugash vaqti: {new Date(attempt.deadlineAt).toLocaleTimeString('uz-UZ',{hour:'2-digit', minute:'2-digit', timeZone:'Asia/Tashkent'})} (Toshkent)</p>
-      <p className="question-key"><span><i className="key-unanswered" aria-hidden="true"/>Javobsiz</span>
-        <span><i className="key-answered" aria-hidden="true"/>Javob saqlangan</span><span><i className="key-current" aria-hidden="true"/>Joriy savol</span></p>
-      <nav className="question-nav" aria-label="Savollar">
-        {attempt.questions.map((question,i)=><button type="button" key={question.id} disabled={busy || confirm}
-          aria-current={i===index ? 'step' : undefined} aria-label={(i+1)+'-savol, '+(answered.has(question.id)?'javob tasdiqlangan':'javobsiz')}
-          className={answered.has(question.id)?'answered':'unanswered'} onClick={()=>setQuestionIndex(i)}>{i+1}</button>)}
-      </nav>
-      <fieldset key={q.id} disabled={busy || needsRead || confirm || timeIsUp}>
-        <legend>{index+1}. <Rich blocks={q.prompt_blocks} port={port}/></legend>
-        {q.options.map(opt=><label className="option" key={opt.id}><input type="radio" name={q.id}
-          checked={currentAnswer?.optionId === opt.id}
-          onChange={()=>void run(async()=>{
-            const revision=currentAnswer?.revision ?? 0;
-            const answer=await command('saveAnswer',{attemptId:attempt.id,questionId:q.id,optionId:opt.id,expectedRevision:revision});
-            setAttempt({...attempt,answers:[...attempt.answers.filter(a=>a.questionId!==q.id),answer]});
-            setNotice((index+1)+'-savolning javobi saqlandi.');
-          })}/><Rich blocks={opt.blocks} port={port}/></label>)}
-      </fieldset>
-      <div className="question-actions">
-        <button className="secondary" disabled={busy || confirm || index===0} onClick={()=>setQuestionIndex(index-1)}>← Oldingi</button>
-        <button className="secondary" disabled={busy || confirm || index===count-1} onClick={()=>setQuestionIndex(index+1)}>Keyingi →</button>
+    const locked = busy || needsRead || timeIsUp;
+    let pages:{label:string;done:boolean}[], body:ReactNode, saved:number, count:number;
+    const index = Math.min(questionIndex, attempt.questions.length-1);
+    const choiceOptions = (name:string, options:{id:string;blocks:QuestionBlock[]}[], checked:(id:string)=>boolean, pick:(id:string)=>void) =>
+      options.map((opt,i)=><label className="option" key={opt.id}><input type="radio" name={name} checked={checked(opt.id)}
+        onChange={()=>pick(opt.id)}/><span className="letter" aria-hidden="true">{String.fromCharCode(65+i)}</span><Rich blocks={opt.blocks} port={port}/></label>);
+    if (attempt.format===MATCHING_FORMAT) {
+      const savedByQuestion = new Map<string,number>();
+      const answered = (a:MixedAnswer) => a.written_values ? a.written_values.every(v=>v.value!==null&&v.value.trim()!=='') : a.choice_id!==null;
+      for (const a of attempt.answers) if (answered(a)) savedByQuestion.set(a.question_id,(savedByQuestion.get(a.question_id)??0)+1);
+      let first = 1, pageFirst = 1;
+      pages = attempt.questions.map((q,i) => {
+        const size = q.type==='matching' ? q.items.length : 1, slots = q.type==='written' ? q.parts.length : size;
+        if (i===index) pageFirst = first;
+        const page = {label:size===1 ? String(first) : first+'–'+(first+size-1), done:savedByQuestion.get(q.id)===slots};
+        first += size; return page;
+      });
+      count = attempt.scoreCount ?? attempt.questionCount; saved = attempt.answers.filter(answered).length;
+      const q = attempt.questions[index];
+      body = q.type==='matching' ? <MatchingPage key={q.id} question={q} first={pageFirst} answers={attempt.answers}
+          disabled={locked} port={port} selected={(item,choice)=>saveMixed(q.id,item,{optionId:choice})}/> :
+        q.type==='written' ? <WrittenPage question={q} first={pageFirst} attemptId={attempt.id} answers={attempt.answers} pending={pendingWritten}
+          changed={(key,values)=>setPendingWritten(all=>({...all,[key]:values}))} disabled={locked} port={port}
+          save={(part,values)=>saveMixed(q.id,part,{writtenValues:values})}/> :
+        <fieldset key={q.id} disabled={locked}><legend><span className="exam-qnum">{pageFirst}-savol</span><Rich blocks={q.prompt_blocks} port={port}/></legend>
+          {choiceOptions(q.id, q.options, id=>attempt.answers.some(a=>a.question_id===q.id&&a.item_id===null&&a.choice_id===id), id=>saveMixed(q.id,null,{optionId:id}))}
+        </fieldset>;
+    } else {
+      const answered = new Set(attempt.answers.filter(a=>a.optionId!==null).map(a=>a.questionId));
+      pages = attempt.questions.map((q,i)=>({label:String(i+1), done:answered.has(q.id)}));
+      count = attempt.questions.length; saved = answered.size;
+      const q = attempt.questions[index], current = attempt.answers.find(a=>a.questionId===q.id);
+      body = <fieldset key={q.id} disabled={locked}><legend><span className="exam-qnum">{index+1}-savol</span><Rich blocks={q.prompt_blocks} port={port}/></legend>
+        {choiceOptions(q.id, q.options, id=>current?.optionId===id, id=>saveChoice(q.id,id))}
+      </fieldset>;
+    }
+    const last = index===pages.length-1, ratio = count ? saved/count : 0;
+    const color = ratio===1 ? '#173f32' : ratio>=2/3 ? '#1f7449' : ratio>=1/3 ? '#2f8f5b' : '#8cc9a2';
+    const go = (i:number) => { flushWritten(); setConfirm(false); setQuestionIndex(i); };
+    const submit = () => void run(async () => {
+      const epoch = saveEpoch.current;
+      await saves.current;
+      if (epoch !== saveEpoch.current || !attemptRef.current) return;
+      if (attempt.format===MATCHING_FORMAT) { await adopt(await matchingCommand('submitAttempt',{attemptId:attempt.id})); return; }
+      const score = await command('submitAttempt',{attemptId:attempt.id});
+      // The score is on screen as soon as the server confirms; reloading the list afterwards cannot take it away.
+      setAttempt(null); setConfirm(false); setNeedsRead(false); setSyncDue(false); setResult({...score,title:attemptTitle});
+      try { await refresh(undefined,true); }
+      catch (error) { if (!isTransient(asFailure(error).kind)) throw error; setNotice('Natija saqlandi. Ro‘yxatni keyinroq yangilang.'); }
+    });
+    return <div className="exam-screen">
+      <header className="exam-top">
+        <div className="exam-progress">
+          <div className="exam-progress-line"><span>Savol <strong>{pages[index].label}</strong>/{count}</span>
+            <span>{saved} / {count} javob{saving>0?' · saqlanmoqda…':''}</span></div>
+          <div className="progress-track" role="progressbar" aria-label="Javob berilgan savollar" aria-valuemin={0} aria-valuemax={count} aria-valuenow={saved}>
+            <span className="progress-fill" style={{width:Math.max(2,ratio*100)+'%',background:color}}/></div>
+        </div>
+        {seconds!==null && <strong role="timer" aria-label="Qolgan vaqt" className={'exam-timer'+(seconds<=300?' urgent':'')}>{clockText(seconds)}</strong>}
+      </header>
+      <div className="exam-body" ref={bodyRef}>
+        {notice && <p role="status" className="notice">{notice}</p>}
+        <p className="exam-title">{attemptTitle||'Guruh testi'}</p>
+        {attempt.format===MATCHING_FORMAT && index===0 && attempt.instructions.length>0 && <Rich blocks={attempt.instructions} port={port}/>}
+        <section className="exam-card">{body}</section>
+        {last && <section className="exam-card exam-map"><h2>Barcha savollar</h2>
+          <nav className="question-nav" aria-label="Savollar">
+            {pages.map((page,i)=><button type="button" key={i} aria-current={i===index?'step':undefined}
+              aria-label={page.label+'-savol, '+(page.done?'javob saqlangan':'javobsiz')} className={page.done?'answered':'unanswered'} onClick={()=>go(i)}>{page.label}</button>)}
+          </nav>
+          <p>Yashil — javob saqlangan. Raqamni bossangiz, o‘sha savolga o‘tasiz.</p></section>}
       </div>
-      {confirm ? <><p>Testni yakunlaysizmi? {saved} ta javob saqlangan. {count-saved} ta savol javobsiz.</p>
-        <button disabled={busy} onClick={()=>void run(async()=>{
-          const score=await command('submitAttempt',{attemptId:attempt.id});
-          // The score is on screen as soon as the server confirms; reloading the list afterwards cannot take it away.
-          setAttempt(null); setConfirm(false); setNeedsRead(false); setSyncDue(false); setResult({...score,title:attemptTitle});
-          try { await refresh(undefined,true); }
-          catch (error) { if (!isTransient(asFailure(error).kind)) throw error; setNotice('Natija saqlandi. Ro‘yxatni keyinroq yangilang.'); }
-        })}>Ha, javoblarni yuborish</button>
-        <button disabled={busy} onClick={()=>setConfirm(false)}>Testga qaytish</button></> :
-        <button disabled={busy || needsRead || timeIsUp} onClick={()=>setConfirm(true)}>Testni yakunlash</button>}
-      <button disabled={busy} onClick={()=>void run(async()=>adopt(await command('resumeAttempt',{attemptId:attempt.id})))}>Saqlangan javoblarni yangilash</button>
-      <button disabled={busy} onClick={()=>void run(refresh)}>Kabinetga qaytish</button></section>;
+      <div className="exam-foot">
+        <button className="secondary" disabled={index===0} onClick={()=>go(index-1)}>Oldingi</button>
+        {last ? <button className="primary" disabled={busy||needsRead||timeIsUp} onClick={()=>{ flushWritten(); setConfirm(true); }}>Testni yakunlash</button>
+          : <button className="primary" onClick={()=>go(index+1)}>Keyingi</button>}
+      </div>
+      {confirm && <div className="exam-modal"><div role="dialog" aria-modal="true" aria-labelledby="finish-title">
+        <h2 id="finish-title">Testni yakunlaysizmi?</h2>
+        {notice && <p role="status" className="notice">{notice}</p>}
+        <p>{saved} / {count} savolga javob berildi.</p>
+        {pages.some(page=>!page.done) ? <div className="exam-missing"><p>Javobsiz savollar:</p>
+          {pages.map((page,i)=>page.done ? null : <button type="button" key={i} aria-label={page.label+'-savolga qaytish'} onClick={()=>go(i)}>{page.label}</button>)}</div>
+          : <p>Barcha savollarga javob berdingiz.</p>}
+        <div className="exam-modal-actions"><button className="secondary" disabled={busy} onClick={()=>setConfirm(false)}>Testga qaytish</button>
+          <button className="primary" autoFocus disabled={busy||timeIsUp} onClick={submit}>Yakunlash</button></div>
+      </div></div>}
+    </div>;
   }
   if (result) return <section className="card">{feedback}<h2>Test natijasi</h2><p>{result.title}</p><p>{result.earned} / {result.maximum} ball · {result.percentage}%</p>
     <button disabled={busy} onClick={()=>void run(refresh)}>Kabinetga qaytish</button></section>;
-  if (startIntent && dashboard) return <section className="card">{feedback}<h2>Testni boshlaysizmi?</h2>
-    <p>{startIntent.title}. Tasdiqlaganingizda test vaqti boshlanadi.</p>
-    <button className="primary" disabled={busy} onClick={()=>void run(async()=>adopt(await (startIntent.format===MATCHING_FORMAT
-      ?matchingCommand('startAttempt',{assignmentId:startIntent.id}):command('startAttempt',{assignmentId:startIntent.id})),startIntent.title))}>Ha, boshlash</button>
-    <button className="secondary" disabled={busy} onClick={()=>setStartIntent(null)}>Ortga</button></section>;
   const grouped = dashboard?.group?.status === 'active';
   if (!grouped && !invite && !previouslyGrouped) return <>{notice && feedback}{ordinaryExams()}</>;
   const assignedAttempts = new Set(dashboard?.assignments.map(exam => exam.attemptId));
@@ -376,5 +409,12 @@ export default function StagingStudentPanel({port,person,onAuthLost,onJoined,ord
       {dashboard.results.filter(row => row.attemptId === undefined || !assignedAttempts.has(row.attemptId)).map(row=>
         <section key={row.attemptId}><h3>{row.title}</h3><button disabled={busy} onClick={()=>setResult(row)}>Natijani ko‘rish</button></section>)}</>}
     <button disabled={busy} onClick={()=>void run(refresh)}>Guruhni yangilash</button></section>
+    {startIntent && dashboard && <div className="exam-modal"><div role="dialog" aria-modal="true" aria-labelledby="start-title">
+      <h2 id="start-title">Testni boshlaysizmi?</h2>
+      <p>{startIntent.title}. Boshlashingiz bilan test vaqti ketadi va uni to‘xtatib bo‘lmaydi.</p>
+      <div className="exam-modal-actions"><button className="secondary" disabled={busy} onClick={()=>setStartIntent(null)}>Ortga qaytish</button>
+        <button className="primary" autoFocus disabled={busy} onClick={()=>void run(async()=>adopt(await (startIntent.format===MATCHING_FORMAT
+          ?matchingCommand('startAttempt',{assignmentId:startIntent.id}):command('startAttempt',{assignmentId:startIntent.id})),startIntent.title))}>Boshlash</button></div>
+    </div></div>}
     {ordinaryExams(grouped ? new Set(dashboard!.assignments.map(exam => exam.id)) : undefined)}</>;
 }
