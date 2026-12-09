@@ -41,10 +41,10 @@ const click=async label=>(await until(()=>button(label))).click();
 const net=()=>{throw new TypeError('network down');};
 
 // handlers: {dashboard, startAttempt, resumeAttempt, saveAnswer, submitAttempt} -> Response | throws
-function mount(t,handlers,{attempt}) {
+function mount(t,handlers,{attempt,mixed=false}) {
   document.querySelector('#root').replaceChildren();
   const seen=[],data={role:'student',person_id:person,univeracademy_id:'0123456789',name:'Ali',group,
-    assignments:[{id:'assignment',title:'Harakat',attemptId:null,status:'available'}],results:[]};
+    assignments:[{id:'assignment',title:'Harakat',attemptId:null,status:'available',...(mixed?{format:'mixed-v1'}:{})}],results:[]};
   const defaults={
     dashboard:()=>Response.json({data}),
     startAttempt:()=>{data.assignments[0].status='in_progress';data.assignments[0].attemptId='a';return Response.json({data:attempt()});},
@@ -52,7 +52,7 @@ function mount(t,handlers,{attempt}) {
     saveAnswer:body=>Response.json({data:{questionId:body.questionId,optionId:body.optionId,revision:body.expectedRevision+1}}),
     submitAttempt:()=>{data.assignments[0].status='submitted';data.results=[score];return Response.json({data:score});},
   };
-  const port=createStagingStudentPort({baseUrl:'https://api.example.org/api/v1',person,current:()=>person,access:fn=>fn('account-proof-in-memory'),
+  const port=createStagingStudentPort({baseUrl:'https://api.example.org/api/v1',person,current:()=>person,access:fn=>fn('account-proof-in-memory'),...(mixed?{mixedV2:true}:{}),
     fetcher:async req=>{
       const path=new URL(req.url).pathname.split('/').at(-1);seen.push(path);
       const body=path==='dashboard'?undefined:await req.json();
@@ -92,6 +92,26 @@ test('aloqa uzilsa javob yo‘qolmaydi: o‘sha javob o‘zi qayta yuboriladi va
   assert.equal(bodies[0],bodies[1],'aynan o‘sha javob qayta yuboriladi');
   assert(document.querySelector('input:checked'));
   assert(!seen.includes('resumeAttempt'),'qayta o‘qish shart emas');
+});
+
+test('yozma javob maydondan chiqmasdan ham yozish to‘xtagach o‘zi saqlanadi (vaqt tugab qolsa ham yo‘qolmaydi)',async t=>{
+  const u=n=>'00000000-0000-4000-8000-'+String(n).padStart(12,'0');
+  const written={format:'mixed-v1',id:u(1),status:'in_progress',deadlineAt:new Date(FUTURE).toISOString(),serverNow:FUTURE-3600000,questionCount:1,instructions:[],
+    questions:[{id:u(2),position:1,prompt_blocks:[{type:'text',markdown:'Tezlikni toping.'}],type:'written',version:1,
+      parts:[{id:u(3),label:'a',prompt_blocks:[{type:'text',markdown:'Javob'}],fields:[{id:u(4),label:'Javob',unit:'m/s',mode:'number'}]}]}],answers:[]};
+  const saved=[];
+  mount(t,{saveAnswer:body=>{saved.push(body);return Response.json({data:{format:'mixed-v1',question_id:body.questionId,item_id:body.itemId,
+    revision:body.expectedRevision+1,written_values:body.writtenValues}});}},{attempt:()=>written,mixed:true});
+  await click('Testni boshlash');await click('Boshlash');
+  const input=await until(()=>document.querySelector('.exam-card input[type=text]'));
+  input.focus();
+  Object.getOwnPropertyDescriptor(dom.window.HTMLInputElement.prototype,'value').set.call(input,'64');
+  input.dispatchEvent(new dom.window.Event('input',{bubbles:true}));
+  assert.equal(saved.length,0,'har harfda emas, yozish to‘xtagach saqlanadi');
+  await until(()=>saved.length===1,4000);
+  assert.equal(document.activeElement,input,'o‘quvchi maydondan chiqmagan');
+  assert.deepEqual(saved[0].writtenValues,[{field_id:u(4),value:'64'}]);
+  await until(()=>text().includes('Saqlandi'));
 });
 
 test('holat o‘zgargan xatoda (conflict) javob berish avval qayta o‘qilguncha qulflanadi',async t=>{

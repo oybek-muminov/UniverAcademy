@@ -310,6 +310,12 @@ export default function StagingStudentPanel({port,person,onAuthLost,onJoined,ord
     }
   }
   useEffect(() => { if (bodyRef.current) bodyRef.current.scrollTop = 0; },[questionIndex,attempt?.id]);
+  // A written answer also saves 1.5 s after typing stops, so text typed just before the time runs out is kept.
+  useEffect(() => {
+    if (!Object.keys(pendingWritten).length) return;
+    const timer = setTimeout(flushWritten, 1500);
+    return () => clearTimeout(timer);
+  },[pendingWritten]);
   if (attempt) {
     const locked = busy || needsRead || timeIsUp;
     let pages:{label:string;done:boolean}[], body:ReactNode, saved:number, count:number;
