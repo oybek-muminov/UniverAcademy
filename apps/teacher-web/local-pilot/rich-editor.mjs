@@ -320,6 +320,10 @@ export function mountTeacherEditor(root, {renderBlocks, mountVisualFormula, uplo
       finally { uploads.delete(upload); }
     };
     const imageLabel = labelled('Rasm qo‘shish (PNG yoki SVG)', file);
+    // Brauzerning inglizcha "Choose File" yozuvi o‘rniga o‘zbekcha tugma.
+    const pick = node('span'), pickButton = node('span', 'Fayl tanlash');
+    pick.className = 'file-pick'; pick.setAttribute('aria-hidden', 'true'); pickButton.className = 'file-button';
+    pick.append(pickButton); imageLabel.className = 'file-field'; imageLabel.append(pick);
     tools.append(imageLabel);
     group.append(tools);
     return group;

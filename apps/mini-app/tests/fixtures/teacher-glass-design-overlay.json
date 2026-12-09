@@ -1,0 +1,54 @@
+{
+  "format_version": 1,
+  "base_commit": "632da43c3993454290944804dac44a6cc249b465",
+  "files": [
+    {
+      "path": "apps/teacher-web/local-pilot/rich-editor.mjs",
+      "previous_sha256": "2e9bd199665d4b426e1ee95b86af2490ae7f353f42acf7ff0e3006d5aeab516b",
+      "bytes": 28891,
+      "sha256": "bd349b65654e962a3ffddb4f7cb701be456ad8c424dd03a5ece7eb14673346de"
+    },
+    {
+      "path": "apps/teacher-web/local-pilot/styles.css",
+      "previous_sha256": "350dbf89efd55fae78604e36d1845299ffe89e8c8631682aa805784502a65e6f",
+      "bytes": 20441,
+      "sha256": "577ccf2a9672b565cc1a88709cd300756a25ba8e0b911da79d0ad72ed6f68e32"
+    },
+    {
+      "path": "apps/teacher-web/src/workspace.html",
+      "previous_sha256": "8da6450a76fb8288a9249e321f8f46ddb0eba2b2dcd7389eb4745ed49d771963",
+      "bytes": 15404,
+      "sha256": "2c3f0ad67f44e429ac3528d12f4c324e08bd381a8698ec5a4772efe7317b8693"
+    },
+    {
+      "path": "apps/teacher-web/src/workspace.mjs",
+      "previous_sha256": "31989d3a742e9a6cc272b8b0297e5d0aba58df9d5e9d4c6c01f763a5f8ab74e5",
+      "bytes": 46819,
+      "sha256": "0bb9a17e0058d003687148764b25b2bfae080c0b055a236d8655aec4fc9e930b"
+    },
+    {
+      "path": "runtime/teacher-local-pilot.mjs",
+      "previous_sha256": "e8e093c3a3a4610cda9fabf43c21257ae4e2b68f8a9526ba14f9ee9769d6b7aa",
+      "bytes": 11678,
+      "sha256": "dfaf9cfc80682a10d21cfbcf65308d3a2542c9136438a9b8effb4426da1b11c0"
+    },
+    {
+      "path": "tests/teacher-local-pilot/dom.mjs",
+      "previous_sha256": "3bb70db60884aa4a4d4ce50d02e5199221b4349043bfccf2114f2dfd5a95e06a",
+      "bytes": 16687,
+      "sha256": "1b829ff6778a2a0376be8b0981087a9c3b6b9eb7f00879d6e4bef8fbd8c78541"
+    },
+    {
+      "path": "tests/teacher-staging-pilot/staff-browser.test.mjs",
+      "previous_sha256": "6079850b0168afc4a9cb53de1f9af70e40ec473c0b3c38abdec1b27dcb182eea",
+      "bytes": 38824,
+      "sha256": "4c5e1b2525e8f6487927698b0618977e907a7315f7824ca88afc50081bb0a2bc"
+    },
+    {
+      "path": "tools/generate-account-deletion-pins.mjs",
+      "previous_sha256": "84b3832d1d1ec29f198366e0c7d60f24e579553c5e39026a960b7f697c563bfa",
+      "bytes": 8401,
+      "sha256": "8b50a09f50a90feb7e333742981b12ff710eb2aff5d17e35991b8920265c756d"
+    }
+  ]
+}
