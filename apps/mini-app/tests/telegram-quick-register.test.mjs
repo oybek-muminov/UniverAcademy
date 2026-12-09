@@ -7,15 +7,17 @@ import {createTelegramRegisterClient,readTelegramNamePrefill} from '../src/teleg
 import {StudentFailure} from '../src/transport.ts';
 
 const profile=(complete,names={})=>({person:'p1',firstName:names.first??'',lastName:names.last??'',displayId:'0000000001',registrationComplete:complete});
-function setup({register,ticket=async()=>'jwt',linked=false,entry,readProfile}={}){
-  const calls=[],registered=[];let person=null,complete=false,names={};
+function setup({register,ticket=async()=>'jwt',linked=false,entry,readProfile,resumeError,renew,recoveryReturn}={}){
+  const calls=[],registered=[];let person=null,complete=!!resumeError,names={};
   const runtime=createQuickRegisterRuntime({
     readLaunch:()=>'signed-launch',
+    recoveryReturn,
     register:async input=>{calls.push('register');return register?register(input):{status:'ticket',ticket:'tkt'};},
+    ...(renew?{renew:async input=>{calls.push('renew');assert.deepEqual(input,{init_data:'signed-launch'});return renew(input);}}:{}),
     signInWithTicket:async t=>{calls.push('ticket:'+t);return ticket(t);},
     connect:(method,signal,raw)=>{calls.push(method);assert.equal(raw,'signed-launch');return{auth:{person:()=>person,clear(){person=null;},logout:async()=>{},
       login:async proof=>{
-        if(method==='telegram_resume'){if(!linked)throw new StudentFailure('conflict','TELEGRAM_LINK_REQUIRED');complete=true;return person='p1';}
+        if(method==='telegram_resume'){if(resumeError)throw resumeError;if(!linked)throw new StudentFailure('conflict','TELEGRAM_LINK_REQUIRED');complete=true;return person='p1';}
         if(entry)await entry(proof);assert.equal(proof,'jwt');linked=true;return person='p1';}},
       port:{profile:async()=>readProfile?readProfile():profile(complete,names),exams:async()=>[],register:async(f,l)=>{registered.push([f,l]);complete=true;names={first:f,last:l};return profile(true,names);}}};},
   });
@@ -140,4 +142,82 @@ test('recovery mode survives browser redirects without falling into registration
   assert.equal(rememberTelegramRecovery('?code=telegram-return',store,2_000_000),true);
   forgetTelegramRecovery(store);
   assert.equal(rememberTelegramRecovery('',store,2_000_000),false);
+});
+
+// Silent renewal (2026-12-09): an existing student whose 24 h app session ended.
+const ended=()=>new StudentFailure('auth','CLERK_SESSION_REVOKED');
+test('session ended: one silent renewal reopens the same cabinet, no name card, no extra screen',async()=>{
+  const h=setup({resumeError:ended(),renew:async()=>({status:'ticket',ticket:'tkt2'})});
+  const phases=[];h.runtime.subscribe(()=>phases.push(h.runtime.snapshot().phase));
+  await h.runtime.resume();
+  assert.deepEqual(h.calls,['telegram_resume','renew','ticket:tkt2','telegram_atomic']);
+  assert.equal(h.runtime.snapshot().phase,'ready');assert.deepEqual(h.registered,[],'profile is not asked again');
+  assert.ok(!phases.includes('name')&&!phases.includes('blocked'),phases.join());
+});
+test('silent renewal switched off: exactly the old re-verification screen',async()=>{
+  const h=setup({resumeError:ended()});await h.runtime.resume();
+  assert.deepEqual(h.calls,['telegram_resume']);
+  assert.equal(h.runtime.snapshot().phase,'blocked');assert.equal(h.runtime.snapshot().errorCode,'CLERK_SESSION_REVOKED');
+});
+test('staff answer shows the browser cabinet, never signs in inside Telegram',async()=>{
+  const h=setup({resumeError:ended(),renew:async()=>({status:'staff',cabinet:'teacher'})});await h.runtime.resume();
+  assert.deepEqual(h.calls,['telegram_resume','renew']);
+  const s=h.runtime.snapshot();assert.equal(s.phase,'staff');assert.equal(s.cabinet,'teacher');assert.equal(s.flow,null);
+});
+test('every refusal ends on the screen the student would have seen anyway',async()=>{
+  for(const [failure,phase,code,notice] of [
+    [new StudentFailure('forbidden','RENEW_NOT_ELIGIBLE'),'blocked','CLERK_SESSION_REVOKED',/\/start/],
+    [new StudentFailure('auth','CLERK_IDENTITY_REVOKED'),'blocked','CLERK_SESSION_REVOKED',/\/start/],
+    [new StudentFailure('temporary','SERVICE_UNAVAILABLE'),'blocked','CLERK_SESSION_REVOKED',/\/start/],
+    [new StudentFailure('limited','RATE_LIMITED'),'blocked','CLERK_SESSION_REVOKED',/\/start/],
+    [new StudentFailure('protocol','CLIENT_INVALID_RESPONSE'),'blocked','CLERK_SESSION_REVOKED',/\/start/],
+    [new StudentFailure('forbidden','ACCOUNT_DISABLED'),'blocked','ACCOUNT_DISABLED',/Ustozingizga/],
+    [new StudentFailure('auth','INIT_DATA_EXPIRED'),'blocked','INIT_DATA_EXPIRED',/Vaqt tugadi/],
+    [new StudentFailure('conflict','TELEGRAM_LINK_REQUIRED'),'name','',/^$/],
+  ]){
+    const h=setup({resumeError:ended(),renew:async()=>{throw failure;}});await h.runtime.resume();
+    const s=h.runtime.snapshot();
+    assert.equal(s.phase,phase,failure.code);assert.equal(s.errorCode,code,failure.code);assert.match(s.notice,notice,failure.code);
+    assert.ok(!h.calls.includes('telegram_atomic'),failure.code);
+  }
+});
+test('a failed ticket sign-in or cabinet entry also falls back, and renewal is tried only once',async()=>{
+  const a=setup({resumeError:ended(),renew:async()=>({status:'ticket',ticket:'tkt2'}),ticket:async()=>{throw Object.assign(Error('x'),{code:'CLERK_TICKET_X'});}});
+  await a.runtime.resume();
+  assert.deepEqual(a.calls,['telegram_resume','renew','ticket:tkt2']);
+  assert.equal(a.runtime.snapshot().phase,'blocked');assert.equal(a.runtime.snapshot().errorCode,'CLERK_SESSION_REVOKED');
+  const b=setup({resumeError:ended(),renew:async()=>({status:'ticket',ticket:'tkt2'}),entry:async()=>{throw ended();}});
+  await b.runtime.resume();
+  assert.equal(b.calls.filter(c=>c==='renew').length,1);assert.equal(b.runtime.snapshot().errorCode,'CLERK_SESSION_REVOKED');
+  const c=setup({resumeError:ended(),renew:async()=>({status:'ticket',ticket:'tkt2'}),entry:async()=>{throw new StudentFailure('conflict','INIT_DATA_REPLAY');}});
+  await c.runtime.resume();
+  assert.equal(c.runtime.snapshot().errorCode,'INIT_DATA_REPLAY');assert.match(c.runtime.snapshot().notice,/Vaqt tugadi/);
+});
+test('renewal is not tried for other resume failures or on the browser recovery return',async()=>{
+  for(const resumeError of [new StudentFailure('temporary','SERVICE_UNAVAILABLE'),new StudentFailure('auth','CLERK_IDENTITY_REVOKED'),new StudentFailure('forbidden','ACCOUNT_DISABLED')]){
+    const h=setup({resumeError,renew:async()=>{throw Error('must not renew');}});await h.runtime.resume();
+    assert.ok(!h.calls.includes('renew'),resumeError.code);assert.equal(h.runtime.snapshot().phase,'blocked');
+  }
+  const r=setup({resumeError:ended(),recoveryReturn:true,renew:async()=>{throw Error('must not renew');}});await r.runtime.resume();
+  assert.ok(!r.calls.includes('renew'));assert.equal(r.runtime.snapshot().errorCode,'CLERK_SESSION_REVOKED');
+});
+test('renew client: exact request, strict answers, error codes kept',async()=>{
+  const seen=[];const reply=(v,s=200)=>new Response(JSON.stringify(v),{status:s,headers:{'content-type':'application/json'}});
+  let next=reply({status:'ticket',ticket:'abc'});
+  const c=createTelegramRegisterClient({baseUrl:'https://api.example.com/api/v1',transport:async r=>{seen.push({url:r.url,body:await r.json(),auth:r.headers.get('authorization')});return next;}});
+  assert.deepEqual(await c.renew({init_data:'raw'}),{status:'ticket',ticket:'abc'});
+  assert.deepEqual(seen[0],{url:'https://api.example.com/api/v1/auth/telegram/renew',body:{init_data:'raw'},auth:null});
+  for(const cabinet of ['owner','admin','teacher']){next=reply({status:'staff',cabinet});assert.deepEqual(await c.renew({init_data:'raw'}),{status:'staff',cabinet});}
+  for(const bad of [{status:'staff',cabinet:'student'},{status:'already_registered'},{status:'ticket',ticket:'a b'},{status:'staff',cabinet:'teacher',x:1}]){
+    next=reply(bad);await assert.rejects(c.renew({init_data:'raw'}),e=>e.code==='CLIENT_INVALID_RESPONSE',JSON.stringify(bad));
+  }
+  next=reply({error:{code:'RENEW_NOT_ELIGIBLE'}},403);await assert.rejects(c.renew({init_data:'raw'}),e=>e.code==='RENEW_NOT_ELIGIBLE'&&e.kind==='forbidden');
+  next=reply({status:'staff',cabinet:'teacher'});await assert.rejects(c.register({init_data:'raw',first_name:'A',last_name:'B'}),e=>e.code==='CLIENT_INVALID_RESPONSE','register never accepts staff');
+});
+test('wiring: silent renewal is default off and passed to the runtime only when switched on',async()=>{
+  const config=await readFile(new URL('../src/common-production-runtime.ts',import.meta.url),'utf8');
+  assert.match(config,/telegramSilentRenew: env\.VITE_TELEGRAM_SILENT_RENEW === 'true'/);
+  const entry=await readFile(new URL('../src/telegram-quick-register-entry.tsx',import.meta.url),'utf8');
+  assert.match(entry,/\.\.\.\(config\.telegramSilentRenew\?\{renew:/);
+  assert.match(entry,/state\.phase==='staff'&&state\.cabinet\)return <StaffBrowserEntry role=\{state\.cabinet\}\/>/);
 });

@@ -59,6 +59,17 @@ test('quick registration, its read-only checks and silent renewal under the rest
    const h=createConfiguredHttpHandler({mode:'production',storage:{kind:'postgres',pool},sessionPolicy:testPolicy,numericPresentation:testNumbers,now:Date.now,clerk:{verifier,liveness:deps.liveness}});
    const me=await h(new Request('https://api.native.example/api/v1/me',{headers:{authorization:'Bearer '+again.access_token,accept:'application/json'}}));
    assert.equal(me.status,200,await me.clone().text());}
+  // The silent path in the Mini App: telegram_resume is refused because every app session has
+  // ended, then the SAME init_data goes to the atomic entry. The refused resume must not consume it.
+  {const {TelegramReturnRows}=await import('../../supabase/functions/univeracademy-api/storage/telegram-return-rows.ts');
+   // Expiry is immutable history; a first revocation ends the family the same way for resume.
+   await admin.query('UPDATE ua_private.student_families SET revoked_at_ms=$1 WHERE revoked_at_ms IS NULL',[Date.now()-1000]);
+   const raw=await signed();
+   const resume=new TelegramReturnRows({pool,botToken:botKey,sessionPolicy:testPolicy,now:Date.now,verifier:{issuer},liveness:deps.liveness});
+   await assert.rejects(resume.resume(raw),e=>e?.code==='CLERK_SESSION_REVOKED','expired sessions cannot be resumed');
+   const renewed=await new TelegramClerkEntryRows({pool,botToken:botKey,deps}).enter(fresh('user_Fresh','sess_Third'),raw);
+   assert.equal(renewed.profile.person_id,session.profile.person_id,'same init_data reopens the same cabinet after the refused resume');
+   await assert.rejects(new TelegramClerkEntryRows({pool,botToken:botKey,deps}).enter(fresh('user_Fresh','sess_Fourth'),raw),e=>e?.code==='INIT_DATA_REPLAY','and is then consumed exactly once');}
   // Staff are recognised from the cabinet's own roles; disabled cabinets get nothing.
   const setRoles=role=>admin.query(`UPDATE ua_private.people SET roles=ARRAY[$2]::text[],profile=jsonb_set(profile,'{roles}',jsonb_build_array($2::text)) WHERE telegram_id=$1`,[tg,role]);
   await setRoles('teacher');

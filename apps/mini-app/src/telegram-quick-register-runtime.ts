@@ -3,16 +3,17 @@ import {StudentFailure} from './transport.ts';
 import {isChannelRequired} from './channel-required.ts';
 import {StudentClientProtocolError} from './owner-client/student-client.ts';
 import type {createProductionOwnerConnection} from './production-connection.ts';
-import type {TelegramRegisterResult} from './telegram-register-client.ts';
+import type {StaffCabinet,TelegramRegisterResult,TelegramRenewResult} from './telegram-register-client.ts';
 
 type Identity={userId:string;sessionId:string};
 const same=(a:Identity|null|undefined,b:Identity)=>a?.userId===b.userId&&a?.sessionId===b.sessionId;
 type Connection=ReturnType<typeof createProductionOwnerConnection>;
 export type QuickNames={firstName:string;lastName:string};
-export type QuickPhase='new'|'resuming'|'name'|'registering'|'recovering'|'ready'|'blocked'|'channel_required';
+export type QuickPhase='new'|'resuming'|'name'|'registering'|'recovering'|'ready'|'blocked'|'channel_required'|'staff';
 /** errorCode: short code shown in small grey text under a failure, so the next
  * report says exactly which step failed. Empty when there is nothing to report. */
-type State={phase:QuickPhase;notice:string;errorCode:string;flow:StudentFlow|null};
+/** cabinet: set only in the "staff" phase (a teacher/admin/owner opens the browser cabinet). */
+type State={phase:QuickPhase;notice:string;errorCode:string;flow:StudentFlow|null;cabinet:StaffCabinet|null};
 
 const safeCode=(value:unknown)=>typeof value==='string'&&value?value.replace(/[^A-Za-z0-9]+/g,'_').replace(/^_+|_+$/g,'').toUpperCase().slice(0,64):'';
 /** Only a request that never got an answer is a connection problem. A server
@@ -33,14 +34,19 @@ export function describeFailure(error:unknown):{code:string;network:boolean}{
 export function createQuickRegisterRuntime(options:{
   readLaunch():string;
   register(input:{init_data:string;first_name:string;last_name:string}):Promise<TelegramRegisterResult>;
+  /** Present only when silent renewal is switched on: an existing student whose
+   * app session ended is signed in again once, without any screen. */
+  renew?(input:{init_data:string}):Promise<TelegramRenewResult>;
   /** Signs in with the one-time ticket and returns a fresh Clerk token. */
   signInWithTicket(ticket:string):Promise<string>;
   recoveryReturn?: boolean;
   identity?():Identity|null;
   connect(method:'telegram_resume'|'telegram_atomic'|'telegram_recover',signal:AbortSignal,raw:string):Connection;
 }){
-  let state:State={phase:'new',notice:'',errorCode:'',flow:null},epoch=0,disposed=false,connection:Connection|null=null,abort:AbortController|null=null,raw:string|null=null;
+  let state:State={phase:'new',notice:'',errorCode:'',flow:null,cabinet:null},epoch=0,disposed=false,connection:Connection|null=null,abort:AbortController|null=null,raw:string|null=null;
   let recoveryOwner:Identity|null=null;
+  // One silent attempt per opened Mini App: a second refusal goes to the normal path, never a loop.
+  let renewTried=false;
   const listeners=new Set<()=>void>();
   const set=(next:Partial<State>)=>{if(!disposed){state=Object.freeze({...state,...next});listeners.forEach(f=>f());}};
   const coded=(code:string)=>Object.assign(Error(code),{code});
@@ -75,6 +81,25 @@ export function createQuickRegisterRuntime(options:{
     if(network)return 'Internet aloqasi uzildi. Internetni tekshirib, qayta urinib ko‘ring.';
     return 'Kabinetni ochishda xatolik yuz berdi. Qayta urinib ko‘ring. Takrorlansa, pastdagi kodni ustozingizga yuboring.';
   };
+  /** Session ended for an existing cabinet: ask the server for a one-time ticket for the
+   * same account and reopen the cabinet. Any refusal ends on exactly the screen the
+   * student would have seen without silent renewal (CLERK_SESSION_REVOKED). */
+  async function silentRenew(n:number,renew:NonNullable<typeof options.renew>){
+    try{
+      const result=await renew({init_data:launch()});check(n);
+      if(result.status==='staff'){set({phase:'staff',cabinet:result.cabinet,flow:null,notice:'',errorCode:''});return;}
+      const token=await options.signInWithTicket(result.ticket);check(n);
+      await open('telegram_atomic',token,n);
+    }catch(error){
+      if(disposed||n!==epoch)return;
+      connection?.auth.clear();connection=null;
+      const {code}=describeFailure(error);
+      if(code==='TELEGRAM_LINK_REQUIRED')set({phase:'name',notice:'',errorCode:'',flow:null});
+      else if(code==='ACCOUNT_DISABLED')clear('Hisobingiz faol emas. Ustozingizga murojaat qiling.',code);
+      else if(code==='INIT_DATA_EXPIRED'||code==='INIT_DATA_REPLAY'||code==='INIT_DATA_INVALID')clear(failureNotice(error),code);
+      else clear(reopen,'CLERK_SESSION_REVOKED');
+    }
+  }
   const fatal=(error:unknown)=>error instanceof StudentFailure&&['INIT_DATA_EXPIRED','INIT_DATA_REPLAY','INIT_DATA_INVALID','IDENTITY_LINK_CONFLICT'].includes(error.code);
   async function resume(){
     if(disposed)return;const n=++epoch;set({phase:'resuming',notice:'',errorCode:''});
@@ -85,6 +110,9 @@ export function createQuickRegisterRuntime(options:{
       else if(!established&&error instanceof StudentFailure&&error.kind==='conflict'&&error.code==='TELEGRAM_LINK_REQUIRED'){
         if(options.recoveryReturn)clear('Avvalgi kabinet uchun Telegram bog‘lanishi tasdiqlanmadi.','TELEGRAM_LINK_REQUIRED');
         else set({phase:'name',notice:'',errorCode:''});
+      }
+      else if(!established&&options.renew&&!options.recoveryReturn&&!renewTried&&error instanceof StudentFailure&&error.code==='CLERK_SESSION_REVOKED'){
+        renewTried=true;await silentRenew(n,options.renew);
       }
       else clear(reopen,describeFailure(error).code);
     }

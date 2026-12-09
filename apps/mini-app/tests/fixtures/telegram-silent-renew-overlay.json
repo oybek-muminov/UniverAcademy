@@ -13,6 +13,24 @@
       "previous_sha256": "24114a688be5cecca5882e5fa022a452405f2b7ee32d1b8f2c5e53fdb0282f25",
       "bytes": 7933,
       "sha256": "6d48521bbc6e124796a76c065213830a68751a4507274f7752536af4414d1977"
+    },
+    {
+      "path": "apps/mini-app/src/common-production-runtime.ts",
+      "previous_sha256": "878955f49215433c3c06bef384f83db228f9445148dc0d71da175fa9aab846c7",
+      "bytes": 5832,
+      "sha256": "b27bd3ff9854f84b39f1b4dcb625d8a8f657ff327b58a86695f330ee23b6b2cc"
+    },
+    {
+      "path": "apps/mini-app/src/telegram-quick-register-entry.tsx",
+      "previous_sha256": "fe7ab84698b3ed604844e2e0a299301f5cd087e8d3b1bf0fcf713731c168ac22",
+      "bytes": 8845,
+      "sha256": "0157468ec0efdaaad26ee883dcad4854ba7e0a435528485fd24f95bbe1b1572a"
+    },
+    {
+      "path": "apps/mini-app/tests/telegram-quick-register.test.mjs",
+      "previous_sha256": "6f37051175bc0d5bc40703600f4d3139c78a1e690712c2ec9aaf090586d95cc0",
+      "bytes": 18309,
+      "sha256": "964a553ced18a6ed45adc4a8bd80b9ccf1bde3a558bad29e00926a2412f2e90f"
     }
   ]
 }
