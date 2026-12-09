@@ -72,6 +72,7 @@ const transitions = [
   readPinned(manifests+'teacher-glass-design-overlay.json', /const TEACHER_GLASS_DESIGN_SHA256 = '([a-f0-9]{64})';/),
   readPinned(manifests+'student-test-window-overlay.json', /const STUDENT_TEST_WINDOW_SHA256 = '([a-f0-9]{64})';/),
   readPinned(manifests+'student-cabinet-b-overlay.json', /const STUDENT_CABINET_B_SHA256 = '([a-f0-9]{64})';/),
+  readPinned(manifests+'audit-answers-overlay.json', /const AUDIT_ANSWERS_SHA256 = '([a-f0-9]{64})';/),
 ].map(release => new Map(release.files.map(file => [file.path,file])));
 const previousFiles = new Map(previous.files.map(file => [file.path, file]));
 const rows = [];
