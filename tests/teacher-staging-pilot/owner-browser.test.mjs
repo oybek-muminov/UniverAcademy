@@ -276,7 +276,7 @@ async function openAppointment(s, name = 'Dilnoza Rahimova') {
   assert(!s.host.querySelector('.sheet').textContent.includes('Aziz Karimov'), 'a student in a group is not offered');
   assert.match(s.host.querySelector('.sheet').textContent, new RegExp(name));
   press(s, 'Tanlash');
-  await s.until(() => buttons(s).some(b => b.textContent === 'Ha, tayinlash' || b.textContent === 'Davom etish'));
+  await s.until(() => buttons(s).some(b => b.textContent === 'Tasdiqlash' || b.textContent === 'Davom etish'));
 }
 test('appointing sends one assignTeacher with a key, then reloads and opens the new Teacher', async t => {
   const p = pilot(); let sent;
@@ -284,7 +284,7 @@ test('appointing sends one assignTeacher with a key, then reloads and opens the 
     assign: body => (sent = { id: id(), univeracademy_id: body.univeracademy_id, name: 'Dilnoza Rahimova', subjectId: 'physics' }) }) });
   await openAppointment(s);
   assert.equal(s.calls.length, 2, 'choosing a student sends nothing');
-  press(s, 'Ha, tayinlash');
+  press(s, 'Tasdiqlash');
   await s.until(() => s.host.querySelector('.oc-main[data-kind=ustoz]'));
   const command = s.calls.find(c => c.target === commandUrl('assignTeacher'));
   assert.deepEqual(JSON.parse(command.options.body), { univeracademy_id: p.free.cabinetId, subjectId: 'physics' });
@@ -297,21 +297,21 @@ test('a refused appointment shows the reason; cancelling sends nothing', async t
   press(s, 'Bekor qilish'); assert(!s.host.querySelector('.sheet'));
   assert.equal(s.calls.length, 2);
   press(s, '+ Ustoz tayinlash'); await s.until(() => s.host.querySelector('.sheet')); press(s, 'Tanlash');
-  await s.until(() => buttons(s).some(b => b.textContent === 'Ha, tayinlash' || b.textContent === 'Davom etish'));
-  press(s, 'Ha, tayinlash');
+  await s.until(() => buttons(s).some(b => b.textContent === 'Tasdiqlash' || b.textContent === 'Davom etish'));
+  press(s, 'Tasdiqlash');
   await s.until(() => /guruhda/.test(s.host.querySelector('.sheet [role=status]')?.textContent ?? ''));
 });
 test('a lost answer to the appointment is reported as unknown, never as done', async t => {
   const s = setup(t, { answer: server({ assign: () => ({ __throw: true }) }) });
   await openAppointment(s);
-  press(s, 'Ha, tayinlash');
+  press(s, 'Tasdiqlash');
   await s.until(() => /Natija noma/.test(s.host.textContent));
   assert(!/endi fizika ustozi/.test(s.host.textContent));
 });
 test('a denial on the command closes the page like a denied read', async t => {
   const s = setup(t, { answer: server({ assign: () => ({ __status: 403, error: { code: 'FORBIDDEN' } }) }) });
   await openAppointment(s);
-  press(s, 'Ha, tayinlash');
+  press(s, 'Tasdiqlash');
   await s.until(() => /faqat Ega uchun/.test(s.host.textContent));
   assert(!s.host.querySelector('.oc'));
 });
@@ -364,7 +364,7 @@ test('adding a student to a group sends one addMember with a key, then reloads w
   press(s, 'O‘quvchi qo‘shish');
   await s.until(() => s.host.querySelector('.sheet'));
   assert.match(s.host.querySelector('.sheet').textContent, /Dilnoza Rahimova/); assert.doesNotMatch(s.host.querySelector('.sheet').textContent, /Aziz Karimov/);
-  inSheet(s, 'Tanlash'); inSheet(s, 'Qo‘shish');
+  inSheet(s, 'Tanlash'); inSheet(s, 'Tasdiqlash');
   await s.until(() => /guruhiga qo‘shildi/.test(s.host.textContent));
   assert.deepEqual(sent.map(x => x[0]), [{ groupId: p.group.id, univeracademy_id: p.free.cabinetId }]);
   assert.match(sent[0][1], /^[0-9a-f-]{36}$/);
@@ -379,7 +379,7 @@ test('moving a student lists only the other active groups and sends moveMember',
   await s.until(() => s.host.querySelector('.sheet'));
   const sheet = s.host.querySelector('.sheet').textContent;
   assert.match(sheet, /Boshqa guruh/); assert.doesNotMatch(sheet, /11-A sinf/); assert.doesNotMatch(sheet, /Olimpiada/);
-  inSheet(s, 'Tanlash'); inSheet(s, 'O‘tkazish');
+  inSheet(s, 'Tanlash'); inSheet(s, 'Tasdiqlash');
   await s.until(() => sent.length === 1);
   assert.deepEqual(sent[0], { groupId: p.group.id, toGroupId: other.id, univeracademy_id: p.inGroup.cabinetId });
 });
@@ -392,7 +392,7 @@ test('a busy group offers no delete; a refused command shows the reason and keep
   go(s, '#guruh-' + empty.id); await s.until(() => buttons(s).some(b => b.textContent === 'Guruhni o‘chirish')); await settle();
   press(s, 'Guruhni o‘chirish');
   assert.match(s.host.querySelector('.sheet').textContent, /ortga qaytarib bo‘lmaydi/);
-  inSheet(s, 'Ha, o‘chirish');
+  inSheet(s, 'Tasdiqlash');
   await s.until(() => /o‘chirib bo‘lmaydi/.test(s.host.textContent));
   assert.equal(s.calls.filter(c => c.target === snapshotUrl).length, 1);
 });
@@ -430,10 +430,10 @@ test('the Owner adds a subject by name; a duplicate is explained; the new subjec
   input.value = 'matematika'; inSheet(s, 'Davom etish');
   assert.match(s.host.querySelector('.sheet').textContent, /allaqachon bor/); assert.equal(sent.length, 0, 'a listed name is refused before anything is sent');
   input.value = '  Kimyo  '; inSheet(s, 'Davom etish');
-  assert.match(s.host.querySelector('.sheet').textContent, /“Kimyo” fani qo‘shiladi[\s\S]*Nima bo‘ladi/); assert.equal(sent.length, 0, 'nothing is sent before confirming');
-  inSheet(s, 'Ha, qo‘shish');
+  assert.match(s.host.querySelector('.sheet').textContent, /Yangi fan qo‘shish\s*Kimyo/); assert.equal(sent.length, 0, 'nothing is sent before confirming');
+  inSheet(s, 'Tasdiqlash');
   await s.until(() => /allaqachon bor/.test(s.host.textContent));
-  inSheet(s, 'Ha, qo‘shish');
+  inSheet(s, 'Tasdiqlash');
   await s.until(() => /fani qo‘shildi/.test(s.host.textContent));
   assert.deepEqual(sent.slice(0, 2), [{ title: 'Kimyo' }, { title: 'Kimyo' }]);
   go(s, '#oquvchi-' + p.free.id); await s.until(() => buttons(s).some(b => b.textContent === 'Ustoz qilib tayinlash')); await settle();
@@ -442,8 +442,8 @@ test('the Owner adds a subject by name; a duplicate is explained; the new subjec
   const pick = s.host.querySelector('.sheet select');
   assert.deepEqual([...pick.options].map(o => o.textContent), ['Fizika', 'Matematika']);
   pick.value = 'math'; inSheet(s, 'Davom etish');
-  assert.match(s.host.querySelector('.sheet').textContent, /matematika ustozi bo‘ladi/); assert.equal(sent.length, 2);
-  inSheet(s, 'Ha, tayinlash');
+  assert.match(s.host.querySelector('.sheet').textContent, /Matematika ustozi bo‘ladi/); assert.equal(sent.length, 2);
+  inSheet(s, 'Tasdiqlash');
   await s.until(() => sent.length === 3);
   assert.deepEqual(sent[2], { univeracademy_id: p.free.cabinetId, subjectId: 'math' });
 });

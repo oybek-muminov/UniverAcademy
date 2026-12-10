@@ -183,8 +183,9 @@ html,body{margin:0;background:var(--window)}
 .oc .pilot-caption,.oc .pilot-media-error{font-size:12px;color:var(--muted)}
 .oc .field{display:grid;gap:6px;font-weight:600;font-size:13px}
 .oc .field input,.oc .field select{font:inherit;font-weight:400;padding:8px 10px;border:1px solid var(--btn-line);border-radius:8px;background:var(--card);color:var(--ink)}
-.oc .what{background:var(--card);border:1px solid var(--card-line);border-radius:10px;padding:10px 14px;font-size:13.5px}
-.oc .what ul{margin:6px 0 0;padding-left:18px;display:grid;gap:3px}
+.oc .confirm{display:grid;gap:6px;padding:4px 0 6px}
+.oc .confirm .big{font-size:26px;font-weight:700;letter-spacing:-.01em;line-height:1.2;overflow-wrap:anywhere}
+.oc .confirm .sub{margin:0;color:var(--muted)}
 .oc .final{margin:0;font-size:13px;font-weight:600;color:var(--warn)}
 /* Sozlamalar */
 .oc .setrow{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:16px;align-items:center;padding:12px 16px}
