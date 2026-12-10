@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import {sendTeacherNotice, deleteTeacherNotice} from '../src/teacher-notice.mjs';
+import {sendTeacherNotice, deleteTeacherNotice, teacherNoticeText} from '../src/teacher-notice.mjs';
 import {createTelegramDelivery} from '../src/telegram-delivery.mjs';
 
 test('a Telegram receipt must identify the linked private chat and message',async()=>{
@@ -12,9 +12,9 @@ test('a Telegram receipt must identify the linked private chat and message',asyn
     let saved;
     const store = {claimSend:async()=>({claim:'a',chatId:50}),finishSend:async(key,status)=>{assert.equal(key,'a');saved=status;}};
     await sendTeacherNotice(store,async(method,body)=>{
-      assert.deepEqual([method,body],['sendMessage',{chat_id:50,text:'UniverAcademy’da sizga o‘qituvchi huquqi berildi.',reply_markup:{inline_keyboard:[[{text:'Ustoz kabinetini ochish',url:'https://ustoz.univeracademy.uz/'}]]}}]);
+      assert.deepEqual([method,body],['sendMessage',{chat_id:50,text:'UniverAcademy’da sizga o‘qituvchi huquqi berildi.\nVaqti: 11-dekabr 2026, 14:05',reply_markup:{inline_keyboard:[[{text:'Ustoz kabinetini ochish',url:'https://ustoz.univeracademy.uz/'}]]}}]);
       return {kind:'ok',result};
-    });
+    },()=>Date.UTC(2026,11,11,9,5));
     assert.deepEqual(saved,{status:'unconfirmed'});
   }
 });
@@ -33,4 +33,11 @@ test('Telegram throttling defers a notice and a missing message completes deleti
   assert.deepEqual(saved,{status:'deleted'});
   await deleteTeacherNotice(store,reply(429,'Too Many Requests',{retry_after:3}));
   assert.deepEqual(saved,{status:'delete_retry',delay:3000});
+});
+
+test('the notice names the subject and the Tashkent time of sending', () => {
+  const at = Date.UTC(2026,11,31,19,30); // 1 January, 00:30 in Tashkent
+  assert.equal(teacherNoticeText([{id:'physics',title:null}],at), 'UniverAcademy’da sizga fizika o‘qituvchisi huquqi berildi.\nVaqti: 1-yanvar 2027, 00:30');
+  assert.equal(teacherNoticeText([{id:'kimyo',title:'Kimyo'}],at), 'UniverAcademy’da sizga kimyo o‘qituvchisi huquqi berildi.\nVaqti: 1-yanvar 2027, 00:30');
+  assert.equal(teacherNoticeText([{id:'s-1',title:null}],at), 'UniverAcademy’da sizga o‘qituvchi huquqi berildi.\nVaqti: 1-yanvar 2027, 00:30');
 });

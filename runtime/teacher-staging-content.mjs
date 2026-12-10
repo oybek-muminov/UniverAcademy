@@ -464,8 +464,11 @@ export async function ownerTestView(tx,author,id){
   const owned=JSON.parse(JSON.stringify(view).replaceAll('"/api/v1/teacher/pilot/media/','"/api/v1/owner/pilot/media/'));
   return {...owned,answers};
 }
-export async function assign(tx,actor,g,testId,startsAt){
-  const {s,t,title}=await ownedTest(tx,actor,testId,true);
+// `source` reads the test as its author; by default that is the assigning teacher. When the Owner gives another
+// author's test of the same subject, the assignment still belongs to the group's teacher (`actor`).
+export async function assign(tx,actor,g,testId,startsAt,source=actor){
+  const {s,t,title}=await ownedTest(tx,source,testId,true);
+  if(source!==actor)t.teacherPersonId=actor.personId;
   if(t.wire.status!=='published')fail('TEST_NOT_PUBLISHED',409);
   if(g.subject_id!==t.subjectId)fail('NOT_FOUND',404);
   const roster=await query(tx,`SELECT p.id,p.profile,m.epoch FROM ua_private.memberships m JOIN ua_private.people p ON p.id=m.person_id

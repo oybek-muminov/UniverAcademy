@@ -22,3 +22,7 @@ Server kodi migratsiyadan **oldin** ham joylanishi mumkin: ro'yxat bo'lmasa Ega 
 ## Orqaga qaytarish
 
 `001_down.sql` ro'yxatni, ikkala funksiyani va ikkala yangi qoidani olib tashlaydi. Allaqachon tayinlangan ustozlar o'z roli va fanida qoladi. `owner-assign` o'rnatilgan holda qoladi.
+
+## 002: xabar uchun fan nomlari
+
+`002_up.sql` Telegram xabarlarini yuboruvchi loginga (`ua_cabinet_delivery`) faqat fanlar ro'yxatidagi `id` va `title` ustunlarini o'qishga ruxsat beradi. Shunda yangi ustozga boradigan xabarda istalgan fan nomi yoziladi. Bu bo'lmasa xabar faqat fizika va matematikani nomlaydi, boshqa fanlarda "o'qituvchi huquqi berildi" deb yozadi. `002_down.sql` shu ruxsatni qaytarib oladi.

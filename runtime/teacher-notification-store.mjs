@@ -12,11 +12,10 @@ export function teacherNotifications(transaction) {
       return transaction(async q => {
         const claim = randomUUID();
         const [row] = await q(`WITH candidate AS (
-          SELECT n.id, p.telegram_id, EXISTS (
-            SELECT FROM ua_private.teacher_subject_approvals subject
-            WHERE subject.person_id = p.id AND subject.subject_id = 'physics'
-              AND subject.approved AND subject.revoked_at_ms IS NULL
-          ) AS physics
+          SELECT n.id, p.telegram_id, ARRAY(
+            SELECT subject.subject_id FROM ua_private.teacher_subject_approvals subject
+            WHERE subject.person_id = p.id AND subject.approved AND subject.revoked_at_ms IS NULL ORDER BY subject.subject_id
+          ) AS subjects
           FROM ua_cabinet.teacher_notifications n
           JOIN ua_private.people p ON p.id = n.person_id
           JOIN ua_private.staff_access staff ON staff.person_id = p.id AND staff.approved
@@ -28,8 +27,13 @@ export function teacherNotifications(transaction) {
         )
         UPDATE ua_cabinet.teacher_notifications n
         SET state='sending', claim_id=$1, claimed_at=clock_timestamp(), chat_id=c.telegram_id
-        FROM candidate c WHERE c.id=n.id RETURNING n.chat_id, c.physics`, [claim]);
-        return row ? { claim, chatId:Number(row.chat_id), physics:row.physics } : null;
+        FROM candidate c WHERE c.id=n.id RETURNING n.chat_id, c.subjects`, [claim]);
+        if (!row) return null;
+        // Subject names come from the Owner's list when this login may read it; otherwise the notice names known ids only.
+        const [{ readable }] = await q(`SELECT COALESCE(has_column_privilege(to_regclass('ua_cabinet.subjects'),'title','SELECT'),false) AS readable`);
+        const titles = readable && row.subjects.length
+          ? Object.fromEntries((await q('SELECT id,title FROM ua_cabinet.subjects WHERE id=ANY($1::text[])', [row.subjects])).map(s => [s.id, s.title])) : {};
+        return { claim, chatId:Number(row.chat_id), subjects:row.subjects.map(id => ({ id, title:titles[id] ?? null })) };
       });
     },
 
