@@ -10,13 +10,20 @@ import {readOwnerGroups} from './owner-group-read.mjs';
 import {addSubject,subjectsInstalled} from './owner-subjects.mjs';
 import {openAssignmentIn,ownerStaffActions,ownerStaffCommand} from './owner-staff.mjs';
 import {readOwnerSnapshot} from './owner-cabinet-read.mjs';
+import {readPlatformSettings} from './platform-settings.mjs';
 const hash=s=>createHash('sha256').update(s).digest('hex');
 const actions={teacher:new Set(['dashboard','previewText','availableStudents','createGroup','addMember','removeMember','createInvite','sendInvite','importTest','readDraft','updateDraft','appendMatching','removeMatching','publishMatching','assignMatching','previewTest','publishTest','assignTest','deleteGroup','deleteTest','readMedia','putMedia','requestAccountDeletion']),
  student:new Set(['dashboard','acceptInvite','startAttempt','saveAnswer','submitAttempt','resumeAttempt','readMedia']),admin:new Set(['dashboard','approveGroup']),owner:new Set(['dashboard','ownerGroups','ownerSnapshot','ownerQuestions','ownerTelegram','readMedia','findStudent','assignTeacher','addSubject',
   'assignTest','addMember','removeMember','moveMember','deleteGroup','deleteTest','approveGroup',
-  'setStudentAccess','releaseTeacher','removeTeacher','changeTeacherSubject'])};
+  'setStudentAccess','releaseTeacher','removeTeacher','changeTeacherSubject','setGroupSupervisor','setPlatformSetting'])};
 // Owner commands carried out through the group's or test's own teacher; the receipt and history name the Owner.
 const ownerVia=new Set(['assignTest','addMember','removeMember','moveMember','deleteGroup','deleteTest','approveGroup']);
+// A new test whose file gives no duration takes the Owner's default (platform-settings), else the importer's own 30 minutes.
+async function withDefaultDuration(tx,file){
+  if(!file||typeof file!=='object'||Array.isArray(file)||Object.hasOwn(file,'duration_seconds'))return file;
+  const minutes=(await readPlatformSettings((text,values)=>query(tx,text,values)))?.defaultTestMinutes;
+  return minutes?{...file,duration_seconds:minutes*60}:file;
+}
 const attemptActions=new Set(['startAttempt','saveAnswer','submitAttempt','resumeAttempt']);
 function canonical(v){return JSON.stringify(v,(_,x)=>x && typeof x==='object'&&!Array.isArray(x)?Object.fromEntries(Object.keys(x).sort().map(k=>[k,x[k]])):x);}
 async function actorFor(tx,{personId,role}){
@@ -319,7 +326,7 @@ async function effect(tx,actor,action,input,subjectId,g){
     }
     case 'createInvite':return invite(tx,actor,g,null,false);
     case 'sendInvite':return invite(tx,actor,g,await byCabinet(tx,input.univeracademy_id),true);
-    case 'importTest':{const {subjectId:_,...file}=input;return createDraft(tx,actor,file,subjectId);}
+    case 'importTest':{const {subjectId:_,...file}=input;return createDraft(tx,actor,await withDefaultDuration(tx,file),subjectId);}
     case 'updateDraft':return saveDraft(tx,actor,g,input);
     case 'publishTest':return publish(tx,actor,input.testId);
     case 'assignTest':return assign(tx,actor,g,input.testId,input.startsAt);
@@ -461,7 +468,8 @@ export async function runStagingPilot(tx,identity,action,input={},key,mixedDraft
   if(actor.role==='teacher'&&(action==='readDraft'||action==='updateDraft'||action==='importTest')&&Object.hasOwn(input,'format')){
     if(Object.getOwnPropertyDescriptor(input,'format')?.value!=='mixed-v1')fail('VALIDATION_ERROR',422);
     if(typeof mixedDraftPort!=='function')fail('NOT_FOUND',404);
-    if(action==='importTest')return runMixedDraftImport(tx,actor,subjectFor(actor,unifiedAuthoring?input.subjectId:undefined),input,key,mixedDraftPort,unifiedAuthoring);
+    if(action==='importTest')return runMixedDraftImport(tx,actor,subjectFor(actor,unifiedAuthoring?input.subjectId:undefined),
+      input.draft&&typeof input.draft==='object'?{...input,draft:await withDefaultDuration(tx,input.draft)}:input,key,mixedDraftPort,unifiedAuthoring);
     return runMixedDraftTransport(tx,actor,action,input,key,mixedDraftPort,unifiedAuthoring);
   }
   if(action==='dashboard'){

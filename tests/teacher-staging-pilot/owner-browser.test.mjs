@@ -546,3 +546,67 @@ test('a profile shows the Telegram username asked on opening and the first and l
   assert.match(s.host.textContent, /Ro‘yxatdan o‘tgan \(birinchi kirish\)1-dekabr 2026/);
   assert.match(s.host.textContent, /Oxirgi kirish9-dekabr 2026/);
 });
+
+test('a group shows its supervisor; the Owner changes it to another teacher of the subject after a confirmation', async t => {
+  const p = pilot(), sent = [];
+  const other = { ...p.teacher, id: id(), cabinetId: '0807896717', name: 'Nodir Karimov' };
+  const maths = { ...p.teacher, id: id(), cabinetId: '0807896718', name: 'Matematik Ustoz', subjects: ['math'] };
+  p.snapshot.teachers.push(other, maths); p.snapshot.supervisorCommand = true;
+  const s = setup(t, { answer: server({ data: p.snapshot, commands: { setGroupSupervisor: body => { sent.push(body); return { id: body.teacherId, groupId: body.groupId }; } } }) });
+  await openPage(s, '#guruh-' + p.group.id, /Nazoratchini almashtirish/);
+  // No supervisorId in the snapshot: the teacher who opened the group.
+  assert.match(s.host.textContent, new RegExp('🏅 ' + p.teacher.name)); assert.match(s.host.textContent, /Guruhni ochgan/);
+  press(s, 'Nazoratchini almashtirish');
+  await s.until(() => s.host.querySelector('.sheet'));
+  const sheet = s.host.querySelector('.sheet').textContent;
+  assert.match(sheet, /Nodir Karimov/); assert.doesNotMatch(sheet, /Matematik Ustoz/); assert.doesNotMatch(sheet, new RegExp(p.teacher.name + '\\s*ID'));
+  inSheet(s, 'Tanlash');
+  assert.match(s.host.querySelector('.sheet').textContent, new RegExp(p.teacher.name + ' → Nodir Karimov'));
+  inSheet(s, 'Tasdiqlash');
+  await s.until(() => sent.length === 1);
+  assert.deepEqual(sent[0], { groupId: p.group.id, teacherId: other.id });
+});
+test('a named supervisor shows on the group and the teacher; without the list installed there is no change button', async t => {
+  const p = pilot();
+  const other = { ...p.teacher, id: id(), cabinetId: '0807896717', name: 'Nodir Karimov' };
+  p.snapshot.teachers.push(other); p.group.supervisorId = other.id;
+  const s = setup(t, { answer: server({ data: p.snapshot }) });
+  await openPage(s, '#guruh-' + p.group.id, /Ega tayinlagan/);
+  assert.match(s.host.textContent, /🏅 Nodir Karimov/);
+  assert(!buttons(s).some(b => b.textContent === 'Nazoratchini almashtirish'));
+  go(s, '#ustoz-' + other.id); await s.until(() => new RegExp('🏅 ' + p.group.name).test(s.host.textContent));
+});
+test('Settings: the default test minutes and the channel switch change after a confirmation', async t => {
+  const p = pilot(), sent = [];
+  p.snapshot.settings = { channelGate: null, defaultTestMinutes: null };
+  p.snapshot.channel = { channel: '@PhysicsHubUZ', url: 'https://t.me/PhysicsHubUZ', workerEnabled: true };
+  const s = setup(t, { answer: server({ data: p.snapshot, commands: { setPlatformSetting: body => { sent.push(body); return body; } } }) });
+  await openPage(s, '#sozlamalar', /30 daqiqa/);
+  assert.match(s.host.textContent, /@PhysicsHubUZ/); assert.match(s.host.textContent, /Yoqilgan/);
+  press(s, 'O‘zgartirish');
+  await s.until(() => s.host.querySelector('.sheet input'));
+  const input = s.host.querySelector('.sheet input');
+  input.value = '0'; inSheet(s, 'Davom etish');
+  assert.match(s.host.querySelector('.sheet').textContent, /1 dan 1440 gacha/);
+  input.value = '90'; inSheet(s, 'Davom etish');
+  assert.match(s.host.querySelector('.sheet').textContent, /30 → 90 daqiqa/);
+  inSheet(s, 'Tasdiqlash');
+  await s.until(() => sent.length === 1);
+  await openPage(s, '#sozlamalar', /O‘chirish/);
+  press(s, 'O‘chirish');
+  await s.until(() => s.host.querySelector('.sheet'));
+  inSheet(s, 'Tasdiqlash');
+  await s.until(() => sent.length === 2);
+  assert.deepEqual(sent, [{ key: 'defaultTestMinutes', value: 90 }, { key: 'channelGate', value: false }]);
+});
+test('Settings stay read-only until the settings list is installed, and say when no channel is set', async t => {
+  const p = pilot();
+  const s = setup(t, { answer: server({ data: p.snapshot }) });
+  await openPage(s, '#sozlamalar', /keyingi bosqichda/);
+  assert(!buttons(s).some(b => ['O‘zgartirish', 'Yoqish', 'O‘chirish'].includes(b.textContent)));
+  p.snapshot.settings = { channelGate: true, defaultTestMinutes: 45 }; p.snapshot.channel = null;
+  const s2 = setup(t, { answer: server({ data: p.snapshot }) });
+  await openPage(s2, '#sozlamalar', /45 daqiqa/);
+  assert.match(s2.host.textContent, /Kanal sozlanmagan/);
+  assert(!buttons(s2).some(b => ['Yoqish', 'O‘chirish'].includes(b.textContent)));
+});

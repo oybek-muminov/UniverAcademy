@@ -20,7 +20,7 @@ const actions={
   teacher:new Set(['createGroup','addMember','removeMember','deleteGroup','deleteTest','requestAccountDeletion','createInvite','sendInvite','importTest','readDraft','updateDraft','appendMatching','removeMatching','publishMatching','assignMatching','previewTest','publishTest','assignTest']),
   student:new Set(['acceptInvite','startAttempt','resumeAttempt','saveAnswer','submitAttempt']),
   admin:new Set(['approveGroup']),
-  owner:new Set(['findStudent','assignTeacher','addSubject','assignTest','addMember','removeMember','moveMember','deleteGroup','deleteTest','approveGroup','setStudentAccess','releaseTeacher','removeTeacher','changeTeacherSubject']),
+  owner:new Set(['findStudent','assignTeacher','addSubject','assignTest','addMember','removeMember','moveMember','deleteGroup','deleteTest','approveGroup','setStudentAccess','releaseTeacher','removeTeacher','changeTeacherSubject','setGroupSupervisor','setPlatformSetting']),
 };
 async function bodyBytes(request,max) {
   if (Number(request.headers.get('content-length'))>max) fail('FILE_TOO_LARGE',413);
@@ -234,6 +234,8 @@ export function createCabinetApi(options, normalizeImage) {
         return reply(200,{data:{telegramId:result.telegramId===null?null:String(result.telegramId),
           username:typeof lookup==='function'&&result.telegramId!==null?await lookup(result.telegramId):null}});
       }
+      // The channel itself lives in Worker settings; the Owner sees which one and its Worker switch.
+      if (action==='ownerSnapshot') return reply(200,{data:{...result,channel:Object.getOwnPropertyDescriptor(options,'channelGate')?.value??null}});
       if (action==='readMedia') {
         responseHeaders.set('content-type','image/png');
         return new Response(result.bytes,{status:200,headers:responseHeaders});

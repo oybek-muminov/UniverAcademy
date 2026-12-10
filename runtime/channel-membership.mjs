@@ -14,8 +14,9 @@ function ownValue(env, key) {
 
 // Sozlama: UA_CHANNEL_GATE_ENABLED='true', UA_REQUIRED_CHANNEL='@PhysicsHubUZ',
 // UA_REQUIRED_CHANNEL_URL='https://t.me/PhysicsHubUZ'. Biri yo'q yoki xato bo'lsa — null (tekshiruv o'chiq).
-export function readChannelGate(env) {
-  if (ownValue(env, 'UA_CHANNEL_GATE_ENABLED') !== 'true') return null;
+// enabled (true/false) — Ega kabinetidagi yoq/o'chir (platform-settings); berilmasa UA_CHANNEL_GATE_ENABLED ishlaydi.
+export function readChannelGate(env, enabled) {
+  if ((typeof enabled === 'boolean' ? enabled : ownValue(env, 'UA_CHANNEL_GATE_ENABLED') === 'true') !== true) return null;
   const channel = ownValue(env, 'UA_REQUIRED_CHANNEL'), url = ownValue(env, 'UA_REQUIRED_CHANNEL_URL');
   if (typeof channel !== 'string' || !CHANNEL.test(channel)) return null;
   if (typeof url !== 'string' || !LINK.test(url)) return null;
@@ -23,6 +24,15 @@ export function readChannelGate(env) {
 }
 
 // 'member' | 'not_member' | 'unknown'. Hech qachon xato tashlamaydi.
+// Kabinetdagi yoq/o'chir: readSwitch() true/false/null beradi. Javob kelmasa yoki xato bo'lsa — Cloudflare qiymati.
+export async function readChannelSwitch(readSwitch, timeoutMs = 2000) {
+  let timer;
+  try {
+    const value = await Promise.race([readSwitch(), new Promise(resolve => { timer = setTimeout(() => resolve(null), timeoutMs); })]);
+    return typeof value === 'boolean' ? value : undefined;
+  } catch { return undefined; } finally { clearTimeout(timer); }
+}
+
 export async function checkChannelMembership({ token, channel, userId, fetcher = fetch, timeoutMs = 3000 }) {
   try {
     if (typeof token !== 'string' || !/^\d+:[A-Za-z0-9_-]{20,}$/.test(token)

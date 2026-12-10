@@ -1,6 +1,7 @@
 // Only the authenticated private bot/dispatcher can use this separate DB service role.
 import {randomUUID} from 'node:crypto';
 import {teacherNotifications} from './teacher-notification-store.mjs';
+import {readPlatformSettings} from './platform-settings.mjs';
 
 export function createStagingInviteDeliveryStore({pool}){
   async function transaction(fn){
@@ -26,6 +27,10 @@ export function createStagingInviteDeliveryStore({pool}){
         await q('INSERT INTO ua_cabinet.private_starts(telegram_id) VALUES($1) ON CONFLICT DO NOTHING',[telegramUserId]);
         if (wakeTeacherNotice) await q('SELECT ua_cabinet.wake_teacher_notification($1::bigint)',[telegramUserId]);
       });
+    },
+    // The Owner's channel switch (platform-settings): true/false, or null when not set.
+    readChannelSwitch(){
+      return transaction(async q=>(await readPlatformSettings(q))?.channelGate??null);
     },
     async readStaffCabinet({telegramUserId}) {
       if (!Number.isSafeInteger(telegramUserId) || telegramUserId <= 0) throw Error('INVALID_TELEGRAM_ID');

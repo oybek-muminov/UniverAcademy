@@ -22,7 +22,7 @@ async function code(reply, status, expected) {
   assert.equal(r.status, status, JSON.stringify(body)); assert.equal(body.error?.code, expected);
 }
 
-test('over HTTP the Owner stops a student, releases and removes teachers and changes a subject, within the open-test rules', async t => {
+test('over HTTP the Owner stops a student, releases and removes teachers, changes a subject and a group supervisor, within the open-test rules', async t => {
   const cluster = await createCluster(), db = cluster.admin;
   let pool;
   t.after(async () => { try { await pool?.end(); } finally { await cluster.close(); } });
@@ -56,7 +56,8 @@ test('over HTTP the Owner stops a student, releases and removes teachers and cha
   const vali = await provisionStudent(db, 'Vali', '0101000082', 712300082, { clerk });
   const api = createCabinetApi({ enabled: true, pool, teacherOrigin: party, studentOrigin, apiOrigin, ownerOrigin: ownerParty,
     verifier: clerk.verifier, liveness: clerk.liveness, allowLegacyTelegram: false,
-    telegramUsername: async id => (asked.push(id), id === 712300081 ? 'ali_k' : null) }, async () => { throw new Error('no media'); });
+    telegramUsername: async id => (asked.push(id), id === 712300081 ? 'ali_k' : null),
+    channelGate: { channel: '@PhysicsHubUZ', url: 'https://t.me/PhysicsHubUZ', workerEnabled: true } }, async () => { throw new Error('no media'); });
   const asked = [];
   const ega = routes(api, 'owner', await clerk.sign(owner.subject, { azp: ownerParty }));
   const ta = routes(api, 'teacher', await clerk.sign(a.subject)), tb = routes(api, 'teacher', await clerk.sign(b.subject));
@@ -126,6 +127,49 @@ test('over HTTP the Owner stops a student, releases and removes teachers and cha
   assert.equal((await good(ega.call('questions?testId=' + fromB.id))).questions.length, 1);
   const given = await good(ega.command('assignTest', { groupId: busy.id, testId: fromB.id }));
   assert.ok((await good(ta.dashboard())).assignments.some(x => x.id === given.id), 'the group’s teacher sees it');
+
+  // Group supervisor: by default the teacher who opened the group; the Owner may name another teacher of the subject.
+  const c = await provisionStaff(db, 'Ustoz C', 'teacher'), tc = routes(api, 'teacher', await clerk.sign(c.subject));
+  const plain = await good(ega.call('snapshot'));
+  assert.equal(plain.supervisorCommand, false);
+  assert.equal(plain.groups.find(g => g.id === busy.id).supervisorId, a.id);
+  await code(ega.command('setGroupSupervisor', { groupId: busy.id, teacherId: c.id }), 503, 'STAFF_COMMANDS_UNAVAILABLE');
+  await asOperator('group-supervisor/001_up.sql');
+  await rejected(ega.command('setGroupSupervisor', { groupId: busy.id }), 422);
+  await code(ega.command('setGroupSupervisor', { groupId: busy.id, teacherId: a.id }), 409, 'SUPERVISOR_UNCHANGED');
+  await code(ega.command('setGroupSupervisor', { groupId: busy.id, teacherId: b.id }), 409, 'TARGET_NOT_TEACHER');
+  // A badge only: allowed during an open test, and C still does not see the group.
+  await good(ega.command('setGroupSupervisor', { groupId: busy.id, teacherId: c.id }));
+  const supervised = await good(ega.call('snapshot'));
+  assert.equal(supervised.supervisorCommand, true);
+  assert.equal(supervised.groups.find(g => g.id === busy.id).supervisorId, c.id);
+  assert.deepEqual(supervised.groups.find(g => g.id === busy.id).teacherIds, [a.id]);
+  assert.ok(supervised.history.some(h => h.action === 'setGroupSupervisor' && h.targetId === c.id));
+  assert.deepEqual((await good(tc.dashboard())).groups, []);
+  // An empty group with a named supervisor can still be deleted.
+  const spare = await good(tc.command('createGroup', { name: 'Zaxira', subjectId: 'physics' }));
+  await good(ega.command('setGroupSupervisor', { groupId: spare.id, teacherId: a.id }));
+  assert.equal((await good(ega.command('deleteGroup', { groupId: spare.id }))).outcome, 'deleted');
+
+  // Platform settings: the channel switch and the default minutes of a test whose file gives none.
+  const untimed = title => { const { duration_seconds: _, ...file } = plainTest(title); return file; };
+  const minutesOf = async id => (await db.query('SELECT (wire->>\'duration_seconds\')::int s FROM ua_private.test_versions WHERE id=$1', [id])).rows[0]?.s;
+  const unset = await good(ega.call('snapshot'));
+  assert.deepEqual([unset.settings, unset.channel], [null, { channel: '@PhysicsHubUZ', url: 'https://t.me/PhysicsHubUZ', workerEnabled: true }]);
+  await code(ega.command('setPlatformSetting', { key: 'channelGate', value: false }), 503, 'SETTINGS_UNAVAILABLE');
+  assert.equal(await minutesOf((await good(ta.command('importTest', untimed('Vaqtsiz 1')))).id), 1800, 'the importer’s own 30 minutes');
+  await asOperator('platform-settings/001_up.sql');
+  assert.deepEqual((await good(ega.call('snapshot'))).settings, { channelGate: null, defaultTestMinutes: null });
+  for (const body of [{ key: 'channelGate', value: 'no' }, { key: 'defaultTestMinutes', value: 0 }, { key: 'defaultTestMinutes', value: 1441 }, { key: 'bonus', value: true }])
+    await rejected(ega.command('setPlatformSetting', body), 422);
+  await rejected(routes(api, 'owner', await clerk.sign(a.subject, { azp: ownerParty })).command('setPlatformSetting', { key: 'channelGate', value: false }), 403);
+  await good(ega.command('setPlatformSetting', { key: 'channelGate', value: false }));
+  await good(ega.command('setPlatformSetting', { key: 'defaultTestMinutes', value: 45 }));
+  const configured = await good(ega.call('snapshot'));
+  assert.deepEqual(configured.settings, { channelGate: false, defaultTestMinutes: 45 });
+  assert.ok(configured.history.some(h => h.action === 'setPlatformSetting' && h.targetId === owner.id));
+  assert.equal(await minutesOf((await good(ta.command('importTest', untimed('Vaqtsiz 2')))).id), 2700);
+  assert.equal(await minutesOf((await good(ta.command('importTest', plainTest('Vaqtli')))).id), 300, 'a file’s own duration wins');
 
   // Profiles: the Telegram username (asked live) and, once installed, the first and last sign-in times.
   assert.deepEqual(await good(ega.call('telegram?personId=' + ali.id)), { telegramId: '712300081', username: 'ali_k' });

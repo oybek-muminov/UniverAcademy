@@ -15,7 +15,7 @@ import {publicEnvironmentOptions} from "./vercel-node.mjs";
 import {withPublicCors} from "./local-cors.mjs";
 import {channelGateBlocks,CHANNEL_REQUIRED_CODE} from "./channel-gate-api.mjs";
 import {createTelegramDirectory} from "./cloudflare-telegram-directory.mjs";
-import {readStagingStaffCabinet} from "./staging-private-start.mjs";
+import {readStagingStaffCabinet,readStagingChannelSwitch} from "./staging-private-start.mjs";
 
 const unavailable=()=>new ApiFault("SERVICE_UNAVAILABLE",503);
 const deny=()=>{throw unavailable();};
@@ -123,8 +123,8 @@ function registrationRoute(request){
  * deployment gates; a syntactically valid binding does not establish them.
  */
 export function createCloudflareEntrypoint({loadClient=async()=>(await import("pg")).Client,
-  makeClerk=createClerkWorkerAdapter,transport=request=>globalThis.fetch(request),now=Date.now,readStaff=readStagingStaffCabinet,telegramKeys=defaultTelegramKeys}={}){
-  if([loadClient,makeClerk,transport,now,readStaff,telegramKeys].some(v=>typeof v!=="function"))throw unavailable();
+  makeClerk=createClerkWorkerAdapter,transport=request=>globalThis.fetch(request),now=Date.now,readStaff=readStagingStaffCabinet,readSwitch=readStagingChannelSwitch,telegramKeys=defaultTelegramKeys}={}){
+  if([loadClient,makeClerk,transport,now,readStaff,readSwitch,telegramKeys].some(v=>typeof v!=="function"))throw unavailable();
   return Object.freeze({async fetch(request,env){
     let publics;
     try{
@@ -176,7 +176,8 @@ export function createCloudflareEntrypoint({loadClient=async()=>(await import("p
             const blocked=await channelGateBlocks({request:scopedRequest,env,bindings,now,
               fetcher:(url,init)=>transport(new Request(url,init)),
               isLinked:async id=>(await directory.lookupTelegramStart({update_id:0,telegram_user_id:id},lookupEnv)).status==="linked",
-              isStaff:async id=>(await readStaff({telegramUserId:id},env))!==null});
+              isStaff:async id=>(await readStaff({telegramUserId:id},env))!==null,
+              readSwitch:id=>readSwitch({telegramUserId:id},env)});
             if(blocked){result=channelRequired(blocked);return result;}
           }
           clerk=await makeClerk(bindings.settings,{secretKey:bindings.secretKey,transport,now,
