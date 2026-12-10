@@ -1,3 +1,4 @@
+import {subjectCatalog} from './owner-subjects.mjs';
 import {decodeRatio} from '../supabase/functions/univeracademy-api/storage/attempt-rows.ts';
 import {candidateHalfUp2} from '../supabase/functions/univeracademy-api/student-wire.ts';
 import {archivedFilter} from './teacher-staging-content.mjs';
@@ -61,6 +62,7 @@ export async function readOwnerSnapshot(tx){
     FROM ua_private.staff_audit e ORDER BY e.at_ms DESC,e.command_key DESC LIMIT $1`,[L.history]);
   return {
     serverNow:tx.now,
+    subjects:await subjectCatalog(tx),
     teachers:teachers.map(t=>({...t,since:whole(t.since)})),
     groups:groups.map(g=>({...g,createdAt:whole(g.createdAt)})),
     students,

@@ -76,13 +76,15 @@ export function createOwnerTransport({ origin, expected, identity, getCurrentCle
       const query = snapshot === null ? tail : tail + '&revision=' + snapshot.revision + '&after=' + groupId(snapshot.after);
       return request(query, { method: 'GET' });
     },
+    findStudent: cabinetId => command('findStudent', { univeracademy_id: cabinetId }, crypto.randomUUID()),
+    assignTeacher: (cabinetId, key, subjectId = 'physics') => command('assignTeacher', { univeracademy_id: cabinetId, subjectId }, key),
+    // The earlier, unwired Mathematics-only panel keeps its own call unchanged.
     addSubject: (subject, key) => {
       if (subject?.subjectId !== 'math' || subject?.title !== 'Matematika' ||
           !uuid(key) || key !== key.toLowerCase()) throw fail();
       return command('addSubject', {subjectId:'math',title:'Matematika'}, key);
     },
-    findStudent: cabinetId => command('findStudent', { univeracademy_id: cabinetId }, crypto.randomUUID()),
-    assignTeacher: (cabinetId, key) => command('assignTeacher', { univeracademy_id: cabinetId }, key),
+    createSubject: (title, key) => command('addSubject', { title }, key),
     addMember: (id, cabinetId, key) => command('addMember', { groupId: groupId(id), univeracademy_id: cabinetId }, key),
     removeMember: (id, cabinetId, key) => command('removeMember', { groupId: groupId(id), univeracademy_id: cabinetId }, key),
     moveMember: (id, to, cabinetId, key) => command('moveMember', { groupId: groupId(id), toGroupId: groupId(to), univeracademy_id: cabinetId }, key),

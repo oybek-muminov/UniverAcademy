@@ -16,7 +16,9 @@ const time = v => v === null || (Number.isSafeInteger(v) && v >= 0 && v <= 25340
 const digits = v => v === null || (typeof v === 'string' && /^[0-9]{1,20}$/.test(v));
 const list = (v, max) => Array.isArray(v) ? v.slice(0, max) : [];
 
-export const subjectName = id => SUBJECT_NAMES[id] ?? id;
+// shortcut: one page shows one snapshot, so the latest snapshot's subject list names subjects page-wide; pass names explicitly if two snapshots ever coexist.
+let listed = new Map();
+export const subjectName = id => listed.get(id) ?? SUBJECT_NAMES[id] ?? id;
 export function bucketOf(p) { return p < 30 ? 0 : p < 50 ? 1 : p < 70 ? 2 : p < 90 ? 3 : 4; }
 const far = (h, used) => ![185, 320].some(x => Math.abs(((h - x + 540) % 360) - 180) < 22) && used.every(u => Math.abs(((h - u + 540) % 360) - 180) >= 14);
 export function hueFor(index, used = []) {
@@ -44,14 +46,17 @@ export function cleanSnapshot(raw) {
   const history = list(raw.history, 300).filter(h => h && time(h.atMs) && h.atMs !== null && typeof h.action === 'string' && /^[A-Za-z]{1,40}$/.test(h.action) &&
     (h.actorId === null || uuid(h.actorId)) && (h.targetId === null || uuid(h.targetId)) &&
     (h.actorName === null || text(h.actorName)) && (h.targetName === null || text(h.targetName)));
-  return { serverNow: raw.serverNow, teachers, groups, students, tests, assignments, results, live, history };
+  // null: the subject list is not installed yet (adding subjects is then unavailable).
+  const subjects = raw.subjects == null ? null : list(raw.subjects, 200).filter(s => s && subjectId(s.id) && text(s.title) && s.title.length <= 40);
+  return { serverNow: raw.serverNow, subjects, teachers, groups, students, tests, assignments, results, live, history };
 }
 
 // One model object for the page: lookups plus derived figures.
 export function buildModel(snap) {
   const byId = rows => new Map(rows.map(r => [r.id, r]));
   const T = byId(snap.teachers), G = byId(snap.groups), S = byId(snap.students), X = byId(snap.tests), A = byId(snap.assignments);
-  const ids = new Set([...snap.teachers.flatMap(t => t.subjects), ...snap.groups.map(g => g.subjectId), ...snap.tests.map(t => t.subjectId)]);
+  listed = new Map((snap.subjects ?? []).map(s => [s.id, s.title]));
+  const ids = new Set([...(snap.subjects ?? []).map(s => s.id), ...snap.teachers.flatMap(t => t.subjects), ...snap.groups.map(g => g.subjectId), ...snap.tests.map(t => t.subjectId)]);
   // Pilot fanlari doim bir xil rangda: fizika birinchi (ko'k), matematika ikkinchi; qolganlari alifbo bo'yicha.
   const order = id => ['physics', 'math', 'mathematics'].indexOf(id) >>> 0;
   const subjects = [...ids].sort((a, b) => order(a) - order(b) || a.localeCompare(b)).map((id, i, all) => ({ id, name: subjectName(id), hue: hueFor(i, all.slice(0, i).map((_, j) => hueFor(j))) }));

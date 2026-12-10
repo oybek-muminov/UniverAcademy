@@ -1,3 +1,4 @@
+import {subjectCatalog} from './owner-subjects.mjs';
 import {studentAssignmentStatus} from './teacher-assignment-schedule.mjs';
 import {AttemptRows,decodeRatio} from '../supabase/functions/univeracademy-api/storage/attempt-rows.ts';
 import {candidateHalfUp2,studentPointsHalfUp1} from '../supabase/functions/univeracademy-api/student-wire.ts';
@@ -114,7 +115,10 @@ export async function dashboard(tx,actor,matchingDashboard=false,assignmentReady
     return {...row,format:'mixed-v1',publicationRevision:revision,questionCount:publicationCount};
   });
   if(teacher&&assignmentReady)base.matchingAssignmentEnabled=true;
-  const subjects=teacher?actor.approvedSubjectIds.map(id=>({id,title:id})):[];
+  // Subject names come from the Owner's list when it exists; otherwise the id stands in, as before.
+  // Both cabinets already name physics and mathematics, so the list is read only for any other subject.
+  const named=new Map(teacher&&actor.approvedSubjectIds.some(id=>!['physics','math'].includes(id))?(await subjectCatalog(tx)??[]).map(s=>[s.id,s.title]):[]);
+  const subjects=teacher?actor.approvedSubjectIds.map(id=>({id,title:named.get(id)??id})):[];
   if(teacher&&!everyGroup.length)return {...base,subjects,groups:[],archivedGroups:[],tests,assignments:[],results:[]};
   const ids=everyGroup.map(g=>g.id);
   await expireVisible(tx,person,ids,teacher);

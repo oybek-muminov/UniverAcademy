@@ -25,9 +25,9 @@ html,body{margin:0;background:var(--window)}
 .oc [hidden]{display:none!important}
 .oc h1,.oc h2,.oc h3,.oc h4,.oc p{margin:0}
 .oc-side{background:var(--sidebar);border-right:1px solid var(--card-line);padding:14px 10px;display:flex;flex-direction:column;gap:4px;overflow-y:auto;min-height:0}
-.oc .side-label{font-size:11px;font-weight:600;color:var(--faint);padding:6px 10px 4px}
 .oc .nav{list-style:none;margin:0;padding:0;display:grid;gap:2px}
 .oc .nav a{display:flex;align-items:center;gap:9px;padding:7px 10px;border-radius:7px;color:var(--ink);text-decoration:none;font-weight:500;white-space:nowrap}
+.oc .nav svg{width:16px;height:16px;flex:none;stroke:var(--accent)}
 .oc .nav a:hover{background:color-mix(in srgb,var(--sel) 60%,transparent)}
 .oc .nav a[aria-current]{background:var(--sel)}
 .oc .nav .cnt{margin-left:auto;font-size:11.5px;color:var(--faint);font-variant-numeric:tabular-nums}
@@ -181,6 +181,8 @@ html,body{margin:0;background:var(--window)}
 .oc .qwritten{font-size:13.5px;color:var(--muted)}
 .oc .pilot-media img{max-width:min(100%,420px);height:auto;border-radius:6px;display:block}
 .oc .pilot-caption,.oc .pilot-media-error{font-size:12px;color:var(--muted)}
+.oc .field{display:grid;gap:6px;font-weight:600;font-size:13px}
+.oc .field input,.oc .field select{font:inherit;font-weight:400;padding:8px 10px;border:1px solid var(--btn-line);border-radius:8px;background:var(--card);color:var(--ink)}
 /* Sozlamalar */
 .oc .setrow{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:16px;align-items:center;padding:12px 16px}
 .oc .setrow+.setrow{border-top:1px solid var(--card-line)}
@@ -199,7 +201,7 @@ html,body{margin:0;background:var(--window)}
 @media (max-width:760px){
   .oc{grid-template-columns:minmax(0,1fr);grid-template-rows:auto minmax(0,1fr);height:auto;min-height:100dvh}
   .oc-side{flex-direction:row;align-items:center;border-right:0;border-bottom:1px solid var(--card-line);padding:8px;overflow-x:auto}
-  .oc .side-label,.oc .side-foot,.oc .nav .cnt{display:none}
+  .oc .side-foot,.oc .nav .cnt{display:none}
   .oc .nav{display:flex}.oc .nav-bottom{margin:0;padding:0}
   .oc-main{overflow:visible}
   .oc .toolbar,.oc .content{padding-left:16px;padding-right:16px}
