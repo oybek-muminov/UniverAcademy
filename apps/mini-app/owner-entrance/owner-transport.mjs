@@ -8,7 +8,7 @@ const imageLimit = 8 * 1024 * 1024;
 const fail = (message = 'Kabinetdan ma’lumot olib bo‘lmadi.', info = {}) => Object.assign(new Error(message), info);
 export const uuid = value => typeof value === 'string' && /^[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}$/i.test(value);
 export const validGroupRevision = value => typeof value === 'string' && /^(0|[1-9][0-9]{0,15})$/.test(value) && Number.isSafeInteger(Number(value));
-const commandNames = new Set(['findStudent', 'assignTeacher', 'addSubject']);
+const commandNames = new Set(['findStudent', 'assignTeacher', 'addSubject', 'assignTest', 'addMember', 'removeMember', 'moveMember', 'deleteGroup', 'deleteTest', 'approveGroup']);
 
 export function createOwnerTransport({ origin, expected, identity, getCurrentClerkToken, fetch: send, signal, onDenied }) {
   if (typeof getCurrentClerkToken !== 'function' || !expected?.generation || !expected.userId ||
@@ -83,5 +83,12 @@ export function createOwnerTransport({ origin, expected, identity, getCurrentCle
     },
     findStudent: cabinetId => command('findStudent', { univeracademy_id: cabinetId }, crypto.randomUUID()),
     assignTeacher: (cabinetId, key) => command('assignTeacher', { univeracademy_id: cabinetId }, key),
+    addMember: (id, cabinetId, key) => command('addMember', { groupId: groupId(id), univeracademy_id: cabinetId }, key),
+    removeMember: (id, cabinetId, key) => command('removeMember', { groupId: groupId(id), univeracademy_id: cabinetId }, key),
+    moveMember: (id, to, cabinetId, key) => command('moveMember', { groupId: groupId(id), toGroupId: groupId(to), univeracademy_id: cabinetId }, key),
+    assignTest: (id, testId, key) => command('assignTest', { groupId: groupId(id), testId: groupId(testId) }, key),
+    deleteGroup: (id, key) => command('deleteGroup', { groupId: groupId(id) }, key),
+    deleteTest: (testId, key) => command('deleteTest', { testId: groupId(testId) }, key),
+    approveGroup: (id, key) => command('approveGroup', { groupId: groupId(id) }, key),
   };
 }

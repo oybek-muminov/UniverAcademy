@@ -834,6 +834,8 @@ const OWNER_CABINET_V2_SHA256 = '4724792f273fb34016790cb64946eabfacdc4294fee1ad4
 applySourceTransition('owner-cabinet-v2-overlay.json', OWNER_CABINET_V2_SHA256, '16464f9ed59431d4d7c9197995371892b43e8164', 'OWNER_CABINET_V2');
 const OWNER_QUESTIONS_SHA256 = 'b9efafe0ecef09cd48fc546870ff57ba938b55d64e9d239ae09dc69d0999270e';
 applySourceTransition('owner-questions-overlay.json', OWNER_QUESTIONS_SHA256, '3bf5d39d3f6ccdd510a838a52b121dd47719ea99', 'OWNER_QUESTIONS');
+const OWNER_ACTIONS_SHA256 = 'b89ed611f0a1ac09463e5ec21df7398369753f40597221197b56a85548423f06';
+applySourceTransition('owner-actions-overlay.json', OWNER_ACTIONS_SHA256, 'bacf89af3f643254eb836bbcb7b42282ba9b3514', 'OWNER_ACTIONS');
 for (const file of selected.values()) {
   const bytes = readTarget(file.path);
   if (currentRuntimePaths.includes(file.path)) {

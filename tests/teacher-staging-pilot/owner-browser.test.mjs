@@ -59,7 +59,7 @@ function pilot() {
     assignments: [open], results: [{ assignmentId: open.id, studentId: inGroup.id, percentage: 84, completedAt: now - 2 * 864e5 }], live: [],
     history: [{ atMs: now - 8 * 864e5, action: 'assignTeacher', actorId: id(), targetId: teacher.id, actorName: 'Loyiha egasi', targetName: teacher.name }] } };
 }
-function server({ data = pilot().snapshot, dashboard = {}, assign, questions } = {}) {
+function server({ data = pilot().snapshot, dashboard = {}, assign, questions, commands = {} } = {}) {
   let snapshot = data;
   return (target, options) => {
     if (target === endpoint) return answerFor(target, { role: 'owner', person_id: person, name: 'Loyiha egasi', canAssignTeacher: true, ...dashboard });
@@ -73,6 +73,12 @@ function server({ data = pilot().snapshot, dashboard = {}, assign, questions } =
       const body = JSON.parse(options.body), r = assign ? assign(body, options) : { id: id(), univeracademy_id: body.univeracademy_id, name: 'Yangi ustoz', subjectId: 'physics' };
       if (r?.__status) return answerFor(target, r.error, { status: r.__status });
       if (r?.__throw) throw new TypeError('network');
+      return answerFor(target, r);
+    }
+    const name = target.startsWith(commandUrl('')) ? target.slice(commandUrl('').length) : null;
+    if (name && commands[name]) {
+      const r = commands[name](JSON.parse(options.body), options);
+      if (r?.__status) return answerFor(target, r.error, { status: r.__status });
       return answerFor(target, r);
     }
     throw new Error('unexpected ' + target);
@@ -345,4 +351,58 @@ test('questions that cannot be read show a plain message', async t => {
   await pause(50); // let the browser's own hashchange land before pressing
   press(s, 'Savollarni ko‘rish');
   await s.until(() => /muallifi endi ustoz emas/.test(s.host.textContent));
+});
+
+// --- Owner commands carried out through the teacher: pick, confirm, send one command, reload ---
+const settle = () => pause(60); // let the browser's own hashchange land before pressing
+async function openPage(s, hash, text) { await ready(s); go(s, hash); await s.until(() => text.test(s.host.textContent)); await settle(); }
+const inSheet = (s, name) => { const b = [...s.host.querySelectorAll('.sheet button')].filter(x => x.textContent === name); assert(b.length, 'no sheet button ' + name); b[0].click(); };
+test('adding a student to a group sends one addMember with a key, then reloads with a notice', async t => {
+  const p = pilot(), sent = [];
+  const s = setup(t, { answer: server({ data: p.snapshot, commands: { addMember: (body, o) => { sent.push([body, o.headers['Idempotency-Key']]); return { id: p.group.id, name: p.group.name }; } } }) });
+  await openPage(s, '#guruh-' + p.group.id, /O‘quvchi qo‘shish/);
+  press(s, 'O‘quvchi qo‘shish');
+  await s.until(() => s.host.querySelector('.sheet'));
+  assert.match(s.host.querySelector('.sheet').textContent, /Dilnoza Rahimova/); assert.doesNotMatch(s.host.querySelector('.sheet').textContent, /Aziz Karimov/);
+  inSheet(s, 'Tanlash'); inSheet(s, 'Qo‘shish');
+  await s.until(() => /guruhiga qo‘shildi/.test(s.host.textContent));
+  assert.deepEqual(sent.map(x => x[0]), [{ groupId: p.group.id, univeracademy_id: p.free.cabinetId }]);
+  assert.match(sent[0][1], /^[0-9a-f-]{36}$/);
+  assert.equal(s.calls.filter(c => c.target === snapshotUrl).length, 2);
+});
+test('moving a student lists only the other active groups and sends moveMember', async t => {
+  const p = pilot(), other = { ...p.group, id: id(), name: 'Boshqa guruh' }, sent = [];
+  p.snapshot.groups.push(other);
+  const s = setup(t, { answer: server({ data: p.snapshot, commands: { moveMember: body => { sent.push(body); return { id: other.id, fromGroupId: p.group.id }; } } }) });
+  await openPage(s, '#oquvchi-' + p.inGroup.id, /Boshqa guruhga o‘tkazish/);
+  press(s, 'Boshqa guruhga o‘tkazish');
+  await s.until(() => s.host.querySelector('.sheet'));
+  const sheet = s.host.querySelector('.sheet').textContent;
+  assert.match(sheet, /Boshqa guruh/); assert.doesNotMatch(sheet, /11-A sinf/); assert.doesNotMatch(sheet, /Olimpiada/);
+  inSheet(s, 'Tanlash'); inSheet(s, 'O‘tkazish');
+  await s.until(() => sent.length === 1);
+  assert.deepEqual(sent[0], { groupId: p.group.id, toGroupId: other.id, univeracademy_id: p.inGroup.cabinetId });
+});
+test('a busy group offers no delete; a refused command shows the reason and keeps the page', async t => {
+  const p = pilot(), empty = { ...p.group, id: id(), name: 'Bo‘sh guruh' };
+  p.snapshot.groups.push(empty);
+  const s = setup(t, { answer: server({ data: p.snapshot, commands: { deleteGroup: () => ({ __status: 409, error: { code: 'GROUP_NOT_EMPTY' } }) } }) });
+  await openPage(s, '#guruh-' + p.group.id, /O‘quvchi qo‘shish/);
+  assert(!buttons(s).some(b => b.textContent === 'Guruhni o‘chirish'));
+  go(s, '#guruh-' + empty.id); await s.until(() => buttons(s).some(b => b.textContent === 'Guruhni o‘chirish')); await settle();
+  press(s, 'Guruhni o‘chirish'); inSheet(s, 'O‘chirish');
+  await s.until(() => /o‘chirib bo‘lmaydi/.test(s.host.textContent));
+  assert.equal(s.calls.filter(c => c.target === snapshotUrl).length, 1);
+});
+test('a waiting group is approved from its page; a test with an open assignment cannot be deleted', async t => {
+  const p = pilot(), sent = [];
+  const s = setup(t, { answer: server({ data: p.snapshot, commands: { approveGroup: body => { sent.push(body); return { id: p.pending.id, status: 'active' }; } } }) });
+  await openPage(s, '#guruh-' + p.pending.id, /Guruhni tasdiqlash/);
+  assert(!buttons(s).some(b => b.textContent === 'O‘quvchi qo‘shish'));
+  press(s, 'Guruhni tasdiqlash'); inSheet(s, 'Tasdiqlash');
+  await s.until(() => sent.length === 1);
+  assert.deepEqual(sent[0], { groupId: p.pending.id });
+  await s.until(() => /guruhi tasdiqlandi/.test(s.host.textContent));
+  go(s, '#test-' + p.test.id); await s.until(() => /Guruhga berish/.test(s.host.textContent));
+  assert(!buttons(s).some(b => b.textContent === 'Testni o‘chirish'));
 });

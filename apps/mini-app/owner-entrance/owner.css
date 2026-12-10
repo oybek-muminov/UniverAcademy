@@ -20,7 +20,7 @@ html,body{margin:0;background:var(--window)}
 /* Kirish va holat oynalari (kabinetdan tashqari) */
 #app .status-card{max-width:460px;margin:clamp(16px,8vh,96px) auto 0;padding:clamp(20px,4vw,36px);background:var(--card);color:var(--ink);border:1px solid var(--card-line);border-radius:14px;box-shadow:0 16px 55px var(--shadow)}
 
-.oc{display:grid;grid-template-columns:240px minmax(0,1fr);height:100dvh;min-height:480px;background:var(--window);color:var(--ink);font-family:var(--font);font-size:14px;line-height:1.45;-webkit-font-smoothing:antialiased}
+.oc{display:grid;grid-template-columns:240px minmax(0,1fr);grid-template-rows:minmax(0,1fr);height:100vh;height:100dvh;min-height:480px;background:var(--window);color:var(--ink);font-family:var(--font);font-size:14px;line-height:1.45;-webkit-font-smoothing:antialiased}
 .oc *{box-sizing:border-box}
 .oc [hidden]{display:none!important}
 .oc h1,.oc h2,.oc h3,.oc h4,.oc p{margin:0}
@@ -37,6 +37,8 @@ html,body{margin:0;background:var(--window)}
 .oc .side-foot .who{min-width:0;flex:1}
 .oc .side-foot .who b{display:block;font-size:13px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 .oc .side-foot .who span{font-size:11.5px;color:var(--muted)}
+/* The overlay host takes no grid cell: its sheets are fixed over the page. */
+.oc-sheets{display:contents}
 .oc-main{min-width:0;min-height:0;overflow-y:auto;display:flex;flex-direction:column;outline:none}
 .oc .toolbar{display:flex;align-items:center;justify-content:space-between;gap:12px;padding:14px 22px;border-bottom:1px solid var(--card-line);flex-wrap:wrap}
 .oc .toolbar h1{font-size:19px;font-weight:700}
@@ -47,6 +49,7 @@ html,body{margin:0;background:var(--window)}
 .oc .group-title{margin:0 0 8px 4px;font-size:12px;font-weight:600;color:var(--muted)}
 .oc .note{font-size:12.5px;color:var(--muted)}
 .oc .flash{padding:10px 14px;border-radius:10px;background:var(--good-soft);color:var(--good);font-weight:600}
+.oc .flash.top{margin:14px 22px 0}
 /* Tugma — bo'rtiq; karta — tekis */
 .oc .btn{font:inherit;font-size:13px;font-weight:500;color:var(--ink);background:linear-gradient(var(--btn),color-mix(in srgb,var(--btn) 92%,#000));border:1px solid var(--btn-line);border-radius:7px;padding:5px 12px;cursor:pointer;box-shadow:0 1px 1.5px var(--shadow);white-space:nowrap;width:auto;min-height:0;margin:0}
 .oc .btn:active{transform:translateY(.5px);box-shadow:inset 0 1px 2px var(--shadow)}
@@ -141,7 +144,8 @@ html,body{margin:0;background:var(--window)}
 .oc .profile{display:flex;gap:16px;align-items:center;flex-wrap:wrap}
 .oc .profile .big{width:60px;height:60px;border-radius:50%;background:var(--lvl-soft);color:var(--lvl);display:grid;place-items:center;font-weight:700;font-size:20px}
 .oc .profile .grow{flex:1;min-width:200px}
-.oc .ownbox{border:1px solid color-mix(in srgb,var(--own) 30%,var(--card-line));background:var(--own-soft);border-radius:12px;padding:14px 16px;display:grid;gap:10px;justify-items:start}
+.oc .ownbox{border:1px solid color-mix(in srgb,var(--own) 30%,var(--card-line));background:var(--own-soft);border-radius:12px;padding:14px 16px;display:flex;flex-wrap:wrap;gap:8px;align-items:center}
+.oc .ownbox h4{flex-basis:100%;margin:0 0 2px}
 .oc .rule{font-size:12.5px;color:var(--muted);background:var(--card);border:1px solid var(--card-line);border-radius:10px;padding:10px 12px}
 .oc .score{font-weight:650;font-variant-numeric:tabular-nums}.oc .score.hi{color:var(--good)}.oc .score.lo{color:var(--bad)}
 /* Grafiklar */
