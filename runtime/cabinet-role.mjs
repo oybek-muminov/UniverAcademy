@@ -7,6 +7,6 @@ export const ownerQuestionsPath='/api/v1/owner/pilot/questions';
 const ownerMedia=/^\/api\/v1\/owner\/pilot\/media\/[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/;
 export function cabinetRole(path,method) {
   if((path==='/api/v1/owner/pilot/dashboard'||path===ownerGroupReadPath||path===ownerSnapshotPath||path===ownerQuestionsPath||ownerMedia.test(path)) && (method==='GET'||method==='OPTIONS')) return 'owner';
-  if(/^\/api\/v1\/owner\/pilot\/commands\/(findStudent|assignTeacher)$/.test(path) && (method==='POST'||method==='OPTIONS')) return 'owner';
+  if(/^\/api\/v1\/owner\/pilot\/commands\/(findStudent|assignTeacher|assignTest|addMember|removeMember|moveMember|deleteGroup|deleteTest|approveGroup)$/.test(path) && (method==='POST'||method==='OPTIONS')) return 'owner';
   return /^\/api\/v1\/(teacher|admin|student)\/pilot\//.exec(path)?.[1];
 }

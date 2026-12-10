@@ -21,10 +21,18 @@ const faultTexts = {
   TARGET_NOT_STUDENT: 'Bu odam o‘quvchi emas, shuning uchun ustoz qilib bo‘lmaydi.',
   TARGET_INCOMPLETE: reasons.incomplete, TARGET_IN_GROUP: reasons.in_group,
   NOT_FOUND: 'Bunday ID topilmadi.', TEACHER_APPOINTMENT_UNAVAILABLE: 'Ustoz tayinlash hozir mavjud emas.',
+  GROUP_NOT_EMPTY: 'Guruhda o‘quvchi yoki ochiq test bor, shuning uchun o‘chirib bo‘lmaydi.',
+  TEACHER_UNAVAILABLE: 'Bu guruh yoki testning ustozi hozir faol emas, shuning uchun amalni bajarib bo‘lmaydi.',
+  EMPTY_GROUP: 'Guruhda o‘quvchi yo‘q. Avval o‘quvchi qo‘shing.', GROUP_MEMBERSHIP_CONFLICT: 'Bu o‘quvchi allaqachon boshqa guruhda.',
+  ACTIVE_EXAM_OR_RECOVERY: 'O‘quvchi hozir test ishlayapti. Test tugagach qayta urinib ko‘ring.',
+  MEMBERSHIP_BUSY: 'O‘quvchi ma’lumoti hozir band. Birozdan keyin qayta urinib ko‘ring.',
+  TEST_IN_USE: 'Bu testning ochiq topshirig‘i bor. Muddati tugagach o‘chirish mumkin.', GROUP_PENDING: 'Guruh hali tasdiqlanmagan.',
+  GROUP_ARCHIVED: 'Guruh arxivda.', ASSIGNMENT_CONFLICT: 'Bu test shu guruhga allaqachon berilgan.', TEST_NOT_PUBLISHED: 'Test hali nashr qilinmagan.',
+  VERSION_FROZEN: 'Bu turdagi testni hozircha o‘chirib bo‘lmaydi.',
 };
 const ACTIONS = {
   assignTeacher: 'Ustoz tayinlandi', createGroup: 'Guruh yaratildi', approveGroup: 'Guruh tasdiqlandi', addMember: 'Guruhga o‘quvchi qo‘shildi',
-  removeMember: 'Guruhdan o‘quvchi chiqarildi', deleteGroup: 'Guruh o‘chirildi', importTest: 'Test yuklandi', updateDraft: 'Test tahrirlandi',
+  removeMember: 'Guruhdan o‘quvchi chiqarildi', moveMember: 'O‘quvchi boshqa guruhga o‘tkazildi', deleteGroup: 'Guruh o‘chirildi', importTest: 'Test yuklandi', updateDraft: 'Test tahrirlandi',
   publishTest: 'Test nashr qilindi', assignTest: 'Test guruhga berildi', deleteTest: 'Test o‘chirildi', createInvite: 'Taklifnoma yaratildi',
   sendInvite: 'Taklifnoma yuborildi', requestAccountDeletion: 'Hisobni o‘chirish so‘raldi',
 };
@@ -112,7 +120,7 @@ export function mountOwnerCabinet(host, options) {
     // ---------- Navigation: section + a stack of in-place pages ----------
     const nav = { view: 'holat', stack: [] };
     const workspace = h('main.oc-main', { tabindex: '-1' });
-    const sheetHost = h('div');
+    const sheetHost = h('div.oc-sheets');
     const navLinks = new Map();
     function fromHash() {
       const raw = (doc.defaultView.location.hash || '').slice(1);
@@ -138,6 +146,8 @@ export function mountOwnerCabinet(host, options) {
         const body = h('div.content.d-body' + (dir ? '.' + dir : ''), null, ...top.body());
         workspace.replaceChildren(h('div.toolbar.dbar', null, h('div.dhead', null, button('‹ ' + label, back, 'backbtn'), h('h1', null, top.title))), body);
       }
+      // The result of the last command is shown once, on the page it reopened.
+      if (flash) { workspace.insertBefore(h('p.flash.top', { role: 'status' }, flash), workspace.children[1] ?? null); flash = ''; }
       workspace.scrollTop = 0;
     }
     const onHash = () => { if (active()) { fromHash(); draw(); } };
@@ -173,7 +183,6 @@ export function mountOwnerCabinet(host, options) {
     function sectionView(view) {
       const content = (...c) => h('div.content', null, ...c);
       if (view === 'holat') return [toolbar('Univer Academy', 'Platformaning hozirgi holati'), content(
-        flash ? h('p.flash', { role: 'status' }, flash) : null,
         section('O‘quvchilar', h('div.card.hero', null, h('div', null, h('div.label', null, 'Guruhsiz o‘quvchilar'), h('div.num', null, ov.freeStudents),
           h('p', null, 'Ro‘yxatdan o‘tgan, lekin hali hech bir guruhga kirmagan o‘quvchilar. Ustoz, admin va Ega bu songa kirmaydi.')),
           h('dl.split', null, h('div', null, h('dt', null, 'Guruhdagi o‘quvchilar'), h('dd', null, ov.inGroups)), h('div', null, h('dt', null, 'Jami o‘quvchilar'), h('dd', null, ov.allStudents))))),
@@ -278,7 +287,7 @@ export function mountOwnerCabinet(host, options) {
       if (view === 'sorovlar') {
         const pending = m.snap.groups.filter(g => g.status === 'pending'), deletion = m.snap.teachers.filter(t => t.deletionRequested);
         return [toolbar('So‘rovlar', (pending.length + deletion.length) + ' ta so‘rov'), content(
-          h('p.note', null, 'Hozircha so‘rovlarni faqat ko‘rish mumkin. Tasdiqlash va rad etish keyingi bosqichda qo‘shiladi.'),
+          h('p.note', null, 'Guruhni tasdiqlash uchun uni oching. Hisobni o‘chirish so‘rovlari hozircha faqat ko‘rinadi.'),
           section('Guruh ochish', pending.length ? rowsList(pending.map(g => [{ onclick: link('guruh', g.id) },
             [h('b', null, g.name), h('span', null, `${m.T.get(g.teacherId)?.name ?? '—'} · ${day(g.createdAt)}`)], [chip(g.subjectId), badge('Kutilmoqda', 'warn')]]))
             : empty('Javob kutayotgan guruh yo‘q', null)),
@@ -334,7 +343,7 @@ export function mountOwnerCabinet(host, options) {
             [m.assignmentsOf(g.id).some(m.isOpen) ? badge('Ochiq test bor', 'good') : badge('Ochiq test yo‘q', 'mute')]])) : empty('Hali guruh yo‘q.', null)),
           section('Yuklagan testlari', tests.length ? rowsList(tests.map(x => [{ onclick: () => go(testPage(x.id)) }, [h('b', null, x.title), h('span', null, x.questionCount + ' savol')],
             [x.status === 'published' ? m.resultsOfTest(x.id).length + ' topshirgan' : badge('Qoralama', 'mute')]])) : empty('Hali test yuklamagan.', null)),
-          h('p.note', null, 'Ega huquqi bilan bajariladigan amallar (test tayinlash, guruhdan bo‘shatish, to‘xtatish) keyingi bosqichda qo‘shiladi.'),
+          h('p.note', null, 'Ustozni guruhdan bo‘shatish, vaqtincha to‘xtatish va fanini o‘zgartirish keyingi bosqichda qo‘shiladi.'),
           section('Tarix', hist.length ? h('ul.card.list.plain', null, hist) : empty('Hali yozuv yo‘q.', null))];
       } };
     }
@@ -346,6 +355,7 @@ export function mountOwnerCabinet(host, options) {
         return [h('div.headline', null, h('div', null, h('div.kind', null, 'Guruh'), h('h2', null, g.name), h('p', null, day(g.createdAt) + 'da yaratilgan')),
           h('div.chips', null, chip(g.subjectId), g.status === 'pending' ? badge('Tasdiq kutmoqda', 'warn') : g.status === 'archived' ? badge('Arxivda', 'mute') : null)),
           statsCard([['O‘quvchilar', students.length], ['Ustozlar', g.teacherIds.length], ['Ochiq testlar', open.length], ['Yopilgan testlar', tasks.length - open.length]]),
+          groupActions(g, students, open),
           section('Biriktirilgan ustozlar', g.teacherIds.length ? rowsList(g.teacherIds.filter(t => m.T.get(t)).map(t => [{ onclick: () => go(teacherPage(t)) }, [h('b', null, m.T.get(t).name), h('span', null, 'ID ' + m.T.get(t).cabinetId)], [chip(g.subjectId)]]))
             : empty('Guruh ustozsiz', null)),
           section('Testlar', tasks.length ? rowsList(tasks.map(a => {
@@ -384,7 +394,7 @@ export function mountOwnerCabinet(host, options) {
             h('span.sname', null, subjectName(x.sid), h('span.tcount', null, x.n + ' test')), h('span.track', null, h('span.fill', { '--w': (x.avg ?? 0) + '%' })),
             h('span.pc', null, x.avg === null ? '—' : x.avg + '%'), h('span.chev', { 'aria-hidden': 'true' }, '›'))))
             : empty(g ? 'Guruhiga hali test berilmagan.' : 'Guruhga qo‘shilgach, natijalar shu yerda chiqadi.', null)),
-          canAppoint ? h('div.ownbox', null, h('h4', null, 'Ega huquqi'), button('Ustoz qilib tayinlash', () => openSheet(appointConfirm(s)), 'owner')) : null,
+          studentActions(s, g, canAppoint),
           h('p.note', null, 'O‘quvchining har bir savolga bergan javobi bu yerda ko‘rsatilmaydi — faqat natija foizi.')];
       } };
     }
@@ -415,6 +425,7 @@ export function mountOwnerCabinet(host, options) {
           h('div.chips', null, chip(t.subjectId), badge(t.status === 'published' ? 'Nashr qilingan' : 'Qoralama', t.status === 'published' ? 'good' : 'mute'),
             button('Savollarni ko‘rish', () => go(questionsPage(id)), 'primary'))),
           statsCard([['Savollar', t.questionCount], ['Guruhlar', new Set(tasks.map(a => a.groupId)).size], ['Topshirganlar', pcts.length], [`${GOOD}% va undan yuqori`, goodShare(pcts) === null ? '—' : goodShare(pcts) + '%']]),
+          testActions(t, tasks),
           kv('Ma’lumot', [['Fan', subjectName(t.subjectId)], ['Muallif', author ? h('button.namebtn', { type: 'button', onclick: () => go(teacherPage(author.id)) }, author.name + ' ›') : '—'],
             ['Yuklangan', full(t.createdAt)], ['Holati', t.status === 'published' ? 'Nashr qilingan' : 'Qoralama']]),
           pcts.length ? section('Natijalar', h('div.card.chart', null, h('div.cap', null, h('span', null, 'Natijalar taqsimoti')), distChart(pcts))) : null,
@@ -517,6 +528,88 @@ export function mountOwnerCabinet(host, options) {
           data.canAssignTeacher === true ? null : h('p.rule', null, 'Ustoz tayinlash hozir mavjud emas.'),
           h('div.actions', null, button('Bekor qilish', closeSheet), yes), status];
       } };
+    }
+
+    // ---------- Owner commands carried out through the group's or test's teacher: pick, confirm, then reload ----------
+    function confirmSheet({ title, kind, what, heading, rule, yes: yesLabel, run, done, hash }) {
+      const key = crypto.randomUUID();
+      return { title, kind, body: () => {
+        const status = h('p', { role: 'status' });
+        let busy = false;
+        const yes = button(yesLabel, async () => {
+          if (busy || !active()) return;
+          busy = true; yes.disabled = true; status.textContent = 'Bajarilmoqda…';
+          try {
+            await run(key);
+            if (!active()) return;
+            notice = done; doc.defaultView.location.hash = hash; closeSheet(); void open();
+          } catch (error) {
+            if (!active()) return;
+            status.textContent = error.uncertain ? 'Natija noma’lum. Ro‘yxatni yangilab tekshiring.' : (faultTexts[error.code] ?? 'Bajarib bo‘lmadi. Qayta urinib ko‘ring.');
+          } finally { busy = false; yes.disabled = false; }
+        }, 'primary');
+        return [h('div.headline', null, h('div', null, h('div.kind', null, what), h('h2', null, heading))), h('p.rule', null, rule),
+          h('div.actions', null, button('Bekor qilish', closeSheet), yes), status];
+      } };
+    }
+    function pickSheet({ title, kind, what, heading, items, none, pick }) {
+      return { title, kind, body: () => {
+        const result = h('div');
+        const list = q => { const n = q.trim().toLowerCase(), hits = items.filter(x => !n || x.find.toLowerCase().includes(n));
+          result.replaceChildren(hits.length ? h('div.card', null, hits.map(x => h('div.line', null, h('div.t', null, h('b', null, x.name), h('span', null, x.sub)),
+            button('Tanlash', () => pushSheet(pick(x)), 'small')))) : empty(items.length ? 'Hech narsa topilmadi.' : none, null)); };
+        list('');
+        return [h('div.headline', null, h('div', null, h('div.kind', null, what), h('h2', null, heading))), items.length > 8 ? search('Qidirish', '', list) : null, result];
+      } };
+    }
+    const ownBox = buttons => (buttons = buttons.filter(Boolean)).length ? h('div.ownbox', null, h('h4', null, 'Ega huquqi'), ...buttons) : null;
+    const groupItem = x => ({ name: x.name, sub: `${subjectName(x.subjectId)} · ${m.T.get(x.teacherId)?.name ?? '—'} · ${m.studentsOf(x.id).length} o‘quvchi`, find: x.name + ' ' + (m.T.get(x.teacherId)?.name ?? ''), g: x });
+    const activeGroups = except => m.snap.groups.filter(x => x.status === 'active' && x.id !== except).map(groupItem);
+    function groupActions(g, students, open) {
+      const teacher = m.T.get(g.teacherId)?.name ?? 'Ustoz', here = 'guruh-' + g.id;
+      if (g.status === 'pending') return ownBox([button('Guruhni tasdiqlash', () => openSheet(confirmSheet({ title: 'Tasdiqlash', kind: 'guruh', what: 'Guruh so‘rovi', heading: g.name,
+        rule: `${teacher}ning “${g.name}” guruhi ochiladi.`, yes: 'Tasdiqlash', run: key => port.approveGroup(g.id, key), done: `“${g.name}” guruhi tasdiqlandi.`, hash: here })), 'owner')]);
+      if (g.status !== 'active') return null;
+      const free = m.snap.students.filter(s => s.enabled && s.registered && !s.groupId && s.cabinetId).map(s => ({ name: studentName(s), sub: 'ID ' + s.cabinetId, find: studentName(s) + ' ' + s.cabinetId, s }));
+      const tests = m.snap.tests.filter(t => t.teacherId === g.teacherId && t.subjectId === g.subjectId && t.status === 'published' && !t.archived)
+        .map(t => ({ name: t.title, sub: `${t.questionCount} savol`, find: t.title, t }));
+      return ownBox([
+        button('O‘quvchi qo‘shish', () => openSheet(pickSheet({ title: 'O‘quvchi qo‘shish', kind: 'guruh', what: g.name, heading: 'Guruhsiz o‘quvchilar', items: free, none: 'Guruhsiz o‘quvchi yo‘q.',
+          pick: x => confirmSheet({ title: x.name, kind: 'guruh', what: 'Guruhga qo‘shish', heading: x.name, rule: `${x.name} “${g.name}” guruhiga qo‘shiladi.`, yes: 'Qo‘shish',
+            run: key => port.addMember(g.id, x.s.cabinetId, key), done: `${x.name} “${g.name}” guruhiga qo‘shildi.`, hash: here }) })), 'owner'),
+        button('Test berish', () => openSheet(pickSheet({ title: 'Test berish', kind: 'guruh', what: g.name, heading: `${teacher}ning nashr qilingan testlari`, items: tests, none: 'Bu ustozda nashr qilingan test yo‘q.',
+          pick: x => confirmSheet({ title: x.name, kind: 'guruh', what: 'Test berish', heading: x.name, rule: `“${x.name}” testi “${g.name}” guruhiga hozirdan boshlab beriladi. O‘quvchilarga Telegramda xabar boradi.`, yes: 'Berish',
+            run: key => port.assignTest(g.id, x.t.id, key), done: `“${x.name}” testi “${g.name}” guruhiga berildi.`, hash: here }) })), 'owner'),
+        !students.length && !open.length ? button('Guruhni o‘chirish', () => openSheet(confirmSheet({ title: 'O‘chirish', kind: 'guruh', what: 'Guruhni o‘chirish', heading: g.name,
+          rule: `“${g.name}” guruhi o‘chiriladi. Guruhda o‘quvchi va ochiq test yo‘q.`, yes: 'O‘chirish', run: key => port.deleteGroup(g.id, key), done: `“${g.name}” guruhi o‘chirildi.`, hash: 'guruhlar' })), 'owner') : null]);
+    }
+    function studentActions(s, g, canAppoint) {
+      const name = studentName(s), here = 'oquvchi-' + s.id;
+      if (g) return ownBox([
+        button('Boshqa guruhga o‘tkazish', () => openSheet(pickSheet({ title: 'O‘tkazish', kind: 'oquvchi', what: name, heading: 'Qaysi guruhga?', items: activeGroups(g.id), none: 'Boshqa faol guruh yo‘q.',
+          pick: x => confirmSheet({ title: x.name, kind: 'oquvchi', what: 'Boshqa guruhga o‘tkazish', heading: name, rule: `${name} “${g.name}” guruhidan “${x.name}” guruhiga o‘tadi.`, yes: 'O‘tkazish',
+            run: key => port.moveMember(g.id, x.g.id, s.cabinetId, key), done: `${name} “${x.name}” guruhiga o‘tkazildi.`, hash: here }) })), 'owner'),
+        button('Guruhdan chiqarish', () => openSheet(confirmSheet({ title: 'Chiqarish', kind: 'oquvchi', what: 'Guruhdan chiqarish', heading: name,
+          rule: `${name} “${g.name}” guruhidan chiqariladi va guruhsiz o‘quvchilar ro‘yxatiga qaytadi. Natijalari saqlanadi.`, yes: 'Chiqarish',
+          run: key => port.removeMember(g.id, s.cabinetId, key), done: `${name} guruhdan chiqarildi.`, hash: here })), 'owner')]);
+      if (!s.enabled || !s.registered || !s.cabinetId) return null;
+      return ownBox([
+        button('Guruhga qo‘shish', () => openSheet(pickSheet({ title: 'Guruhga qo‘shish', kind: 'oquvchi', what: name, heading: 'Qaysi guruhga?', items: activeGroups(null), none: 'Faol guruh yo‘q.',
+          pick: x => confirmSheet({ title: x.name, kind: 'oquvchi', what: 'Guruhga qo‘shish', heading: name, rule: `${name} “${x.name}” guruhiga qo‘shiladi.`, yes: 'Qo‘shish',
+            run: key => port.addMember(x.g.id, s.cabinetId, key), done: `${name} “${x.name}” guruhiga qo‘shildi.`, hash: here }) })), 'owner'),
+        canAppoint ? button('Ustoz qilib tayinlash', () => openSheet(appointConfirm(s)), 'owner') : null]);
+    }
+    function testActions(t, tasks) {
+      if (t.archived) return null;
+      const here = 'test-' + t.id, used = tasks.length > 0;
+      const groups = m.snap.groups.filter(x => x.status === 'active' && x.teacherId === t.teacherId && x.subjectId === t.subjectId).map(groupItem);
+      return ownBox([
+        t.status === 'published' ? button('Guruhga berish', () => openSheet(pickSheet({ title: 'Guruhga berish', kind: 'test', what: t.title, heading: 'Muallifning guruhlari', items: groups, none: 'Bu ustozning faol guruhi yo‘q.',
+          pick: x => confirmSheet({ title: x.name, kind: 'test', what: 'Test berish', heading: t.title, rule: `“${t.title}” testi “${x.name}” guruhiga hozirdan boshlab beriladi. O‘quvchilarga Telegramda xabar boradi.`, yes: 'Berish',
+            run: key => port.assignTest(x.g.id, t.id, key), done: `“${t.title}” testi “${x.name}” guruhiga berildi.`, hash: here }) })), 'owner') : null,
+        tasks.some(m.isOpen) ? null : button('Testni o‘chirish', () => openSheet(confirmSheet({ title: 'O‘chirish', kind: 'test', what: 'Testni o‘chirish', heading: t.title,
+          rule: used ? `“${t.title}” testi arxivga o‘tadi: ustoz uni endi ko‘rmaydi, lekin o‘quvchilarning natijalari saqlanadi.` : `“${t.title}” testi butunlay o‘chiriladi. U hech qaysi guruhga berilmagan.`,
+          yes: used ? 'Arxivga o‘tkazish' : 'O‘chirish', run: key => port.deleteTest(t.id, key), done: used ? `“${t.title}” testi arxivga o‘tkazildi.` : `“${t.title}” testi o‘chirildi.`, hash: 'testlar' })), 'owner')]);
     }
 
     // ---------- Shell ----------

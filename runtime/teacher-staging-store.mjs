@@ -10,7 +10,10 @@ import {readOwnerGroups} from './owner-group-read.mjs';
 import {readOwnerSnapshot} from './owner-cabinet-read.mjs';
 const hash=s=>createHash('sha256').update(s).digest('hex');
 const actions={teacher:new Set(['dashboard','previewText','availableStudents','createGroup','addMember','removeMember','createInvite','sendInvite','importTest','readDraft','updateDraft','appendMatching','removeMatching','publishMatching','assignMatching','previewTest','publishTest','assignTest','deleteGroup','deleteTest','readMedia','putMedia','requestAccountDeletion']),
- student:new Set(['dashboard','acceptInvite','startAttempt','saveAnswer','submitAttempt','resumeAttempt','readMedia']),admin:new Set(['dashboard','approveGroup']),owner:new Set(['dashboard','ownerGroups','ownerSnapshot','ownerQuestions','readMedia','findStudent','assignTeacher'])};
+ student:new Set(['dashboard','acceptInvite','startAttempt','saveAnswer','submitAttempt','resumeAttempt','readMedia']),admin:new Set(['dashboard','approveGroup']),owner:new Set(['dashboard','ownerGroups','ownerSnapshot','ownerQuestions','readMedia','findStudent','assignTeacher',
+  'assignTest','addMember','removeMember','moveMember','deleteGroup','deleteTest','approveGroup'])};
+// Owner commands carried out through the group's or test's own teacher; the receipt and history name the Owner.
+const ownerVia=new Set(['assignTest','addMember','removeMember','moveMember','deleteGroup','deleteTest','approveGroup']);
 const attemptActions=new Set(['startAttempt','saveAnswer','submitAttempt','resumeAttempt']);
 function canonical(v){return JSON.stringify(v,(_,x)=>x && typeof x==='object'&&!Array.isArray(x)?Object.fromEntries(Object.keys(x).sort().map(k=>[k,x[k]])):x);}
 async function actorFor(tx,{personId,role}){
@@ -356,6 +359,58 @@ async function assignTeacher(tx,actor,input,receiptKey,payload){
     [receiptKey,actor.personId,'assignTeacher',target.id,0,tx.now]);
   return response;
 }
+async function teacherOf(tx,sql,id){
+  const {teacher_id}=need(await query(tx,sql,[needId(id)]));
+  try{return await actorFor(tx,{personId:teacher_id,role:'teacher'});}catch{fail('TEACHER_UNAVAILABLE',409);}
+}
+const groupTeacher=(tx,id)=>teacherOf(tx,'SELECT teacher_id FROM ua_cabinet.group_requests WHERE id=$1',id);
+// The database's delete rules recognise only the acting teacher, so a removal runs under that teacher's identity.
+const actAs=(tx,personId)=>query(tx,"SELECT set_config('ua.person_id',$1,true)",[personId]);
+async function ownerAct(tx,owner,action,input,receiptKey,payload){
+  const prior=(await query(tx,'SELECT payload,response FROM ua_private.staff_receipts WHERE actor_id=$1 AND key=$2',[owner.personId,receiptKey]))[0];
+  if(prior){if(prior.payload!==payload)fail('IDEMPOTENCY_CONFLICT',409);return prior.response;}
+  let response;
+  if(action==='approveGroup'){
+    // Approval needs no teacher session: the group's own teacher is checked inside the effect.
+    const g=await group(tx,input.groupId,owner,{requireActive:false});
+    response=await effect(tx,owner,action,input,null,g);
+  }else if(action==='moveMember'){
+    if(needId(input.groupId)===needId(input.toGroupId))fail('VALIDATION_ERROR',422);
+    const from=await groupTeacher(tx,input.groupId),to=await groupTeacher(tx,input.toGroupId);
+    const source=await authorizeResource(tx,from,'removeMember',input);
+    const target=await authorizeResource(tx,to,'addMember',{groupId:input.toGroupId});
+    await unenroll(tx,source,input.univeracademy_id);
+    response={...await effect(tx,to,'addMember',input,null,target),fromGroupId:source.id};
+  }else if(action==='deleteTest'){
+    const teacher=await teacherOf(tx,'SELECT teacher_id FROM ua_cabinet.test_owners WHERE version_id=$1',input.testId);
+    const row=await lockRetireTest(tx,teacher,input.testId);
+    // The Owner removes only a test with no open assignment.
+    if(row&&(await query(tx,`SELECT 1 FROM ua_private.assignments a WHERE a.version_id=$1 AND NOT COALESCE(a.record->'cancelled'='true'::jsonb,false)
+      AND jsonb_typeof(a.record#>'{admission,closesAt}')='number' AND (a.record#>>'{admission,closesAt}')::numeric>$2 LIMIT 1`,[input.testId,tx.now])).length)fail('TEST_IN_USE',409);
+    await actAs(tx,teacher.personId);
+    response=await effect(tx,teacher,action,input,null,row);
+    await actAs(tx,owner.personId);
+  }else{
+    const teacher=await groupTeacher(tx,input.groupId);
+    const g=await authorizeResource(tx,teacher,action,input);
+    if(action==='assignTest')await requireOwnedTest(tx,teacher,input.testId,{ordinaryOnly:true});
+    if(action==='deleteGroup'){
+      // The Owner removes only a group with no students and no open test.
+      const [busy]=await query(tx,`SELECT EXISTS(SELECT 1 FROM ua_private.memberships WHERE affinity_group_id=$1) AS members,
+        EXISTS(SELECT 1 FROM ua_private.assignments a WHERE a.group_id=$1 AND NOT COALESCE(a.record->'cancelled'='true'::jsonb,false)
+          AND jsonb_typeof(a.record#>'{admission,closesAt}')='number' AND (a.record#>>'{admission,closesAt}')::numeric>$2) AS open`,[g.id,tx.now]);
+      if(busy.members||busy.open)fail('GROUP_NOT_EMPTY',409);
+      await actAs(tx,teacher.personId);
+    }
+    response=await effect(tx,teacher,action,input,null,g);
+    if(action==='deleteGroup')await actAs(tx,owner.personId);
+  }
+  const {repeated:_,...stored}=response;
+  await query(tx,'INSERT INTO ua_private.staff_receipts(actor_id,key,payload,response) VALUES($1,$2,$3,$4)',[owner.personId,receiptKey,payload,stored]);
+  await query(tx,'INSERT INTO ua_private.staff_audit(command_key,actor_id,action,target_id,revision,at_ms) VALUES($1,$2,$3,$4,$5,$6)',
+    [receiptKey,owner.personId,action,stored.id??stored.groupId,0,tx.now]);
+  return stored;
+}
 export async function runStagingPilot(tx,identity,action,input={},key,mixedDraftPort,mixedPublishPort,mixedAttemptPort,matchingDashboard=false,mixedAssignPort,assignmentReady=false,unifiedAuthoring=false,studentCapability='legacy'){
   if(!tx?.personIds?.includes(identity?.personId))fail('FORBIDDEN',403);
   if(!input||typeof input!=='object'||Array.isArray(input))fail('VALIDATION_ERROR',422);
@@ -415,6 +470,7 @@ export async function runStagingPilot(tx,identity,action,input={},key,mixedDraft
   const importSubject=action==='importTest'?subjectFor(actor,input.subjectId):null;
   const receiptKey=actor.personId+'/staging/'+action+'/'+hash(key),payload=hash(canonical(input));
   if(action==='assignTeacher')return assignTeacher(tx,actor,input,receiptKey,payload);
+  if(actor.role==='owner'&&ownerVia.has(action))return ownerAct(tx,actor,action,input,receiptKey,payload);
   const retireRow=action==='deleteTest'?await lockRetireTest(tx,actor,input.testId):null;
   if(action==='deleteGroup'||action==='deleteTest'){
     // A repeated request must still answer after the group or test is already gone.

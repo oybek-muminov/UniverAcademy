@@ -22,7 +22,7 @@ test('the Worker route admits the Owner only through its own entry point and onl
     [req(ustoz,'owner'),404], [req(ega,'teacher'),404], [req(ega,'admin'),404], [req(api,'student'),404],
     [req(ega,'owner',{method:'POST'}),404], [new Request(ega + path('owner') + '?person_id=x'),404], [new Request(ega + path('owner') + '#x'),404],
     [new Request('http://ega.example.com' + path('owner')),404], [req(ega,'owner',{method:'PUT'}),404], [req(ega,'owner',{method:'DELETE'}),404],
-    [new Request(ega + '/api/v1/owner/pilot/commands/approveGroup',{method:'POST'}),404],
+    [new Request(ega + '/api/v1/owner/pilot/commands/createGroup',{method:'POST'}),404],
   ]) assert.equal(await status(await fetchNativeCabinet(request, env, 'owner')), expected, request.method + ' ' + request.url);
   // Staff (Ustoz) entry point: never carries the Owner, not even on its own origin or the Owner origin.
   for (const request of [req(ustoz,'owner'), req(ega,'owner')]) assert.equal(await status(await fetchNativeCabinet(request, env, 'staff')), 404);
