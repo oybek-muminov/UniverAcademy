@@ -306,7 +306,7 @@ export function mountOwnerCabinet(host, options) {
           rows.length ? (res.rows.length ? h('ul.card.rows', null, res.rows.map(t => {
             const p = goodShare(m.resultsOfTest(t.id).map(r => r.percentage)), groups = new Set(m.snap.assignments.filter(a => a.testId === t.id).map(a => a.groupId)).size;
             return h('li', null, h('button.row-open.xrow', { type: 'button', onclick: link('test', t.id) },
-              h('span.t', null, h('b', null, t.title), h('span', null, `${m.T.get(t.teacherId)?.name ?? '—'} · ${t.questionCount} savol · ${day(t.createdAt)}`)), h('span', null, chip(t.subjectId)),
+              h('span.t', null, h('b', null, t.title), h('span', null, `${authorName(t)} · ${t.questionCount} savol · ${day(t.createdAt)}`)), h('span', null, chip(t.subjectId)),
               t.status !== 'published' ? badge('Qoralama', 'mute') : open(t) ? badge('Ochiq topshiriq', 'good') : badge('Nashr qilingan', 'ok'),
               h('span.mutednum', null, groups ? groups + ' guruh' : 'Berilmagan'), h('span.mutednum', null, m.resultsOfTest(t.id).length + ' topshirgan'),
               h('span.mutednum', { title: `${GOOD}% va undan yuqori ishlaganlar` }, p === null ? '—' : p + '%'), h('span.chev', { 'aria-hidden': 'true' }, '›')));
@@ -347,7 +347,7 @@ export function mountOwnerCabinet(host, options) {
           statsCard([['Ustozlar', teachers.length], ['Testlar', tests.length], ['Guruhlar', groups.length], ['O‘quvchilar', students]]),
           section('O‘qituvchilar', teachers.length ? rowsList(teachers.map(t => [{ onclick: () => go(teacherPage(t.id)) }, [h('b', null, t.name), h('span', null, 'ID ' + t.cabinetId)], [`${m.teacherGroups(t.id).length} guruh`]]))
             : empty('Bu fanga hali ustoz tayinlanmagan.', null)),
-          section('Testlar', tests.length ? rowsList(tests.map(t => [{ onclick: () => go(testPage(t.id)) }, [h('b', null, t.title), h('span', null, `${m.T.get(t.teacherId)?.name ?? '—'} · ${t.questionCount} savol`)],
+          section('Testlar', tests.length ? rowsList(tests.map(t => [{ onclick: () => go(testPage(t.id)) }, [h('b', null, t.title), h('span', null, `${authorName(t)} · ${t.questionCount} savol`)],
             [t.status === 'published' ? m.resultsOfTest(t.id).length + ' topshirgan' : badge('Qoralama', 'mute')]])) : empty('Bu fanda hali test yuklanmagan.', null)),
           results('Natijalar', tests)];
       } };
@@ -455,7 +455,8 @@ export function mountOwnerCabinet(host, options) {
             button('Savollarni ko‘rish', () => go(questionsPage(id)), 'primary'))),
           statsCard([['Savollar', t.questionCount], ['Guruhlar', new Set(tasks.map(a => a.groupId)).size], ['Topshirganlar', pcts.length], [`${GOOD}% va undan yuqori`, goodShare(pcts) === null ? '—' : goodShare(pcts) + '%']]),
           testActions(t, tasks),
-          kv('Ma’lumot', [['Fan', subjectName(t.subjectId)], ['Muallif', author ? h('button.namebtn', { type: 'button', onclick: () => go(teacherPage(author.id)) }, author.name + ' ›') : '—'],
+          kv('Ma’lumot', [['Fan', subjectName(t.subjectId)], ['Muallif', author ? h('button.namebtn', { type: 'button', onclick: () => go(teacherPage(author.id)) }, author.name + ' ›')
+              : m.S.get(t.teacherId) ? h('button.namebtn', { type: 'button', onclick: () => go(studentPage(t.teacherId)) }, studentName(m.S.get(t.teacherId)) + ' ›') : '—'],
             ['Yuklangan', full(t.createdAt)], ['Holati', t.status === 'published' ? 'Nashr qilingan' : 'Qoralama']]),
           pcts.length ? section('Natijalar', h('div.card.chart', null, h('div.cap', null, h('span', null, 'Natijalar taqsimoti')), distChart(pcts))) : null,
           section('Qaysi guruhlarga berilgan', tasks.length ? rowsList(tasks.filter(a => m.G.get(a.groupId)).map(a => {
@@ -472,8 +473,7 @@ export function mountOwnerCabinet(host, options) {
       return { title: 'Savollar', kind: 'test', body: () => {
         const box = h('div.qbox', null, h('p.note', { role: 'status' }, 'Savollar yuklanmoqda…'));
         void port.questions(id).then(view => { if (active() && box.isConnected) box.replaceChildren(...questionsView(view)); },
-          error => { if (active() && box.isConnected) box.replaceChildren(h('p.rule', { role: 'status' }, error.code === 'TEST_AUTHOR_UNAVAILABLE'
-            ? 'Bu testning muallifi endi ustoz emas, shuning uchun savollarni ko‘rsatib bo‘lmaydi.' : 'Savollarni yuklab bo‘lmadi. Qayta urinib ko‘ring.')); });
+          error => { if (active() && box.isConnected) box.replaceChildren(h('p.rule', { role: 'status' }, 'Savollarni yuklab bo‘lmadi. Qayta urinib ko‘ring.')); });
         return [h('div.headline', null, h('div', null, h('div.kind', null, 'Test · savollar'), h('h2', null, t.title)), chip(t.subjectId)), box];
       } };
     }
@@ -608,6 +608,8 @@ export function mountOwnerCabinet(host, options) {
     }
     const ownBox = buttons => (buttons = buttons.filter(Boolean)).length ? h('div.ownbox', null, h('h4', null, 'Ega huquqi'), ...buttons) : null;
     const holderOf = x => x.teacherIds.find(id => m.T.get(id));
+    // Who uploaded a test, even after that person stopped being a teacher (the name is only a signature).
+    const authorName = t => m.T.get(t.teacherId)?.name ?? (m.S.get(t.teacherId) && studentName(m.S.get(t.teacherId))) ?? '—';
     const groupItem = x => ({ name: x.name, sub: `${subjectName(x.subjectId)} · ${m.T.get(holderOf(x))?.name ?? 'ustozsiz'} · ${m.studentsOf(x.id).length} o‘quvchi`, find: x.name + ' ' + (m.T.get(holderOf(x))?.name ?? ''), g: x });
     // A student can join only a group that still has a teacher.
     const activeGroups = except => m.snap.groups.filter(x => x.status === 'active' && x.id !== except && holderOf(x)).map(groupItem);
@@ -619,7 +621,7 @@ export function mountOwnerCabinet(host, options) {
       const free = m.snap.students.filter(s => s.enabled && s.registered && !s.groupId && s.cabinetId).map(s => ({ name: studentName(s), sub: 'ID ' + s.cabinetId, find: studentName(s) + ' ' + s.cabinetId, s }));
       // Any published test of the group's subject, from any author (the group's teacher keeps the assignment).
       const tests = m.snap.tests.filter(t => t.subjectId === g.subjectId && t.status === 'published' && !t.archived)
-        .map(t => ({ name: t.title, sub: `${t.questionCount} savol · ${m.T.get(t.teacherId)?.name ?? 'muallif ustoz emas'}`, find: t.title + ' ' + (m.T.get(t.teacherId)?.name ?? ''), t }));
+        .map(t => ({ name: t.title, sub: `${t.questionCount} savol · ${authorName(t)}`, find: t.title + ' ' + authorName(t), t }));
       return ownBox([
         !holder ? h('p.rule', null, 'Guruh ustozsiz: unga o‘quvchi qo‘shilmaydi va test berilmaydi. O‘quvchilarni boshqa guruhga o‘tkazish yoki bo‘sh guruhni o‘chirish mumkin.') : null,
         busy ? h('p.rule', null, 'Guruhda ochiq test bor: test muddati tugaguncha o‘quvchini chiqarish, ko‘chirish va ustozni bo‘shatish mumkin emas.') : null,

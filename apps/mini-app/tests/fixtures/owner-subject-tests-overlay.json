@@ -5,8 +5,8 @@
     {
       "path": "apps/mini-app/owner-entrance/owner-workspace.mjs",
       "previous_sha256": "9fae31eee0260d5db7ca2e0fad296b8be19713477d161a9e8f264b3b82187220",
-      "bytes": 73075,
-      "sha256": "5bf6924b80d1d657a08d5d78f467c549ddef6b569a2d99ac1daa172254573667"
+      "bytes": 73229,
+      "sha256": "e492d1d92e5de940504990861ba24b774f81a0f6ecd04eb3a13ff9a67cf0e00b"
     },
     {
       "path": "apps/telegram-bot/src/teacher-notice.mjs",
@@ -35,8 +35,8 @@
     {
       "path": "runtime/teacher-staging-store.mjs",
       "previous_sha256": "37b26870edd9b0d4fbcea7aee647433e62ede31d6e1878050d24d76c7b79eee9",
-      "bytes": 39087,
-      "sha256": "2d28be153906118f603c0ba3d49f2ceba190b99cdebc20f28c80c0f94a3d5ed2"
+      "bytes": 39145,
+      "sha256": "7d4a3d47f8ceef0d0768484d52a08ba53f126b0f4d7a48d1b0b843fa03e4345c"
     },
     {
       "path": "supabase/migrations/owner-subjects/002_down.sql",
@@ -65,8 +65,20 @@
     {
       "path": "tests/teacher-staging-pilot/owner-browser.test.mjs",
       "previous_sha256": "351028c68c7a936b577c6b73bec9a53531466f117e4a345ac5fa0cc88de7694e",
-      "bytes": 37900,
-      "sha256": "8374d05a8dd4577edec9b5b46295a364be939c36f99256cb9d9da36d6ae93ecf"
+      "bytes": 37890,
+      "sha256": "ec9dae7c8d122f4f68c30c4cf24cf111ea0c04d98d8a2464a0c4f5859be5d0b9"
+    },
+    {
+      "path": "tests/teacher-staging-pilot/owner-questions-native.test.mjs",
+      "previous_sha256": "cd6db7814c9ae160468588b16672f40ca046e7ce356444cc6a7585a5212541b6",
+      "bytes": 5869,
+      "sha256": "9db236e5bd2a190c0514959f7c9fcf3d4e381012bcfc6ae19919278de52b3d0b"
+    },
+    {
+      "path": "tests/teacher-staging-pilot/owner-staff-http.test.mjs",
+      "previous_sha256": "e0965b4e3fe9a30e3357eb87db86a86db29e19cd85f9fc90956d028a701b159c",
+      "bytes": 9245,
+      "sha256": "4056ef1425142fab93375e692fa3f86822927f4d865bb8b9223205cad32bd518"
     },
     {
       "path": "tests/teacher-staging-pilot/teacher-notice-delivery.test.mjs",

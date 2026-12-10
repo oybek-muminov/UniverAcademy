@@ -344,13 +344,13 @@ test('a test’s questions open with the correct answers marked, text-only and w
 });
 test('questions that cannot be read show a plain message', async t => {
   const p = pilot();
-  const s = setup(t, { answer: server({ data: p.snapshot, questions: target => answerFor(target, { code: 'TEST_AUTHOR_UNAVAILABLE' }, { status: 409 }) }) });
+  const s = setup(t, { answer: server({ data: p.snapshot, questions: target => answerFor(target, { code: 'NOT_FOUND' }, { status: 404 }) }) });
   await ready(s);
   go(s, '#test-' + p.test.id);
   await s.until(() => /Savollarni ko‘rish/.test(s.host.textContent));
   await pause(50); // let the browser's own hashchange land before pressing
   press(s, 'Savollarni ko‘rish');
-  await s.until(() => /muallifi endi ustoz emas/.test(s.host.textContent));
+  await s.until(() => /Savollarni yuklab bo‘lmadi/.test(s.host.textContent));
 });
 
 // --- Owner commands carried out through the teacher: pick, confirm, send one command, reload ---

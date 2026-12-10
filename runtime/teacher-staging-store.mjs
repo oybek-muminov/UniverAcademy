@@ -472,12 +472,11 @@ export async function runStagingPilot(tx,identity,action,input={},key,mixedDraft
   if(action==='ownerGroups')return readOwnerGroups(tx,input);
   if(action==='ownerSnapshot')return readOwnerSnapshot(tx);
   if(action==='ownerQuestions'){
-    // Shown exactly as its author previews it, plus the answer key; read through the author's own access.
-    const [owner]=await query(tx,'SELECT teacher_id FROM ua_cabinet.test_owners WHERE version_id=$1',[needId(input.testId)]);
+    // A published test belongs to its subject: it is read as its author whatever that person's role is now.
+    const [owner]=await query(tx,`SELECT o.teacher_id,d.subject_id FROM ua_cabinet.test_owners o JOIN ua_private.test_versions v ON v.id=o.version_id
+      JOIN ua_private.demos d ON d.id=v.demo_id WHERE o.version_id=$1`,[needId(input.testId)]);
     if(!owner)fail('NOT_FOUND',404);
-    let author;
-    try{author=await actorFor(tx,{personId:owner.teacher_id,role:'teacher'});}catch{fail('TEST_AUTHOR_UNAVAILABLE',409);}
-    return ownerTestView(tx,author,input.testId);
+    return ownerTestView(tx,{role:'teacher',personId:owner.teacher_id,approvedSubjectIds:[owner.subject_id]},input.testId);
   }
   if(action==='findStudent')return findStudent(tx,input);
   if(action==='availableStudents')return availableStudents(tx,actor,input);
