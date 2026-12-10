@@ -344,13 +344,13 @@ test('a test’s questions open with the correct answers marked, text-only and w
 });
 test('questions that cannot be read show a plain message', async t => {
   const p = pilot();
-  const s = setup(t, { answer: server({ data: p.snapshot, questions: target => answerFor(target, { code: 'TEST_AUTHOR_UNAVAILABLE' }, { status: 409 }) }) });
+  const s = setup(t, { answer: server({ data: p.snapshot, questions: target => answerFor(target, { code: 'NOT_FOUND' }, { status: 404 }) }) });
   await ready(s);
   go(s, '#test-' + p.test.id);
   await s.until(() => /Savollarni ko‘rish/.test(s.host.textContent));
   await pause(50); // let the browser's own hashchange land before pressing
   press(s, 'Savollarni ko‘rish');
-  await s.until(() => /muallifi endi ustoz emas/.test(s.host.textContent));
+  await s.until(() => /Savollarni yuklab bo‘lmadi/.test(s.host.textContent));
 });
 
 // --- Owner commands carried out through the teacher: pick, confirm, send one command, reload ---
@@ -514,4 +514,22 @@ test('without the owner-staff commands installed, their buttons are left out', a
   assert(!buttons(s).some(b => ['Ustozlikdan olish', 'Fanini o‘zgartirish'].includes(b.textContent)));
   go(s, '#oquvchi-' + p.free.id); await s.until(() => /Ustoz qilib tayinlash/.test(s.host.textContent));
   assert(!buttons(s).some(b => b.textContent === 'Kirishni to‘xtatish'));
+});
+test('giving a test lists every published test of the group’s subject, from any author', async t => {
+  const p = pilot(), sent = [];
+  const otherAuthor = { ...p.teacher, id: id(), cabinetId: '0807896716', name: 'Boshqa Ustoz' };
+  const theirs = { ...p.test, id: id(), title: 'Boshqaning testi', teacherId: otherAuthor.id };
+  const maths = { ...p.test, id: id(), title: 'Matematika testi', subjectId: 'math' };
+  p.snapshot.teachers.push(otherAuthor); p.snapshot.tests.push(theirs, maths); p.open.closesAt = now - 1000;
+  const s = setup(t, { answer: server({ data: p.snapshot, commands: { assignTest: body => { sent.push(body); return { id: id() }; } } }) });
+  await openPage(s, '#guruh-' + p.group.id, /Test berish/);
+  press(s, 'Test berish');
+  await s.until(() => s.host.querySelector('.sheet'));
+  const sheet = s.host.querySelector('.sheet').textContent;
+  assert.match(sheet, /Boshqaning testi/); assert.match(sheet, /Boshqa Ustoz/); assert.doesNotMatch(sheet, /Matematika testi/);
+  const pick = [...s.host.querySelectorAll('.sheet .line')].find(l => /Boshqaning testi/.test(l.textContent));
+  pick.querySelector('button').click();
+  inSheet(s, 'Tasdiqlash');
+  await s.until(() => sent.length === 1);
+  assert.deepEqual(sent[0], { groupId: p.group.id, testId: theirs.id });
 });

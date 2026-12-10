@@ -399,6 +399,14 @@ async function ownerAct(tx,owner,action,input,receiptKey,payload){
     const target=await authorizeResource(tx,to,'addMember',{groupId:input.toGroupId});
     await unenroll(tx,source,input.univeracademy_id);
     response={...await effect(tx,to,'addMember',input,null,target),fromGroupId:source.id};
+  }else if(action==='assignTest'){
+    // Owner rule: any published test of the group's subject, from any author, goes to a group that has a teacher.
+    const teacher=await groupTeacher(tx,input.groupId);
+    const g=await authorizeResource(tx,teacher,action,input);
+    const {teacher_id}=need(await query(tx,'SELECT teacher_id FROM ua_cabinet.test_owners WHERE version_id=$1',[needId(input.testId)]));
+    const source={role:'teacher',personId:teacher_id,approvedSubjectIds:[g.subject_id]};
+    await requireOwnedTest(tx,source,input.testId,{ordinaryOnly:true});
+    response=await assign(tx,teacher,g,input.testId,input.startsAt,source);
   }else if(action==='removeMember'){
     const g=await group(tx,input.groupId,owner,{requireActive:false});
     if(await openAssignmentIn(tx,[g.id]))fail('GROUP_HAS_OPEN_TEST',409);
@@ -416,7 +424,6 @@ async function ownerAct(tx,owner,action,input,receiptKey,payload){
     // Deleting runs under the group's creator even after a release; the database's delete rule names that teacher.
     const teacher=await groupTeacher(tx,input.groupId,{inGroup:action!=='deleteGroup'});
     const g=action==='deleteGroup'?await group(tx,input.groupId,owner,{requireActive:false}):await authorizeResource(tx,teacher,action,input);
-    if(action==='assignTest')await requireOwnedTest(tx,teacher,input.testId,{ordinaryOnly:true});
     if(action==='deleteGroup'){
       // The Owner removes only a group with no students and no open test.
       const [busy]=await query(tx,`SELECT EXISTS(SELECT 1 FROM ua_private.memberships WHERE affinity_group_id=$1) AS members,
@@ -465,12 +472,11 @@ export async function runStagingPilot(tx,identity,action,input={},key,mixedDraft
   if(action==='ownerGroups')return readOwnerGroups(tx,input);
   if(action==='ownerSnapshot')return readOwnerSnapshot(tx);
   if(action==='ownerQuestions'){
-    // Shown exactly as its author previews it, plus the answer key; read through the author's own access.
-    const [owner]=await query(tx,'SELECT teacher_id FROM ua_cabinet.test_owners WHERE version_id=$1',[needId(input.testId)]);
+    // A published test belongs to its subject: it is read as its author whatever that person's role is now.
+    const [owner]=await query(tx,`SELECT o.teacher_id,d.subject_id FROM ua_cabinet.test_owners o JOIN ua_private.test_versions v ON v.id=o.version_id
+      JOIN ua_private.demos d ON d.id=v.demo_id WHERE o.version_id=$1`,[needId(input.testId)]);
     if(!owner)fail('NOT_FOUND',404);
-    let author;
-    try{author=await actorFor(tx,{personId:owner.teacher_id,role:'teacher'});}catch{fail('TEST_AUTHOR_UNAVAILABLE',409);}
-    return ownerTestView(tx,author,input.testId);
+    return ownerTestView(tx,{role:'teacher',personId:owner.teacher_id,approvedSubjectIds:[owner.subject_id]},input.testId);
   }
   if(action==='findStudent')return findStudent(tx,input);
   if(action==='availableStudents')return availableStudents(tx,actor,input);

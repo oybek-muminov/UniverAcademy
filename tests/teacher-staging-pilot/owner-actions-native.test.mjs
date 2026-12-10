@@ -63,10 +63,9 @@ test('the Owner adds, moves and removes students, assigns and removes tests and 
   });
 
   let assigned,draft;
-  await t.test('the Owner gives a teacher’s test to that teacher’s group, never to another teacher’s',async()=>{
+  await t.test('the Owner gives a teacher’s published test to a group with students',async()=>{
     draft=await good(ta.command('importTest',plainTest('Sinov')));
     await good(ta.command('publishTest',{testId:draft.id}));
-    await rejected(ega.command('assignTest',{groupId:gb.id,testId:draft.id}),404);
     await rejected(ega.command('assignTest',{groupId:ga.id,testId:draft.id}),409); // an empty group gets no test
     await good(ega.command('addMember',{groupId:ga.id,univeracademy_id:ali.cabinetId}));
     assigned=await good(ega.command('assignTest',{groupId:ga.id,testId:draft.id}));
@@ -104,6 +103,19 @@ test('the Owner adds, moves and removes students, assigns and removes tests and 
     const approved=await good(ega.command('approveGroup',{groupId:id}));
     assert.equal(approved.status,'active');
     assert.equal((await one('SELECT approved_by FROM ua_cabinet.group_requests WHERE id=$1',[id])).approved_by,owner.id);
+  });
+
+  await t.test('the Owner gives one teacher’s test to another teacher’s group of the same subject, which that teacher then sees',async()=>{
+    const gc=await good(tb.command('createGroup',{name:'C guruh',subjectId:'physics'}));
+    const cara=await provisionStudent(db,'Cara','0101000063',711120063);
+    await good(ega.command('addMember',{groupId:gc.id,univeracademy_id:cara.cabinetId}));
+    const shared=await good(ta.command('importTest',plainTest('Umumiy')));
+    await good(ta.command('publishTest',{testId:shared.id}));
+    // The teacher herself still gives only her own tests.
+    await rejected(tb.command('assignTest',{groupId:gc.id,testId:shared.id}),404);
+    const given=await good(ega.command('assignTest',{groupId:gc.id,testId:shared.id}));
+    assert.ok((await good(tb.dashboard())).assignments.some(x=>x.id===given.id));
+    assert.equal((await one('SELECT group_id g FROM ua_private.assignments WHERE id=$1',[given.id])).g,gc.id);
   });
 
   await t.test('a suspended teacher’s group cannot be changed through them',async()=>{

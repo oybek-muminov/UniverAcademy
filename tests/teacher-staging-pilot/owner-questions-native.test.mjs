@@ -88,9 +88,9 @@ test('Owner sees one test’s questions with the answer key and its images, read
     await err(get('questions?testId='+randomUUID()),404,'NOT_FOUND');
   });
 
-  await t.test('a test whose author is no longer a teacher reports that plainly',async()=>{
+  await t.test('a test stays readable when its author is no longer an approved teacher',async()=>{
     await admin.query('UPDATE ua_private.staff_access SET approved=false WHERE person_id=$1',[author.id]);
-    try{await err(get('questions?testId='+draft.id),409,'TEST_AUTHOR_UNAVAILABLE');}
+    try{assert.equal((await good(get('questions?testId='+draft.id))).title,'Tekis harakat');}
     finally{await admin.query('UPDATE ua_private.staff_access SET approved=true WHERE person_id=$1',[author.id]);}
   });
 });

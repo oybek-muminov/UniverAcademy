@@ -106,6 +106,9 @@ test('over HTTP the Owner stops a student, releases and removes teachers and cha
 
   // 4) Now without a group, B changes subject; 3) then B goes back to being a student.
   await code(ega.command('changeTeacherSubject', { teacherId: b.id, subjectId: 'kimyo' }), 422, 'VALIDATION_ERROR');
+  // B publishes a physics test before moving to mathematics; it stays a physics test.
+  const fromB = await good(tb.command('importTest', plainTest('B testi')));
+  await good(tb.command('publishTest', { testId: fromB.id }));
   await good(ega.command('changeTeacherSubject', { teacherId: b.id, subjectId: 'math' }));
   assert.deepEqual((await good(tb.dashboard())).subjects.map(s => s.id), ['math']);
   const removed = await good(ega.command('removeTeacher', { teacherId: b.id }));
@@ -114,4 +117,9 @@ test('over HTTP the Owner stops a student, releases and removes teachers and cha
   const after = await good(ega.call('snapshot'));
   assert.ok(!after.teachers.some(x => x.id === b.id));
   assert.ok(after.history.some(h => h.action === 'removeTeacher' && h.targetId === b.id));
+  // A published test belongs to its subject: the removed author's test still opens and can be given to a group.
+  assert.equal(after.tests.find(x => x.id === fromB.id).teacherId, b.id);
+  assert.equal((await good(ega.call('questions?testId=' + fromB.id))).questions.length, 1);
+  const given = await good(ega.command('assignTest', { groupId: busy.id, testId: fromB.id }));
+  assert.ok((await good(ta.dashboard())).assignments.some(x => x.id === given.id), 'the group’s teacher sees it');
 });

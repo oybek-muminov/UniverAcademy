@@ -4,7 +4,7 @@ import test from 'node:test';
 import pg from 'pg';
 import {createCluster, addProfile, createServiceLogin} from './cluster.mjs';
 import {createStagingInviteDeliveryStore} from '../../runtime/teacher-staging-delivery.mjs';
-import {sendTeacherNotice, deleteTeacherNotice} from '../../apps/telegram-bot/src/teacher-notice.mjs';
+import {sendTeacherNotice, deleteTeacherNotice, teacherNoticeText} from '../../apps/telegram-bot/src/teacher-notice.mjs';
 
 const migration = name => readFile(new URL('../../supabase/migrations/'+name,import.meta.url),'utf8');
 
@@ -43,9 +43,10 @@ test('only eligible teachers receive a single private notice and its own receipt
       sent.push({method,body});
       return receipt(firstChat,101,now);
     };
-    const results = await Promise.all([sendTeacherNotice(store,firstSend),sendTeacherNotice(store,firstSend)]);
+    const noticeAt=Date.UTC(2026,11,11,9,5);
+    const results = await Promise.all([sendTeacherNotice(store,firstSend,()=>noticeAt),sendTeacherNotice(store,firstSend,()=>noticeAt)]);
     assert.deepEqual(results.sort(),[false,true]);
-    assert.deepEqual(sent,[{method:'sendMessage',body:{chat_id:firstChat,text:'UniverAcademy’da sizga fizika o‘qituvchisi huquqi berildi.',reply_markup:{inline_keyboard:[[{text:'Ustoz kabinetini ochish',url:'https://ustoz.univeracademy.uz/'}]]}}}]);
+    assert.deepEqual(sent,[{method:'sendMessage',body:{chat_id:firstChat,text:teacherNoticeText([{id:'physics',title:null}],noticeAt),reply_markup:{inline_keyboard:[[{text:'Ustoz kabinetini ochish',url:'https://ustoz.univeracademy.uz/'}]]}}}]);
     const row = await state(first);
     assert.equal(row.state,'sent');
     assert.equal(row.delete_after.getTime()-row.sent_at.getTime(),86400000);

@@ -4,14 +4,26 @@ const cabinetButton = { inline_keyboard: [[{ text: 'Ustoz kabinetini ochish', ur
 const retryDelay = result => result?.kind === 'retry' && Number.isSafeInteger(result.delay) && result.delay > 0
   ? result.delay : undefined;
 
-export async function sendTeacherNotice(store, deliver) {
+const known = { physics:'fizika', math:'matematika' };
+const months = ['yanvar','fevral','mart','aprel','may','iyun','iyul','avgust','sentabr','oktabr','noyabr','dekabr'];
+// Tashkent is UTC+5 all year.
+function tashkent(ms) {
+  const d = new Date(ms + 5 * 3_600_000), two = n => String(n).padStart(2, '0');
+  return `${d.getUTCDate()}-${months[d.getUTCMonth()]} ${d.getUTCFullYear()}, ${two(d.getUTCHours())}:${two(d.getUTCMinutes())}`;
+}
+// Which subject, and when (the notice goes out right after the appointment).
+export function teacherNoticeText(subjects = [], now = Date.now()) {
+  const names = subjects.map(s => (typeof s?.title === 'string' && s.title.trim() ? s.title.trim().toLocaleLowerCase('uz') : known[s?.id])).filter(Boolean);
+  const role = names.length ? `${names.join(', ')} o‘qituvchisi` : 'o‘qituvchi';
+  return `UniverAcademy’da sizga ${role} huquqi berildi.\nVaqti: ${tashkent(now)}`;
+}
+
+export async function sendTeacherNotice(store, deliver, now = Date.now) {
   const job = await store.claimSend();
   if (!job) return false;
   let reply;
   try {
-    reply = await deliver('sendMessage', { chat_id:job.chatId, text:job.physics
-      ? 'UniverAcademy’da sizga fizika o‘qituvchisi huquqi berildi.'
-      : 'UniverAcademy’da sizga o‘qituvchi huquqi berildi.', reply_markup:cabinetButton });
+    reply = await deliver('sendMessage', { chat_id:job.chatId, text:teacherNoticeText(job.subjects, now()), reply_markup:cabinetButton });
   } catch { /* Telegram may have accepted the message; a blind retry can duplicate it. */ }
   const message = reply?.result;
   const delay = retryDelay(reply);
