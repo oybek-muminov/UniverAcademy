@@ -21,6 +21,8 @@ const faultTexts = {
   TARGET_NOT_STUDENT: 'Bu odam o‘quvchi emas, shuning uchun ustoz qilib bo‘lmaydi.',
   TARGET_INCOMPLETE: reasons.incomplete, TARGET_IN_GROUP: reasons.in_group,
   NOT_FOUND: 'Bunday ID topilmadi.', TEACHER_APPOINTMENT_UNAVAILABLE: 'Ustoz tayinlash hozir mavjud emas.',
+  SUBJECT_DUPLICATE: 'Bunday nomli fan allaqachon bor.', VALIDATION_ERROR: 'Ma’lumot noto‘g‘ri. Tekshirib, qayta urinib ko‘ring.',
+  SUBJECTS_UNAVAILABLE: 'Fan qo‘shish hozir mavjud emas.',
   GROUP_NOT_EMPTY: 'Guruhda o‘quvchi yoki ochiq test bor, shuning uchun o‘chirib bo‘lmaydi.',
   TEACHER_UNAVAILABLE: 'Bu guruh yoki testning ustozi hozir faol emas, shuning uchun amalni bajarib bo‘lmaydi.',
   EMPTY_GROUP: 'Guruhda o‘quvchi yo‘q. Avval o‘quvchi qo‘shing.', GROUP_MEMBERSHIP_CONFLICT: 'Bu o‘quvchi allaqachon boshqa guruhda.',
@@ -32,7 +34,7 @@ const faultTexts = {
 };
 const ACTIONS = {
   assignTeacher: 'Ustoz tayinlandi', createGroup: 'Guruh yaratildi', approveGroup: 'Guruh tasdiqlandi', addMember: 'Guruhga o‘quvchi qo‘shildi',
-  removeMember: 'Guruhdan o‘quvchi chiqarildi', moveMember: 'O‘quvchi boshqa guruhga o‘tkazildi', deleteGroup: 'Guruh o‘chirildi', importTest: 'Test yuklandi', updateDraft: 'Test tahrirlandi',
+  addSubject: 'Fan qo‘shildi', removeMember: 'Guruhdan o‘quvchi chiqarildi', moveMember: 'O‘quvchi boshqa guruhga o‘tkazildi', deleteGroup: 'Guruh o‘chirildi', importTest: 'Test yuklandi', updateDraft: 'Test tahrirlandi',
   publishTest: 'Test nashr qilindi', assignTest: 'Test guruhga berildi', deleteTest: 'Test o‘chirildi', createInvite: 'Taklifnoma yaratildi',
   sendInvite: 'Taklifnoma yuborildi', requestAccountDeletion: 'Hisobni o‘chirish so‘raldi',
 };
@@ -199,8 +201,9 @@ export function mountOwnerCabinet(host, options) {
             h('div.top', null, h('h3', null, h('span.sdot', { 'aria-hidden': 'true' }), s.name), h('span.chev', { 'aria-hidden': 'true' }, '›')),
             h('dl', null, [['Ustozlar', teachers.length], ['Testlar', tests.length], ['O‘quvchilar', students]].map(([l, v]) => h('div', null, h('dt', null, l), h('dd', null, v)))),
             h('div.foot', null, share === null ? 'Hali natija yo‘q' : `${GOOD}% va undan yuqori: ${share}%`));
-        })) : empty('Hozircha fan yo‘q', 'Fanlar ustoz tayinlanganda paydo bo‘ladi.'),
-        h('p.note', null, 'Yangi fan qo‘shish keyingi bosqichda qo‘shiladi. Hozircha ustozlar fizika fanida tayinlanadi.'))];
+        })) : empty('Hozircha fan yo‘q', 'Fan qo‘shing, so‘ng shu fanga ustoz tayinlang.'),
+        m.snap.subjects === null ? h('p.note', null, 'Fan qo‘shish hali yoqilmagan. Hozircha ustozlar fizika fanida tayinlanadi.')
+          : ownBox([button('Fan qo‘shish', () => openSheet(subjectAdd()), 'owner')]))];
       if (view === 'adminlar') return [toolbar('Adminlar', 'Hozircha bo‘sh'), content(empty('Bu bo‘lim keyinroq ochiladi', 'Admin tayinlash va ularning huquqlari shu yerda boshqariladi.'))];
       if (view === 'oqituvchilar') {
         const sort = state.f.oqSort ?? 'name';
@@ -387,6 +390,7 @@ export function mountOwnerCabinet(host, options) {
             !s.enabled ? badge('Kirishi to‘xtatilgan', 'warn') : !s.registered ? badge('Ro‘yxat tugamagan', 'mute') : badge('Faol', 'good'))),
           h('div.contact', null, copyButton('Telegram ID’ni nusxalash', s.telegramId))),
           statsCard([['Berilgan testlar', rows.length], ['Topshirgan', done.length], ['O‘tkazib yuborgan', rows.filter(r => r.st === 'missed').length], [`${GOOD}% va undan yuqori`, done.filter(r => r.r.percentage >= GOOD).length]]),
+          studentActions(s, g, canAppoint),
           h('div.cols', null, kv('Shaxsiy ma’lumotlar', [['Ism va familiya', studentName(s)], ['UniverAcademy ID', s.cabinetId ?? '—'], ['Telegram ID', s.telegramId ?? '—']]),
             kv('Guruh', [['Guruh', g ? h('button.namebtn', { type: 'button', onclick: () => go(groupPage(g.id)) }, g.name + ' ›') : 'Guruhsiz'],
               ['Guruh ustozlari', g ? g.teacherIds.map(t => m.T.get(t)?.name).filter(Boolean).join(', ') || '—' : '—']])),
@@ -394,7 +398,6 @@ export function mountOwnerCabinet(host, options) {
             h('span.sname', null, subjectName(x.sid), h('span.tcount', null, x.n + ' test')), h('span.track', null, h('span.fill', { '--w': (x.avg ?? 0) + '%' })),
             h('span.pc', null, x.avg === null ? '—' : x.avg + '%'), h('span.chev', { 'aria-hidden': 'true' }, '›'))))
             : empty(g ? 'Guruhiga hali test berilmagan.' : 'Guruhga qo‘shilgach, natijalar shu yerda chiqadi.', null)),
-          studentActions(s, g, canAppoint),
           h('p.note', null, 'O‘quvchining har bir savolga bergan javobi bu yerda ko‘rsatilmaydi — faqat natija foizi.')];
       } };
     }
@@ -475,6 +478,33 @@ export function mountOwnerCabinet(host, options) {
           return r.type === 'matching' ? matchingCard(i + 1, r.group) : r.type === 'written' ? writtenCard(i + 1, r) : choiceCard(i + 1, r.id ?? row?.id, r.prompt_blocks, r.options); }) : [];
       return [h('p.note', null, `${cards.length} ta savol · to‘g‘ri javoblar yashil bilan belgilangan`), cards.length ? h('div.card', null, cards) : empty('Bu testda savol yo‘q.', null)];
     }
+    function subjectAdd() {
+      const key = crypto.randomUUID();
+      return { title: 'Fan qo‘shish', kind: 'fan', body: () => {
+        const status = h('p', { role: 'status' });
+        const input = h('input', { type: 'text', maxlength: '40', placeholder: 'Masalan, Kimyo', 'aria-label': 'Fan nomi', autocomplete: 'off' });
+        let busy = false;
+        const yes = button('Qo‘shish', async () => {
+          const title = input.value.trim().replace(/\s+/g, ' ');
+          if (busy || !active()) return;
+          if (title.length < 2) { status.textContent = 'Fan nomini yozing (kamida 2 harf).'; return; }
+          busy = true; yes.disabled = true; status.textContent = 'Qo‘shilmoqda…';
+          try {
+            const made = await port.createSubject(title, key);
+            if (!active()) return;
+            notice = `“${made?.title ?? title}” fani qo‘shildi. Endi shu fanga ustoz tayinlash mumkin.`;
+            doc.defaultView.location.hash = 'fanlar'; closeSheet(); void open();
+          } catch (error) {
+            if (!active()) return;
+            status.textContent = error.uncertain ? 'Natija noma’lum. Ro‘yxatni yangilab tekshiring.' : (faultTexts[error.code] ?? 'Qo‘shib bo‘lmadi. Qayta urinib ko‘ring.');
+          } finally { busy = false; yes.disabled = false; }
+        }, 'primary');
+        return [h('div.headline', null, h('div', null, h('div.kind', null, 'Yangi fan'), h('h2', null, 'Fan qo‘shish'))),
+          h('label.field', null, h('span', null, 'Fan nomi'), input),
+          h('p.rule', null, 'Harf, raqam, bo‘sh joy, apostrof va chiziqcha; 2–40 belgi. Bir xil nomli fan ikki marta qo‘shilmaydi.'),
+          h('div.actions', null, button('Bekor qilish', closeSheet), yes), status];
+      } };
+    }
     function historyPage() {
       return { title: 'Amallar tarixi', kind: 'sorov', body: () => [h('div.headline', null, h('div', null, h('div.kind', null, 'Sozlamalar'), h('h2', null, 'Amallar tarixi'))),
         m.snap.history.length ? h('ul.card.list.plain', null, m.snap.history.map(e => h('li', null, h('span', null, [ACTIONS[e.action] ?? e.action, e.actorName, e.targetName].filter(Boolean).join(' · ')), h('span', null, full(e.atMs)))))
@@ -507,15 +537,22 @@ export function mountOwnerCabinet(host, options) {
       const key = crypto.randomUUID();
       return { title: studentName(s), kind: 'ustoz', body: () => {
         const status = h('p', { role: 'status' });
+        // The subject: any listed one once the subject list exists; physics until then.
+        const choices = m.snap.subjects?.length ? m.snap.subjects : [{ id: 'physics', title: subjectName('physics') }];
+        const pick = h('select', { 'aria-label': 'Fan' }, choices.map(c => h('option', { value: c.id }, c.title)));
+        const rule = h('p.rule');
+        const say = () => { rule.textContent = `${studentName(s)} ${subjectName(pick.value).toLocaleLowerCase('uz')} ustozi bo‘ladi va unga Telegramda xabar boradi.`; };
+        pick.addEventListener('change', say); say();
         let busy = false;
         const yes = button('Tayinlash', async () => {
           if (busy || !active() || data.canAssignTeacher !== true) return;
           busy = true; yes.disabled = true; status.textContent = 'Tayinlanmoqda…';
           try {
-            const made = await port.assignTeacher(s.cabinetId, key);
+            const subject = pick.value;
+            const made = await port.assignTeacher(s.cabinetId, key, subject);
             if (!active()) return;
             if (made?.univeracademy_id !== s.cabinetId || !uuid(made?.id)) throw Object.assign(new Error('answer'), {});
-            notice = studentName(s) + ' endi fizika ustozi. Unga Telegramda xabar yuboriladi.';
+            notice = `${studentName(s)} endi ${subjectName(subject).toLocaleLowerCase('uz')} ustozi. Unga Telegramda xabar yuboriladi.`;
             doc.defaultView.location.hash = 'ustoz-' + made.id;
             closeSheet(); void open();
           } catch (error) {
@@ -524,7 +561,7 @@ export function mountOwnerCabinet(host, options) {
           } finally { busy = false; yes.disabled = false; }
         }, 'primary', { disabled: data.canAssignTeacher !== true });
         return [h('div.headline', null, h('div', null, h('div.kind', null, 'Yangi o‘qituvchi'), h('h2', null, studentName(s)), h('p', null, 'ID ' + s.cabinetId + ' · hozir o‘quvchi'))),
-          h('p.rule', null, `${studentName(s)} fizika ustozi bo‘ladi va unga Telegramda xabar boradi.`),
+          choices.length > 1 ? h('label.field', null, h('span', null, 'Fan'), pick) : null, rule,
           data.canAssignTeacher === true ? null : h('p.rule', null, 'Ustoz tayinlash hozir mavjud emas.'),
           h('div.actions', null, button('Bekor qilish', closeSheet), yes), status];
       } };

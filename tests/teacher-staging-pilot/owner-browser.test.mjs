@@ -287,7 +287,7 @@ test('appointing sends one assignTeacher with a key, then reloads and opens the 
   press(s, 'Tayinlash');
   await s.until(() => s.host.querySelector('.oc-main[data-kind=ustoz]'));
   const command = s.calls.find(c => c.target === commandUrl('assignTeacher'));
-  assert.deepEqual(JSON.parse(command.options.body), { univeracademy_id: p.free.cabinetId });
+  assert.deepEqual(JSON.parse(command.options.body), { univeracademy_id: p.free.cabinetId, subjectId: 'physics' });
   assert.match(command.options.headers['Idempotency-Key'], /^[0-9a-f-]{36}$/);
   assert.match(s.host.textContent, /Dilnoza Rahimova/);
 });
@@ -405,4 +405,39 @@ test('a waiting group is approved from its page; a test with an open assignment 
   await s.until(() => /guruhi tasdiqlandi/.test(s.host.textContent));
   go(s, '#test-' + p.test.id); await s.until(() => /Guruhga berish/.test(s.host.textContent));
   assert(!buttons(s).some(b => b.textContent === 'Testni o‘chirish'));
+});
+
+// --- Subjects: the Owner adds one, then appoints a Teacher in it ---
+test('without the subject list, adding a subject is not offered and appointing stays physics-only', async t => {
+  const p = pilot();
+  const s = setup(t, { answer: server({ data: p.snapshot }) });
+  await openPage(s, '#fanlar', /Fan qo‘shish hali yoqilmagan/);
+  assert(!buttons(s).some(b => b.textContent === 'Fan qo‘shish'));
+});
+test('the Owner adds a subject by name; a duplicate is explained; the new subject can be chosen when appointing', async t => {
+  const p = pilot(), sent = [];
+  p.snapshot.subjects = [{ id: 'physics', title: 'Fizika', createdAt: 1 }, { id: 'math', title: 'Matematika', createdAt: 2 }];
+  let dup = true;
+  const s = setup(t, { answer: server({ data: p.snapshot,
+    commands: { addSubject: body => { sent.push(body); return (dup = !dup) ? { id: 'kimyo', title: body.title } : { __status: 409, error: { code: 'SUBJECT_DUPLICATE' } }; } },
+    assign: body => { sent.push(body); return { id: id(), univeracademy_id: body.univeracademy_id, name: 'Dilnoza Rahimova', subjectId: body.subjectId }; } }) });
+  await openPage(s, '#fanlar', /Matematika/);
+  press(s, 'Fan qo‘shish');
+  await s.until(() => s.host.querySelector('.sheet input'));
+  const input = s.host.querySelector('.sheet input');
+  input.value = '  Kimyo  '; inSheet(s, 'Qo‘shish');
+  await s.until(() => /allaqachon bor/.test(s.host.textContent));
+  inSheet(s, 'Qo‘shish');
+  await s.until(() => /fani qo‘shildi/.test(s.host.textContent));
+  assert.deepEqual(sent.slice(0, 2), [{ title: 'Kimyo' }, { title: 'Kimyo' }]);
+  go(s, '#oquvchi-' + p.free.id); await s.until(() => buttons(s).some(b => b.textContent === 'Ustoz qilib tayinlash')); await settle();
+  press(s, 'Ustoz qilib tayinlash');
+  await s.until(() => s.host.querySelector('.sheet select'));
+  const pick = s.host.querySelector('.sheet select');
+  assert.deepEqual([...pick.options].map(o => o.textContent), ['Fizika', 'Matematika']);
+  pick.value = 'math'; pick.dispatchEvent(new window.Event('change'));
+  assert.match(s.host.querySelector('.sheet').textContent, /matematika ustozi bo‘ladi/);
+  inSheet(s, 'Tayinlash');
+  await s.until(() => sent.length === 3);
+  assert.deepEqual(sent[2], { univeracademy_id: p.free.cabinetId, subjectId: 'math' });
 });

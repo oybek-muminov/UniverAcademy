@@ -7,10 +7,11 @@ import {cleanText,editableDraft,requireEditable} from './teacher-pilot-import.mj
 import {query,need,needId,groupView,createDraft,saveDraft,publish,assign,preview,ownedTest,ownerTestView,requireOwnedTest,archivedFilter,runMixedDraftTransport,runMixedDraftImport,runMixedDraftAppend,runMixedDraftRemove} from './teacher-staging-content.mjs';
 import {dashboard,expireVisible,displayName} from './teacher-staging-dashboard.mjs';
 import {readOwnerGroups} from './owner-group-read.mjs';
+import {addSubject,subjectsInstalled} from './owner-subjects.mjs';
 import {readOwnerSnapshot} from './owner-cabinet-read.mjs';
 const hash=s=>createHash('sha256').update(s).digest('hex');
 const actions={teacher:new Set(['dashboard','previewText','availableStudents','createGroup','addMember','removeMember','createInvite','sendInvite','importTest','readDraft','updateDraft','appendMatching','removeMatching','publishMatching','assignMatching','previewTest','publishTest','assignTest','deleteGroup','deleteTest','readMedia','putMedia','requestAccountDeletion']),
- student:new Set(['dashboard','acceptInvite','startAttempt','saveAnswer','submitAttempt','resumeAttempt','readMedia']),admin:new Set(['dashboard','approveGroup']),owner:new Set(['dashboard','ownerGroups','ownerSnapshot','ownerQuestions','readMedia','findStudent','assignTeacher',
+ student:new Set(['dashboard','acceptInvite','startAttempt','saveAnswer','submitAttempt','resumeAttempt','readMedia']),admin:new Set(['dashboard','approveGroup']),owner:new Set(['dashboard','ownerGroups','ownerSnapshot','ownerQuestions','readMedia','findStudent','assignTeacher','addSubject',
   'assignTest','addMember','removeMember','moveMember','deleteGroup','deleteTest','approveGroup'])};
 // Owner commands carried out through the group's or test's own teacher; the receipt and history name the Owner.
 const ownerVia=new Set(['assignTest','addMember','removeMember','moveMember','deleteGroup','deleteTest','approveGroup']);
@@ -327,7 +328,7 @@ async function effect(tx,actor,action,input,subjectId,g){
 // function that re-checks the Owner, the student and the subject; the server role has no other write path to roles.
 const assignFaults={ASSIGN_FORBIDDEN:['FORBIDDEN',403],ASSIGN_SUBJECT_INVALID:['VALIDATION_ERROR',422],ASSIGN_TARGET_NOT_FOUND:['NOT_FOUND',404],
   ASSIGN_TARGET_NOT_STUDENT:['TARGET_NOT_STUDENT',409],ASSIGN_TARGET_INCOMPLETE:['TARGET_INCOMPLETE',409],ASSIGN_TARGET_IN_GROUP:['TARGET_IN_GROUP',409]};
-const ownerSubject=input=>{const s=input.subjectId??'physics';if(s!=='physics')fail('VALIDATION_ERROR',422);return s;};
+const ownerSubject=input=>{const s=input.subjectId??'physics';if(typeof s!=='string'||!/^[a-z][a-z0-9-]{0,39}$/.test(s))fail('VALIDATION_ERROR',422);return s;};
 const cabinetNumber=input=>{if(typeof input.univeracademy_id!=='string'||!/^\d{10}$/.test(input.univeracademy_id))fail('VALIDATION_ERROR',422);return input.univeracademy_id;};
 async function targetByCabinet(tx,id){
   return (await query(tx,`SELECT p.id,p.enabled,p.roles,p.profile,EXISTS(SELECT 1 FROM ua_private.memberships m WHERE m.person_id=p.id AND m.active) AS grouped
@@ -346,7 +347,10 @@ async function assignTeacher(tx,actor,input,receiptKey,payload){
   if(prior){if(prior.payload!==payload)fail('IDEMPOTENCY_CONFLICT',409);return prior.response;}
   const target=await targetByCabinet(tx,id);
   if(!target||!target.enabled)fail('NOT_FOUND',404);
-  try{await query(tx,'SELECT ua_cabinet.owner_assign_teacher($1,$2,$3)',[actor.personId,target.id,subjectId]);}
+  // Physics keeps its original path; any other listed subject needs the owner-subjects migration.
+  if(subjectId!=='physics'&&!await subjectsInstalled(tx))fail('VALIDATION_ERROR',422);
+  const fn=subjectId==='physics'?'owner_assign_teacher':'owner_assign_teacher_subject';
+  try{await query(tx,`SELECT ua_cabinet.${fn}($1,$2,$3)`,[actor.personId,target.id,subjectId]);}
   catch(error){
     const fault=assignFaults[String(error?.message??'').trim()];
     if(fault)fail(fault[0],fault[1]);
@@ -470,6 +474,7 @@ export async function runStagingPilot(tx,identity,action,input={},key,mixedDraft
   const importSubject=action==='importTest'?subjectFor(actor,input.subjectId):null;
   const receiptKey=actor.personId+'/staging/'+action+'/'+hash(key),payload=hash(canonical(input));
   if(action==='assignTeacher')return assignTeacher(tx,actor,input,receiptKey,payload);
+  if(action==='addSubject')return addSubject(tx,actor,input,receiptKey,payload);
   if(actor.role==='owner'&&ownerVia.has(action))return ownerAct(tx,actor,action,input,receiptKey,payload);
   const retireRow=action==='deleteTest'?await lockRetireTest(tx,actor,input.testId):null;
   if(action==='deleteGroup'||action==='deleteTest'){
