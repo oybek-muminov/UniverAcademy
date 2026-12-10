@@ -498,30 +498,22 @@ export function mountOwnerCabinet(host, options) {
       return [h('p.note', null, `${cards.length} ta savol · to‘g‘ri javoblar yashil bilan belgilangan`), cards.length ? h('div.card', null, cards) : empty('Bu testda savol yo‘q.', null)];
     }
     function subjectAdd() {
-      const key = crypto.randomUUID();
       return { title: 'Fan qo‘shish', kind: 'fan', body: () => {
         const status = h('p', { role: 'status' });
         const input = h('input', { type: 'text', maxlength: '40', placeholder: 'Masalan, Kimyo', 'aria-label': 'Fan nomi', autocomplete: 'off' });
-        let busy = false;
-        const yes = button('Qo‘shish', async () => {
+        const next = button('Davom etish', () => {
           const title = input.value.trim().replace(/\s+/g, ' ');
-          if (busy || !active()) return;
           if (title.length < 2) { status.textContent = 'Fan nomini yozing (kamida 2 harf).'; return; }
-          busy = true; yes.disabled = true; status.textContent = 'Qo‘shilmoqda…';
-          try {
-            const made = await port.createSubject(title, key);
-            if (!active()) return;
-            notice = `“${made?.title ?? title}” fani qo‘shildi. Endi shu fanga ustoz tayinlash mumkin.`;
-            doc.defaultView.location.hash = 'fanlar'; closeSheet(); void open();
-          } catch (error) {
-            if (!active()) return;
-            status.textContent = error.uncertain ? 'Natija noma’lum. Ro‘yxatni yangilab tekshiring.' : (faultTexts[error.code] ?? 'Qo‘shib bo‘lmadi. Qayta urinib ko‘ring.');
-          } finally { busy = false; yes.disabled = false; }
+          if (m.subjects.some(x => x.name.toLocaleLowerCase('uz') === title.toLocaleLowerCase('uz'))) { status.textContent = faultTexts.SUBJECT_DUPLICATE; return; }
+          pushSheet(confirmSheet({ title: 'Tasdiqlash', kind: 'fan', what: 'Yangi fan', heading: title, rule: `“${title}” fani qo‘shiladi.`,
+            points: ['Fan “Fanlar” bo‘limida ko‘rinadi.', 'Ustoz tayinlashda shu fanni tanlash mumkin bo‘ladi.', 'Fan nomini keyin o‘zgartirish yoki fanni o‘chirish hozircha mumkin emas.'],
+            final: true, yes: 'Ha, qo‘shish', run: key => port.createSubject(title, key),
+            done: made => `“${made?.title ?? title}” fani qo‘shildi. Endi shu fanga ustoz tayinlash mumkin.`, hash: 'fanlar' }));
         }, 'primary');
         return [h('div.headline', null, h('div', null, h('div.kind', null, 'Yangi fan'), h('h2', null, 'Fan qo‘shish'))),
           h('label.field', null, h('span', null, 'Fan nomi'), input),
           h('p.rule', null, 'Harf, raqam, bo‘sh joy, apostrof va chiziqcha; 2–40 belgi. Bir xil nomli fan ikki marta qo‘shilmaydi.'),
-          h('div.actions', null, button('Bekor qilish', closeSheet), yes), status];
+          h('div.actions', null, button('Bekor qilish', closeSheet), next), status];
       } };
     }
     function historyPage() {
@@ -553,41 +545,31 @@ export function mountOwnerCabinet(host, options) {
       } };
     }
     function appointConfirm(s) {
-      const key = crypto.randomUUID();
+      // The subject: any listed one once the subject list exists; physics until then. An empty list means "add a subject first".
+      const choices = m.snap.subjects === null ? [{ id: 'physics', title: subjectName('physics') }] : m.snap.subjects;
+      const confirm = subject => confirmSheet({ title: 'Tasdiqlash', kind: 'ustoz', what: 'Yangi o‘qituvchi', heading: studentName(s),
+        rule: `${studentName(s)} (ID ${s.cabinetId}) ${subjectName(subject).toLocaleLowerCase('uz')} ustozi bo‘ladi.`,
+        points: ['O‘quvchi ro‘lidan chiqadi va ustoz bo‘ladi.', 'Ustoz kabinetiga kira oladi: guruh ochadi, test yuklaydi va beradi.', 'Unga Telegramda xabar boradi.',
+          'Ustozlikdan olish hozircha kabinetda yo‘q.'], final: true, yes: 'Ha, tayinlash',
+        run: async key => {
+          const made = await port.assignTeacher(s.cabinetId, key, subject);
+          if (made?.univeracademy_id !== s.cabinetId || !uuid(made?.id)) throw Object.assign(new Error('answer'), {});
+          return made;
+        },
+        done: () => `${studentName(s)} endi ${subjectName(subject).toLocaleLowerCase('uz')} ustozi. Unga Telegramda xabar yuboriladi.`, hash: made => 'ustoz-' + made.id });
+      if (data.canAssignTeacher === true && choices.length === 1) return confirm(choices[0].id);
       return { title: studentName(s), kind: 'ustoz', body: () => {
-        const status = h('p', { role: 'status' });
-        // The subject: any listed one once the subject list exists; physics until then.
-        const choices = m.snap.subjects?.length ? m.snap.subjects : [{ id: 'physics', title: subjectName('physics') }];
         const pick = h('select', { 'aria-label': 'Fan' }, choices.map(c => h('option', { value: c.id }, c.title)));
-        const rule = h('p.rule');
-        const say = () => { rule.textContent = `${studentName(s)} ${subjectName(pick.value).toLocaleLowerCase('uz')} ustozi bo‘ladi va unga Telegramda xabar boradi.`; };
-        pick.addEventListener('change', say); say();
-        let busy = false;
-        const yes = button('Tayinlash', async () => {
-          if (busy || !active() || data.canAssignTeacher !== true) return;
-          busy = true; yes.disabled = true; status.textContent = 'Tayinlanmoqda…';
-          try {
-            const subject = pick.value;
-            const made = await port.assignTeacher(s.cabinetId, key, subject);
-            if (!active()) return;
-            if (made?.univeracademy_id !== s.cabinetId || !uuid(made?.id)) throw Object.assign(new Error('answer'), {});
-            notice = `${studentName(s)} endi ${subjectName(subject).toLocaleLowerCase('uz')} ustozi. Unga Telegramda xabar yuboriladi.`;
-            doc.defaultView.location.hash = 'ustoz-' + made.id;
-            closeSheet(); void open();
-          } catch (error) {
-            if (!active()) return;
-            status.textContent = error.uncertain ? 'Natija noma’lum. Ro‘yxatni yangilab tekshiring.' : (faultTexts[error.code] ?? 'Bajarib bo‘lmadi. Qayta urinib ko‘ring.');
-          } finally { busy = false; yes.disabled = false; }
-        }, 'primary', { disabled: data.canAssignTeacher !== true });
+        const ready = data.canAssignTeacher === true && choices.length > 0;
         return [h('div.headline', null, h('div', null, h('div.kind', null, 'Yangi o‘qituvchi'), h('h2', null, studentName(s)), h('p', null, 'ID ' + s.cabinetId + ' · hozir o‘quvchi'))),
-          choices.length > 1 ? h('label.field', null, h('span', null, 'Fan'), pick) : null, rule,
-          data.canAssignTeacher === true ? null : h('p.rule', null, 'Ustoz tayinlash hozir mavjud emas.'),
-          h('div.actions', null, button('Bekor qilish', closeSheet), yes), status];
+          data.canAssignTeacher !== true ? h('p.rule', null, 'Ustoz tayinlash hozir mavjud emas.') : !choices.length ? h('p.rule', null, 'Avval “Fanlar” bo‘limida fan qo‘shing.') : h('label.field', null, h('span', null, 'Qaysi fan ustozi?'), pick),
+          h('div.actions', null, button('Bekor qilish', closeSheet), button('Davom etish', () => pushSheet(confirm(pick.value)), 'primary', { disabled: !ready }))];
       } };
     }
 
     // ---------- Owner commands carried out through the group's or test's teacher: pick, confirm, then reload ----------
-    function confirmSheet({ title, kind, what, heading, rule, yes: yesLabel, run, done, hash }) {
+    // Every Owner command ends here: what will happen is spelled out, and nothing is sent until "yes" is pressed.
+    function confirmSheet({ title, kind, what, heading, rule, points = [], final = false, yes: yesLabel, run, done, hash }) {
       const key = crypto.randomUUID();
       return { title, kind, body: () => {
         const status = h('p', { role: 'status' });
@@ -596,15 +578,18 @@ export function mountOwnerCabinet(host, options) {
           if (busy || !active()) return;
           busy = true; yes.disabled = true; status.textContent = 'Bajarilmoqda…';
           try {
-            await run(key);
+            const result = await run(key);
             if (!active()) return;
-            notice = done; doc.defaultView.location.hash = hash; closeSheet(); void open();
+            notice = typeof done === 'function' ? done(result) : done;
+            doc.defaultView.location.hash = typeof hash === 'function' ? hash(result) : hash; closeSheet(); void open();
           } catch (error) {
             if (!active()) return;
             status.textContent = error.uncertain ? 'Natija noma’lum. Ro‘yxatni yangilab tekshiring.' : (faultTexts[error.code] ?? 'Bajarib bo‘lmadi. Qayta urinib ko‘ring.');
           } finally { busy = false; yes.disabled = false; }
         }, 'primary');
         return [h('div.headline', null, h('div', null, h('div.kind', null, what), h('h2', null, heading))), h('p.rule', null, rule),
+          points.length ? h('div.what', null, h('b', null, 'Nima bo‘ladi:'), h('ul', null, points.map(p => h('li', null, p)))) : null,
+          final ? h('p.final', null, 'Buni kabinetdan ortga qaytarib bo‘lmaydi.') : null,
           h('div.actions', null, button('Bekor qilish', closeSheet), yes), status];
       } };
     }
@@ -637,7 +622,7 @@ export function mountOwnerCabinet(host, options) {
           pick: x => confirmSheet({ title: x.name, kind: 'guruh', what: 'Test berish', heading: x.name, rule: `“${x.name}” testi “${g.name}” guruhiga hozirdan boshlab beriladi. O‘quvchilarga Telegramda xabar boradi.`, yes: 'Berish',
             run: key => port.assignTest(g.id, x.t.id, key), done: `“${x.name}” testi “${g.name}” guruhiga berildi.`, hash: here }) })), 'owner'),
         !students.length && !open.length ? button('Guruhni o‘chirish', () => openSheet(confirmSheet({ title: 'O‘chirish', kind: 'guruh', what: 'Guruhni o‘chirish', heading: g.name,
-          rule: `“${g.name}” guruhi o‘chiriladi. Guruhda o‘quvchi va ochiq test yo‘q.`, yes: 'O‘chirish', run: key => port.deleteGroup(g.id, key), done: `“${g.name}” guruhi o‘chirildi.`, hash: 'guruhlar' })), 'owner') : null]);
+          rule: `“${g.name}” guruhi o‘chiriladi. Guruhda o‘quvchi va ochiq test yo‘q.`, final: true, yes: 'Ha, o‘chirish', run: key => port.deleteGroup(g.id, key), done: `“${g.name}” guruhi o‘chirildi.`, hash: 'guruhlar' })), 'owner') : null]);
     }
     function studentActions(s, g, canAppoint) {
       const name = studentName(s), here = 'oquvchi-' + s.id;
@@ -665,7 +650,7 @@ export function mountOwnerCabinet(host, options) {
             run: key => port.assignTest(x.g.id, t.id, key), done: `“${t.title}” testi “${x.name}” guruhiga berildi.`, hash: here }) })), 'owner') : null,
         tasks.some(m.isOpen) ? null : button('Testni o‘chirish', () => openSheet(confirmSheet({ title: 'O‘chirish', kind: 'test', what: 'Testni o‘chirish', heading: t.title,
           rule: used ? `“${t.title}” testi arxivga o‘tadi: ustoz uni endi ko‘rmaydi, lekin o‘quvchilarning natijalari saqlanadi.` : `“${t.title}” testi butunlay o‘chiriladi. U hech qaysi guruhga berilmagan.`,
-          yes: used ? 'Arxivga o‘tkazish' : 'O‘chirish', run: key => port.deleteTest(t.id, key), done: used ? `“${t.title}” testi arxivga o‘tkazildi.` : `“${t.title}” testi o‘chirildi.`, hash: 'testlar' })), 'owner')]);
+          final: true, yes: used ? 'Ha, arxivga o‘tkazish' : 'Ha, o‘chirish', run: key => port.deleteTest(t.id, key), done: used ? `“${t.title}” testi arxivga o‘tkazildi.` : `“${t.title}” testi o‘chirildi.`, hash: 'testlar' })), 'owner')]);
     }
 
     // ---------- Shell ----------

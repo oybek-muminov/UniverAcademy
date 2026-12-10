@@ -838,6 +838,8 @@ const OWNER_ACTIONS_SHA256 = 'b89ed611f0a1ac09463e5ec21df7398369753f40597221197b
 applySourceTransition('owner-actions-overlay.json', OWNER_ACTIONS_SHA256, 'bacf89af3f643254eb836bbcb7b42282ba9b3514', 'OWNER_ACTIONS');
 const OWNER_SUBJECTS_SHA256 = 'ae3439c66b4269b0f7c9697880fde41170e7084a53e0945b0b3d6f214ac79e9e';
 applySourceTransition('owner-subjects-overlay.json', OWNER_SUBJECTS_SHA256, '546755012174152ae86869c0a2e8103978d5494b', 'OWNER_SUBJECTS');
+const OWNER_CONFIRM_SHA256 = '77d262579a0f0d515314d0bfecca4822cebfd9b629fa5253e8e4c79b8b9669d2';
+applySourceTransition('owner-confirm-overlay.json', OWNER_CONFIRM_SHA256, '2fa2c04863c06922f3824fb11a19b03b726ad596', 'OWNER_CONFIRM');
 for (const file of selected.values()) {
   const bytes = readTarget(file.path);
   if (currentRuntimePaths.includes(file.path)) {
