@@ -5,6 +5,7 @@ import { createRoot } from 'react-dom/client';
 import { ClerkProvider, ClerkFailed, ClerkLoaded, ClerkLoading, useClerk, useSession, useSignIn } from '@clerk/react';
 
 import '../../teacher-web/src/style.css';
+import '../src/rich-blocks.css';
 import './owner.css';
 import { ownerOrigin, ownerTitle } from './owner-route.mjs';
 import { mountOwnerCabinet } from './owner-workspace.mjs';

@@ -74,6 +74,7 @@ const transitions = [
   readPinned(manifests+'student-cabinet-b-overlay.json', /const STUDENT_CABINET_B_SHA256 = '([a-f0-9]{64})';/),
   readPinned(manifests+'audit-answers-overlay.json', /const AUDIT_ANSWERS_SHA256 = '([a-f0-9]{64})';/),
   readPinned(manifests+'owner-cabinet-v2-overlay.json', /const OWNER_CABINET_V2_SHA256 = '([a-f0-9]{64})';/),
+  readPinned(manifests+'owner-questions-overlay.json', /const OWNER_QUESTIONS_SHA256 = '([a-f0-9]{64})';/),
 ].map(release => new Map(release.files.map(file => [file.path,file])));
 const previousFiles = new Map(previous.files.map(file => [file.path, file]));
 const rows = [];

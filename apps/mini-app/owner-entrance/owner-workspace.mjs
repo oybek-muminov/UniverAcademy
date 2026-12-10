@@ -1,5 +1,6 @@
 import { createOwnerTransport, uuid } from './owner-transport.mjs';
 import { ownerTitle } from './owner-route.mjs';
+import { renderBlocks } from '../src/rich-blocks.mjs';
 import { BUCKETS, GOOD, average, buildModel, bucketOf, cleanSnapshot, distribution, goodShare, overview, page, subjectName } from './owner-model.mjs';
 
 // The Owner's page: a left section list and one working area. Every screen is drawn from a fresh server answer
@@ -411,7 +412,8 @@ export function mountOwnerCabinet(host, options) {
       return { title: t.title, kind: 'test', body: () => {
         const tasks = m.snap.assignments.filter(a => a.testId === id), pcts = m.resultsOfTest(id).map(r => r.percentage), author = m.T.get(t.teacherId);
         return [h('div.headline', null, h('div', null, h('div.kind', null, 'Test'), h('h2', null, t.title), h('p', null, `${day(t.createdAt)}da yuklangan · ${t.questionCount} savol`)),
-          h('div.chips', null, chip(t.subjectId), badge(t.status === 'published' ? 'Nashr qilingan' : 'Qoralama', t.status === 'published' ? 'good' : 'mute'))),
+          h('div.chips', null, chip(t.subjectId), badge(t.status === 'published' ? 'Nashr qilingan' : 'Qoralama', t.status === 'published' ? 'good' : 'mute'),
+            button('Savollarni ko‘rish', () => go(questionsPage(id)), 'primary'))),
           statsCard([['Savollar', t.questionCount], ['Guruhlar', new Set(tasks.map(a => a.groupId)).size], ['Topshirganlar', pcts.length], [`${GOOD}% va undan yuqori`, goodShare(pcts) === null ? '—' : goodShare(pcts) + '%']]),
           kv('Ma’lumot', [['Fan', subjectName(t.subjectId)], ['Muallif', author ? h('button.namebtn', { type: 'button', onclick: () => go(teacherPage(author.id)) }, author.name + ' ›') : '—'],
             ['Yuklangan', full(t.createdAt)], ['Holati', t.status === 'published' ? 'Nashr qilingan' : 'Qoralama']]),
@@ -421,8 +423,46 @@ export function mountOwnerCabinet(host, options) {
             return [{ onclick: () => go(groupPage(a.groupId)) }, [h('b', null, m.G.get(a.groupId).name), h('span', null, (m.isOpen(a) ? day(a.closesAt) + ' gacha ochiq' : day(a.closesAt) + 'da yopilgan') + ` · ${rs.length} topshirgan`)],
               [share === null ? null : `${GOOD}%+: ${share}%`, m.isOpen(a) ? badge('Ochiq', 'good') : badge('Yopilgan', 'mute')]];
           })) : empty(t.status === 'published' ? 'Hali hech bir guruhga berilmagan.' : 'Test hali nashr qilinmagan.', null)),
-          h('p.note', null, 'Test savollarini ko‘rish keyingi qadamda qo‘shiladi.')];
+          h('p.note', null, 'O‘quvchilarning har bir savolga bergan javoblari faqat ustoz kabinetida ko‘rinadi.')];
       } };
+    }
+    // One test's questions, as its author previews them, with the correct answers marked.
+    function questionsPage(id) {
+      const t = m.X.get(id);
+      return { title: 'Savollar', kind: 'test', body: () => {
+        const box = h('div.qbox', null, h('p.note', { role: 'status' }, 'Savollar yuklanmoqda…'));
+        void port.questions(id).then(view => { if (active() && box.isConnected) box.replaceChildren(...questionsView(view)); },
+          error => { if (active() && box.isConnected) box.replaceChildren(h('p.rule', { role: 'status' }, error.code === 'TEST_AUTHOR_UNAVAILABLE'
+            ? 'Bu testning muallifi endi ustoz emas, shuning uchun savollarni ko‘rsatib bo‘lmaydi.' : 'Savollarni yuklab bo‘lmadi. Qayta urinib ko‘ring.')); });
+        return [h('div.headline', null, h('div', null, h('div.kind', null, 'Test · savollar'), h('h2', null, t.title)), chip(t.subjectId)), box];
+      } };
+    }
+    function questionsView(view) {
+      const answers = view && typeof view.answers === 'object' && view.answers ? view.answers : {};
+      const correct = (key, value) => Array.isArray(answers[key]) && answers[key].includes(value);
+      const mediaUrl = /^\/api\/v1\/owner\/pilot\/media\/([0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12})$/;
+      const loadAsset = block => { const mediaId = mediaUrl.exec(block?.asset?.url ?? '')?.[1]; if (!mediaId) throw new Error('image'); return port.image(mediaId); };
+      const blocks = list => renderBlocks(h('div.qblocks'), Array.isArray(list) ? list.filter(b => b && typeof b === 'object') : [], { loadAsset, signal, loadKatex: () => import('katex') });
+      const letters = 'ABCDEFGH';
+      const choiceCard = (n, qid, prompt, options) => h('div.qcard', null, h('div.qhead', null, h('span.qnum', null, n + '.'), blocks(prompt)),
+        h('div.qopts', null, (Array.isArray(options) ? options : []).map((o, j) => h('div.qopt' + (correct(qid, o?.id) ? '.ok' : ''), null,
+          h('b', null, letters[j] + ')'), blocks(o?.blocks), correct(qid, o?.id) ? h('span.tick', { 'aria-label': 'to‘g‘ri javob' }, '✓') : null))));
+      const writtenCard = (n, r) => h('div.qcard', null, h('div.qhead', null, h('span.qnum', null, n + '.'), blocks(r.prompt_blocks), h('span.badge.mute', null, 'Yozma javob')),
+        ...(Array.isArray(r.parts) ? r.parts : []).map(p => h('div.qpart', null, h('div.qhead', null, h('b', null, (p.label ?? '') + ')'), blocks(p.prompt_blocks)),
+          ...(Array.isArray(p.fields) ? p.fields : []).map(f => h('div.qwritten', null, (f.label ? f.label + ': ' : '') + 'to‘g‘ri javob — ',
+            h('span.qopt.ok', null, (answers[f.id] ?? ['—']).join(' / ') + (f.unit ? ' ' + f.unit : '')))))));
+      const matchingCard = (n, g) => {
+        const choices = Array.isArray(g?.choices) ? g.choices : [];
+        const label = cid => choices.find(c => c.id === cid)?.label ?? '—';
+        return h('div.qcard', null, h('div.qhead', null, h('span.qnum', null, n + '.'), blocks(g?.prompt_blocks), h('span.badge.mute', null, 'Moslashtirish')),
+          h('div.qopts', null, choices.map(c => h('div.qopt', null, h('b', null, (c.label ?? '') + ')'), blocks(c.blocks)))),
+          h('div.qitems', null, (Array.isArray(g?.items) ? g.items : []).map(it => h('div.qitem', null, h('span.qnum', null, it.position + '.'), blocks(it.prompt_blocks),
+            h('span.qopt.ok', null, '→ ' + label((answers[it.id] ?? [])[0]) + ' ✓')))));
+      };
+      const cards = Array.isArray(view?.questions) ? view.questions.map((q, i) => choiceCard(i + 1, q.id, q.blocks ?? q.prompt_blocks, q.options))
+        : Array.isArray(view?.rows) ? view.rows.map((row, i) => { const r = row?.record ?? {};
+          return r.type === 'matching' ? matchingCard(i + 1, r.group) : r.type === 'written' ? writtenCard(i + 1, r) : choiceCard(i + 1, r.id ?? row?.id, r.prompt_blocks, r.options); }) : [];
+      return [h('p.note', null, `${cards.length} ta savol · to‘g‘ri javoblar yashil bilan belgilangan`), cards.length ? h('div.card', null, cards) : empty('Bu testda savol yo‘q.', null)];
     }
     function historyPage() {
       return { title: 'Amallar tarixi', kind: 'sorov', body: () => [h('div.headline', null, h('div', null, h('div.kind', null, 'Sozlamalar'), h('h2', null, 'Amallar tarixi'))),

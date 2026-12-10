@@ -59,11 +59,16 @@ function pilot() {
     assignments: [open], results: [{ assignmentId: open.id, studentId: inGroup.id, percentage: 84, completedAt: now - 2 * 864e5 }], live: [],
     history: [{ atMs: now - 8 * 864e5, action: 'assignTeacher', actorId: id(), targetId: teacher.id, actorName: 'Loyiha egasi', targetName: teacher.name }] } };
 }
-function server({ data = pilot().snapshot, dashboard = {}, assign } = {}) {
+function server({ data = pilot().snapshot, dashboard = {}, assign, questions } = {}) {
   let snapshot = data;
   return (target, options) => {
     if (target === endpoint) return answerFor(target, { role: 'owner', person_id: person, name: 'Loyiha egasi', canAssignTeacher: true, ...dashboard });
     if (target === snapshotUrl) return answerFor(target, typeof snapshot === 'function' ? snapshot() : snapshot);
+    if (target.startsWith(ownerOrigin + '/api/v1/owner/pilot/questions?testId=')) return questions ? questions(target) : answerFor(target, { error: 'x' }, { status: 404 });
+    if (target.startsWith(ownerOrigin + '/api/v1/owner/pilot/media/')) {
+      const r = new Response(new Uint8Array([137, 80, 78, 71]), { headers: { 'content-type': 'image/png', 'cache-control': 'no-store' } });
+      Object.defineProperty(r, 'url', { value: target }); return r;
+    }
     if (target === commandUrl('assignTeacher')) {
       const body = JSON.parse(options.body), r = assign ? assign(body, options) : { id: id(), univeracademy_id: body.univeracademy_id, name: 'Yangi ustoz', subjectId: 'physics' };
       if (r?.__status) return answerFor(target, r.error, { status: r.__status });
@@ -309,4 +314,35 @@ test('without the database function, appointing stays switched off', async t => 
   await openAppointment(s);
   assert.equal(buttons(s).find(b => b.textContent === 'Tayinlash').disabled, true);
   assert.match(s.host.textContent, /Ustoz tayinlash hozir mavjud emas/);
+});
+
+test('a test’s questions open with the correct answers marked, text-only and with images from the Owner address', async t => {
+  const p = pilot(), media = id();
+  const opt = (markdown, extra = []) => ({ id: id(), blocks: [{ type: 'text', markdown }, ...extra] });
+  const q = { id: id(), text: 'x', blocks: [{ type: 'text', markdown: '<img src=x onerror=alert(1)> Tezlik qaysi?' },
+    { type: 'image', alt: 'Grafik', asset: { asset_id: media, url: '/api/v1/owner/pilot/media/' + media, expires_at: 'x', content_type: 'image/png' } }],
+    options: [opt('2 m/s'), opt('5 m/s'), opt('10 m/s'), opt('15 m/s')] };
+  const seen = [];
+  const s = setup(t, { answer: server({ data: p.snapshot, questions: target => { seen.push(target); return answerFor(target, { title: p.test.title, questions: [q], answers: { [q.id]: [q.options[1].id] } }); } }) });
+  await ready(s);
+  go(s, '#test-' + p.test.id);
+  await s.until(() => /Savollarni ko‘rish/.test(s.host.textContent));
+  await pause(50); // let the browser's own hashchange land before pressing
+  press(s, 'Savollarni ko‘rish');
+  await s.until(() => s.host.querySelector('.qcard'));
+  assert.deepEqual(seen, [ownerOrigin + '/api/v1/owner/pilot/questions?testId=' + p.test.id]);
+  const ok = [...s.host.querySelectorAll('.qopt.ok')].map(e => e.textContent);
+  assert.equal(ok.length, 1); assert.match(ok[0], /5 m\/s/);
+  assert(!s.host.querySelector('.qcard img[src="x"]')); assert.match(s.host.textContent, /<img src=x onerror=alert\(1\)>/);
+  await s.until(() => s.calls.some(c => c.target === ownerOrigin + '/api/v1/owner/pilot/media/' + media));
+});
+test('questions that cannot be read show a plain message', async t => {
+  const p = pilot();
+  const s = setup(t, { answer: server({ data: p.snapshot, questions: target => answerFor(target, { code: 'TEST_AUTHOR_UNAVAILABLE' }, { status: 409 }) }) });
+  await ready(s);
+  go(s, '#test-' + p.test.id);
+  await s.until(() => /Savollarni ko‘rish/.test(s.host.textContent));
+  await pause(50); // let the browser's own hashchange land before pressing
+  press(s, 'Savollarni ko‘rish');
+  await s.until(() => /muallifi endi ustoz emas/.test(s.host.textContent));
 });

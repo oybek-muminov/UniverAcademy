@@ -1,5 +1,5 @@
 import { cabinetRole,ownerGroupReadPath } from './cabinet-role.mjs';
-import { availableStudentsGroup,cabinetQueryAllowed,ownerGroupsQuery } from './teacher-student-directory.mjs';
+import { availableStudentsGroup,cabinetQueryAllowed,ownerGroupsQuery,ownerQuestionsTest } from './teacher-student-directory.mjs';
 import { randomUUID } from 'node:crypto';
 import { createClerkVerifier, requireLiveClerk } from '../supabase/functions/univeracademy-api/clerk-auth.ts';
 import { guardBoundFamily } from '../supabase/functions/univeracademy-api/clerk-http.ts';
@@ -124,7 +124,7 @@ export function createCabinetApi(options, normalizeImage) {
       const role=cabinetRole(url.pathname,req.method);
       if(!role) fail('NOT_FOUND',404);
       const tail=url.pathname.slice(('/api/v1/'+role+'/pilot/').length);
-      const match=/^(dashboard|snapshot|import-preview|media(?:\/([0-9a-f-]{36}))?|commands\/([A-Za-z]+))$/.exec(tail);
+      const match=/^(dashboard|snapshot|questions|import-preview|media(?:\/([0-9a-f-]{36}))?|commands\/([A-Za-z]+))$/.exec(tail);
       const groupId=availableStudentsGroup(url.pathname);
       const ownerGroups=ownerGroupsQuery(url,req.method);
       if((!match&&!groupId&&!ownerGroups)||!cabinetQueryAllowed(url,req.method)||url.hash||url.username||url.password) fail('NOT_FOUND',404);
@@ -139,7 +139,7 @@ export function createCabinetApi(options, normalizeImage) {
       if (origin!==null && origin!==publicOrigin) fail('FORBIDDEN',403);
       if (origin) {responseHeaders.set('access-control-allow-origin',origin);responseHeaders.set('vary','Origin');}
       if (req.method==='OPTIONS') {
-        const methods=ownerGroups?['GET']:['GET','POST'];
+        const methods=ownerGroups||path==='questions'||(role==='owner'&&mediaId)?['GET']:['GET','POST'];
         if(!origin||!methods.includes(req.headers.get('access-control-request-method'))) fail('FORBIDDEN',403);
         responseHeaders.set('access-control-allow-methods',methods.join(', '));
         responseHeaders.set('access-control-allow-headers','authorization, content-type, idempotency-key, accept');
@@ -149,6 +149,7 @@ export function createCabinetApi(options, normalizeImage) {
       if (!authorization||authorization.length>8192||!/^Bearer [^\s]+$/i.test(authorization)) fail('AUTH_REQUIRED',401);
       if (req.method==='GET' && path==='dashboard') action='dashboard';
       else if (req.method==='GET' && path==='snapshot' && role==='owner') action='ownerSnapshot';
+      else if (req.method==='GET' && path==='questions' && role==='owner') {action='ownerQuestions';input={testId:ownerQuestionsTest(url)};}
       else if (req.method==='GET' && ownerGroups) {action='ownerGroups';input=ownerGroups;}
       else if (req.method==='GET' && groupId) {action='availableStudents';input={groupId,after:url.searchParams.get('after')};}
       else if (req.method==='GET' && mediaId && role!=='admin') {action='readMedia';input={id:mediaId};}

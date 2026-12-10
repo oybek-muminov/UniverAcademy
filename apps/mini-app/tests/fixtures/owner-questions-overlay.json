@@ -1,0 +1,84 @@
+{
+  "format_version": 1,
+  "base_commit": "3bf5d39d3f6ccdd510a838a52b121dd47719ea99",
+  "files": [
+    {
+      "path": "apps/mini-app/owner-entrance/entry.mjs",
+      "previous_sha256": null,
+      "bytes": 8107,
+      "sha256": "b228769ca3d8e051341528e45d57439538adcfd69a5742cf984b3ec517202472"
+    },
+    {
+      "path": "apps/mini-app/owner-entrance/owner-transport.mjs",
+      "previous_sha256": "8d85e6ecaf1945bbc36cb674dd9720fae6d08ea36c0b80cab0cfab2aae1bbfe6",
+      "bytes": 5595,
+      "sha256": "5a2a9cfe24a1bab9ea3d524c2a641556c2e68f6b2c55ca87d6f16fb98406846a"
+    },
+    {
+      "path": "apps/mini-app/owner-entrance/owner-workspace.mjs",
+      "previous_sha256": "9d6f63196b8f5bc1fd469697cffe0dd5c2e279bbc0cf37fb3c985d9fd8460dc6",
+      "bytes": 54624,
+      "sha256": "ecee3ff3823cf0648a4db94e57391ee66a98fba376f58af27dc54c916c294761"
+    },
+    {
+      "path": "apps/mini-app/owner-entrance/owner.css",
+      "previous_sha256": "4e3ca3191a3c56192df909aa5d1668add470dbb1d597109d35224df1b0b8bfe8",
+      "bytes": 19561,
+      "sha256": "3052e82a13018e5a3f2c6deb515b5ca59867e9237d529c43c77ef1d83c1fb370"
+    },
+    {
+      "path": "apps/owner-web/ega-pages/verify.mjs",
+      "previous_sha256": "2465fab432988fa5c0a8817d840d9e5cfd544312dd00eadf1f66790f53b87271",
+      "bytes": 8071,
+      "sha256": "bff2910d1e8b618bca1f2f81f3f74e2c9b3dba4c61a00ca589ff9eb98fcb5a3a"
+    },
+    {
+      "path": "runtime/cabinet-role.mjs",
+      "previous_sha256": "c824230f0df6db48d565953ecebf2444f4fa68e56cb4985e2230e18e34b2bfc8",
+      "bytes": 1004,
+      "sha256": "e83103d2072ecd96d4dc0b50fa054f90c66ca3802b2b37703b391cb1758e70d4"
+    },
+    {
+      "path": "runtime/teacher-cabinet-api.mjs",
+      "previous_sha256": "621aa4a1a778ece77762ff60f16e377de031e52ebee421d5834161d2794b6928",
+      "bytes": 17687,
+      "sha256": "705f63e5ce40d2366dd67c00f1a2e76070839e277001abd1442bfd1b398a0779"
+    },
+    {
+      "path": "runtime/teacher-staging-content.mjs",
+      "previous_sha256": "0012c3861faa75c6d75100e9c8b1ac74dcf37636105d7a8a15fc65b828a71832",
+      "bytes": 44973,
+      "sha256": "d296592742a3f14de97eafef2186d4057382919fb8bfe59a39f4af7219ddd10f"
+    },
+    {
+      "path": "runtime/teacher-staging-store.mjs",
+      "previous_sha256": "97303ffb04564decc2500098fcabc40dc0440a8dfa93d6fb4998f9b76927a68c",
+      "bytes": 32228,
+      "sha256": "228e1e07cdb5fd954accc5f6d8888da570566c20dedc0dd90751f1df94813f91"
+    },
+    {
+      "path": "runtime/teacher-student-directory.mjs",
+      "previous_sha256": "a9fe78b85ba179950b8230579fcb6a0acb0074d12583efbe6d88b29bfb7098bb",
+      "bytes": 1699,
+      "sha256": "82bc05bfa08708e89ac1a7d4fec42e5a5dad156a6c8d9729e9273e699385a60e"
+    },
+    {
+      "path": "tests/teacher-staging-pilot/owner-browser.test.mjs",
+      "previous_sha256": "18dcd7e77f2159da545579bbdef19541863bfccb943b622f3e344384f303dcde",
+      "bytes": 24241,
+      "sha256": "ef3f51788b5c61920dc46d18d7d7b8f438a1da58c1d71f1eb85ace726e15b762"
+    },
+    {
+      "path": "tests/teacher-staging-pilot/owner-questions-native.test.mjs",
+      "previous_sha256": null,
+      "bytes": 5853,
+      "sha256": "cd6db7814c9ae160468588b16672f40ca046e7ce356444cc6a7585a5212541b6"
+    },
+    {
+      "path": "tools/generate-account-deletion-pins.mjs",
+      "previous_sha256": "ae8b035effc48b1db74aaadbaea6b173a6471d9a00151191d200693078e00bd8",
+      "bytes": 8951,
+      "sha256": "8fc790ea0f9a0aabe9f2dcbc21a1aba29730bf4cef1d543ebb188b934e5a0f00"
+    }
+  ]
+}

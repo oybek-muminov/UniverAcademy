@@ -38,6 +38,12 @@ for (const name of ['findStudent','assignTeacher']) {
 const snapshotPath='/api/v1/owner/pilot/snapshot';
 const snap=await worker.fetch(new Request(origin+snapshotPath,{headers:{authorization:'Bearer fixture',origin}}),env,context);
 assert.equal(snap.status,200); assert.equal(snap.headers.get('cache-control'),'no-store'); assert.equal(received.at(-1).url,origin+snapshotPath);
+// One test's questions (only ?testId=<uuid>) and its images cross the same binding as plain GETs.
+const questionsPath='/api/v1/owner/pilot/questions', tid='00000000-0000-4000-8000-0000000000aa';
+for (const url of [origin+questionsPath+'?testId='+tid, origin+'/api/v1/owner/pilot/media/'+tid]) {
+  const reply=await worker.fetch(new Request(url,{headers:{authorization:'Bearer fixture',origin}}),env,context);
+  assert.equal(reply.status,200); assert.equal(received.at(-1).url,url); assert.equal(received.at(-1).method,'GET');
+}
 const groupsPath='/api/v1/owner/pilot/groups', gid='00000000-0000-4000-8000-000000000000';
 const defaultOff=await worker.fetch(new Request(origin+groupsPath,{headers:{authorization:'Bearer fixture',origin}}),env,context);
 assert.equal(defaultOff.status,404);
@@ -59,6 +65,13 @@ const refused = [
   [new Request(origin+snapshotPath,{method:'POST',headers:{authorization:'Bearer fixture',origin}}),404],
   [new Request(origin+snapshotPath+'?all=1',{headers:{authorization:'Bearer fixture',origin}}),404],
   [new Request(ustoz+snapshotPath,{headers:{authorization:'Bearer fixture'}}),404],
+  [new Request(origin+questionsPath,{headers:{authorization:'Bearer fixture',origin}}),404],
+  [new Request(origin+questionsPath+'?testId=x',{headers:{authorization:'Bearer fixture',origin}}),404],
+  [new Request(origin+questionsPath+'?testId='+tid+'&x=1',{headers:{authorization:'Bearer fixture',origin}}),404],
+  [new Request(origin+questionsPath+'?testId='+tid,{method:'POST',headers:{authorization:'Bearer fixture',origin}}),404],
+  [new Request(origin+'/api/v1/owner/pilot/media/'+tid,{method:'POST',headers:{authorization:'Bearer fixture',origin}}),404],
+  [new Request(origin+'/api/v1/owner/pilot/media/x',{headers:{authorization:'Bearer fixture',origin}}),404],
+  [new Request(ustoz+questionsPath+'?testId='+tid,{headers:{authorization:'Bearer fixture'}}),404],
   [new Request(origin+groupsPath,{method:'POST'}),404],
   [new Request(origin+groupsPath+'?groupId=x'),404],
   [new Request(origin+groupsPath+'?groupId='+gid+'&after='+gid),404],
@@ -81,4 +94,4 @@ assert.equal((await worker.fetch(new Request(origin+path),{...env,UA_CABINET_RUN
 assert.equal((await worker.fetch(new Request(origin+path),{...env,UA_CABINET_OWNER_ORIGIN:undefined},context)).status,503);
 assert.equal((await worker.fetch(new Request(origin+path),{...env,UA_CABINET_API:undefined},context)).status,503);
 assert.equal(received.length,accepted);
-writeSync(1, 'Compiled Ega Pages worker verified. Only Owner dashboard, snapshot and group reads and appointment commands reach the Owner gateway; every other path is refused or uses ASSETS.\n');
+writeSync(1, 'Compiled Ega Pages worker verified. Only Owner dashboard, snapshot, question, image and group reads and appointment commands reach the Owner gateway; every other path is refused or uses ASSETS.\n');
