@@ -124,7 +124,7 @@ export function createCabinetApi(options, normalizeImage) {
       const role=cabinetRole(url.pathname,req.method);
       if(!role) fail('NOT_FOUND',404);
       const tail=url.pathname.slice(('/api/v1/'+role+'/pilot/').length);
-      const match=/^(dashboard|import-preview|media(?:\/([0-9a-f-]{36}))?|commands\/([A-Za-z]+))$/.exec(tail);
+      const match=/^(dashboard|snapshot|import-preview|media(?:\/([0-9a-f-]{36}))?|commands\/([A-Za-z]+))$/.exec(tail);
       const groupId=availableStudentsGroup(url.pathname);
       const ownerGroups=ownerGroupsQuery(url,req.method);
       if((!match&&!groupId&&!ownerGroups)||!cabinetQueryAllowed(url,req.method)||url.hash||url.username||url.password) fail('NOT_FOUND',404);
@@ -148,6 +148,7 @@ export function createCabinetApi(options, normalizeImage) {
       const authorization=req.headers.get('authorization');
       if (!authorization||authorization.length>8192||!/^Bearer [^\s]+$/i.test(authorization)) fail('AUTH_REQUIRED',401);
       if (req.method==='GET' && path==='dashboard') action='dashboard';
+      else if (req.method==='GET' && path==='snapshot' && role==='owner') action='ownerSnapshot';
       else if (req.method==='GET' && ownerGroups) {action='ownerGroups';input=ownerGroups;}
       else if (req.method==='GET' && groupId) {action='availableStudents';input={groupId,after:url.searchParams.get('after')};}
       else if (req.method==='GET' && mediaId && role!=='admin') {action='readMedia';input={id:mediaId};}
