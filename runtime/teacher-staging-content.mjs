@@ -445,6 +445,25 @@ export async function preview(tx,actor,id){
     })};
   })};
 }
+// Correct answers by the id the preview shows: the question (choice), each written field, each matching item.
+export function answerKey(qs){
+  const answers={};
+  for(const q of qs){
+    if(typeof q.correct_option_id==='string')answers[q.id]=[q.correct_option_id];
+    else if(q.type==='written')for(const p of q.parts??[])for(const f of p.fields??[])answers[f.id]=[...f.accepted];
+    else if(q.type==='matching')for(const item of q.group?.items??[])answers[item.id]=[item.correct_choice_id];
+  }
+  return answers;
+}
+// The Owner sees a test exactly as its author previews it, plus the answer key, with image
+// addresses on the Owner's own surface. `author` is the test's teacher, loaded by the caller.
+export async function ownerTestView(tx,author,id){
+  const view=await preview(tx,author,id);
+  const {qs}=await ownedTest(tx,author,id,false,{typedDraftPreview:true});
+  const answers=answerKey(qs);
+  const owned=JSON.parse(JSON.stringify(view).replaceAll('"/api/v1/teacher/pilot/media/','"/api/v1/owner/pilot/media/'));
+  return {...owned,answers};
+}
 export async function assign(tx,actor,g,testId,startsAt){
   const {s,t,title}=await ownedTest(tx,actor,testId,true);
   if(t.wire.status!=='published')fail('TEST_NOT_PUBLISHED',409);

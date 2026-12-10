@@ -15,7 +15,11 @@ export function ownerGroupsQuery(url,method){
   if(!detail||(detail[2]&&BigInt(detail[2])>9007199254740991n))return null;
   return {groupId:detail[1],revision:detail[2]??null,after:detail[3]??null};
 }
+const ownerQuestionsPath='/api/v1/owner/pilot/questions';
+const ownerQuestions=new RegExp('^\\?testId=('+uuid+')$');
+export const ownerQuestionsTest=url=>url.pathname===ownerQuestionsPath?ownerQuestions.exec(url.search)?.[1]??null:null;
 export function cabinetQueryAllowed(url,method){
   if(url.pathname===ownerGroupsPath)return ownerGroupsQuery(url,method)!==null;
+  if(url.pathname===ownerQuestionsPath)return ['GET','OPTIONS'].includes(method)&&(method==='OPTIONS'||ownerQuestionsTest(url)!==null);
   return !url.search||(method==='GET'&&directoryPath.test(url.pathname)&&validStudentDirectorySearch(url.search));
 }

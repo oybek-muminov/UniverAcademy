@@ -3,6 +3,8 @@
 const limit = 64 * 1024;
 // The whole-cabinet snapshot is larger than one screen's reply; it still has a fixed ceiling.
 const snapshotLimit = 4 * 1024 * 1024;
+// A test image: PNG only, with the server's own upload ceiling.
+const imageLimit = 8 * 1024 * 1024;
 const fail = (message = 'Kabinetdan ma’lumot olib bo‘lmadi.', info = {}) => Object.assign(new Error(message), info);
 export const uuid = value => typeof value === 'string' && /^[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}$/i.test(value);
 export const validGroupRevision = value => typeof value === 'string' && /^(0|[1-9][0-9]{0,15})$/.test(value) && Number.isSafeInteger(Number(value));
@@ -11,7 +13,7 @@ const commandNames = new Set(['findStudent', 'assignTeacher', 'addSubject']);
 export function createOwnerTransport({ origin, expected, identity, getCurrentClerkToken, fetch: send, signal, onDenied }) {
   if (typeof getCurrentClerkToken !== 'function' || !expected?.generation || !expected.userId ||
       new URL(origin).protocol !== 'https:' || new URL(origin).origin !== origin || location.origin !== origin) throw fail();
-  async function request(tail, { method, body, key, max = limit }) {
+  async function request(tail, { method, body, key, max = limit, image = false }) {
     const bound = AbortSignal.any([signal, AbortSignal.timeout(15000)]);
     const check = () => {
       bound.throwIfAborted();
@@ -23,7 +25,7 @@ export function createOwnerTransport({ origin, expected, identity, getCurrentCle
     check();
     if (typeof token !== 'string' || !token.length || token.length > 8185 || /[^\x21-\x7e]/u.test(token)) throw fail();
     const endpoint = origin + '/api/v1/owner/pilot/' + tail;
-    const headers = { Authorization: 'Bearer ' + token, Accept: 'application/json' };
+    const headers = { Authorization: 'Bearer ' + token, Accept: image ? 'image/png' : 'application/json' };
     if (method === 'POST') { headers['Content-Type'] = 'application/json'; headers['Idempotency-Key'] = key; }
     let response;
     try {
@@ -37,8 +39,15 @@ export function createOwnerTransport({ origin, expected, identity, getCurrentCle
       onDenied(response.status);
       throw fail('Bu kabinetga kirish uchun ruxsat kerak.', { status: response.status });
     }
-    if (!/^application\/json(?:\s*;|$)/i.test(response.headers.get('content-type') ?? '')) throw fail(undefined, { status: response.status });
     if (Number(response.headers.get('content-length')) > max) throw fail();
+    if (image) {
+      if (!response.ok || response.headers.get('content-type') !== 'image/png') throw fail(undefined, { status: response.status });
+      const blob = await response.blob();
+      check();
+      if (blob.size > max) throw fail();
+      return new Blob([blob], { type: 'image/png' });
+    }
+    if (!/^application\/json(?:\s*;|$)/i.test(response.headers.get('content-type') ?? '')) throw fail(undefined, { status: response.status });
     const text = await response.text();
     check();
     if (text.length > max) throw fail();
@@ -58,6 +67,8 @@ export function createOwnerTransport({ origin, expected, identity, getCurrentCle
   return {
     dashboard: () => request('dashboard', { method: 'GET' }),
     snapshot: () => request('snapshot', { method: 'GET', max: snapshotLimit }),
+    questions: testId => request('questions?testId=' + groupId(testId), { method: 'GET', max: snapshotLimit }),
+    image: mediaId => request('media/' + groupId(mediaId), { method: 'GET', max: imageLimit, image: true }),
     groups: (after = null) => request(after === null ? 'groups' : 'groups?after=' + groupId(after), { method: 'GET' }),
     group: (id, snapshot = null) => {
       const tail = 'groups?groupId=' + groupId(id);

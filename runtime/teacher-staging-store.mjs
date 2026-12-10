@@ -4,13 +4,13 @@ import {createHash,randomBytes,randomUUID} from 'node:crypto';
 import {fail} from '../supabase/functions/univeracademy-api/fault.ts';
 import {parseTeacherTestText} from './teacher-pilot-text-import.mjs';
 import {cleanText,editableDraft,requireEditable} from './teacher-pilot-import.mjs';
-import {query,need,needId,groupView,createDraft,saveDraft,publish,assign,preview,ownedTest,requireOwnedTest,archivedFilter,runMixedDraftTransport,runMixedDraftImport,runMixedDraftAppend,runMixedDraftRemove} from './teacher-staging-content.mjs';
+import {query,need,needId,groupView,createDraft,saveDraft,publish,assign,preview,ownedTest,ownerTestView,requireOwnedTest,archivedFilter,runMixedDraftTransport,runMixedDraftImport,runMixedDraftAppend,runMixedDraftRemove} from './teacher-staging-content.mjs';
 import {dashboard,expireVisible,displayName} from './teacher-staging-dashboard.mjs';
 import {readOwnerGroups} from './owner-group-read.mjs';
 import {readOwnerSnapshot} from './owner-cabinet-read.mjs';
 const hash=s=>createHash('sha256').update(s).digest('hex');
 const actions={teacher:new Set(['dashboard','previewText','availableStudents','createGroup','addMember','removeMember','createInvite','sendInvite','importTest','readDraft','updateDraft','appendMatching','removeMatching','publishMatching','assignMatching','previewTest','publishTest','assignTest','deleteGroup','deleteTest','readMedia','putMedia','requestAccountDeletion']),
- student:new Set(['dashboard','acceptInvite','startAttempt','saveAnswer','submitAttempt','resumeAttempt','readMedia']),admin:new Set(['dashboard','approveGroup']),owner:new Set(['dashboard','ownerGroups','ownerSnapshot','findStudent','assignTeacher'])};
+ student:new Set(['dashboard','acceptInvite','startAttempt','saveAnswer','submitAttempt','resumeAttempt','readMedia']),admin:new Set(['dashboard','approveGroup']),owner:new Set(['dashboard','ownerGroups','ownerSnapshot','ownerQuestions','readMedia','findStudent','assignTeacher'])};
 const attemptActions=new Set(['startAttempt','saveAnswer','submitAttempt','resumeAttempt']);
 function canonical(v){return JSON.stringify(v,(_,x)=>x && typeof x==='object'&&!Array.isArray(x)?Object.fromEntries(Object.keys(x).sort().map(k=>[k,x[k]])):x);}
 async function actorFor(tx,{personId,role}){
@@ -259,7 +259,9 @@ async function media(tx,actor,action,input){
     await query(tx,'INSERT INTO ua_cabinet.media(id,teacher_id,png) VALUES($1,$2,$3)',[id,actor.personId,Buffer.from(input.bytes)]);
     return {id,contentType:'image/png'};
   }
-  const rows=actor.role==='teacher'?await query(tx,'SELECT png FROM ua_cabinet.media WHERE id=$1 AND teacher_id=$2',[id,actor.personId]):
+  // The Owner reads any stored test image; it only ever reaches the Owner's own page.
+  const rows=actor.role==='owner'?await query(tx,'SELECT png FROM ua_cabinet.media WHERE id=$1',[id]):
+    actor.role==='teacher'?await query(tx,'SELECT png FROM ua_cabinet.media WHERE id=$1 AND teacher_id=$2',[id,actor.personId]):
     await query(tx,`SELECT f.png FROM ua_cabinet.media f WHERE f.id=$1 AND EXISTS(
       SELECT 1 FROM ua_cabinet.assignment_media x JOIN ua_private.attempts t ON t.assignment_id=x.assignment_id
       JOIN ua_private.exam_series es ON es.current_attempt_id=t.id AND es.person_id=t.person_id
@@ -384,6 +386,14 @@ export async function runStagingPilot(tx,identity,action,input={},key,mixedDraft
   if(action==='previewText')return parseTeacherTestText(input.text);
   if(action==='ownerGroups')return readOwnerGroups(tx,input);
   if(action==='ownerSnapshot')return readOwnerSnapshot(tx);
+  if(action==='ownerQuestions'){
+    // Shown exactly as its author previews it, plus the answer key; read through the author's own access.
+    const [owner]=await query(tx,'SELECT teacher_id FROM ua_cabinet.test_owners WHERE version_id=$1',[needId(input.testId)]);
+    if(!owner)fail('NOT_FOUND',404);
+    let author;
+    try{author=await actorFor(tx,{personId:owner.teacher_id,role:'teacher'});}catch{fail('TEST_AUTHOR_UNAVAILABLE',409);}
+    return ownerTestView(tx,author,input.testId);
+  }
   if(action==='findStudent')return findStudent(tx,input);
   if(action==='availableStudents')return availableStudents(tx,actor,input);
   if(action==='readMedia'||action==='putMedia')return media(tx,actor,action,input);
