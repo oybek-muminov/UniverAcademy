@@ -17,14 +17,14 @@
     {
       "path": "apps/mini-app/owner-entrance/owner-workspace.mjs",
       "previous_sha256": "2afa44fe1a71db5a18b31d8731f41333c5063198aecffcd7b600699c39af0a3c",
-      "bytes": 67182,
-      "sha256": "9021826fac75db92c1b54ca114036b058b3d3fa7928e333460aee88f921325e6"
+      "bytes": 69550,
+      "sha256": "dadb2d309e318907c60d0e0e2265c57f8137eda386348e1a5edb2d72e13a7576"
     },
     {
       "path": "apps/mini-app/owner-entrance/owner.css",
       "previous_sha256": "939f5b469b167b8862526ea99e04121ea97fbcdc2b8a186dedda34fc9218cdb4",
-      "bytes": 20047,
-      "sha256": "4bf2b13471cd299b966bae02c87130532b6ea23ca2baeaf4ab8fc60ffabab050"
+      "bytes": 20011,
+      "sha256": "809d060b126e98ab2dbf379d493d943a6af1c59b670799a1d680003936eec247"
     },
     {
       "path": "runtime/cabinet-role.mjs",

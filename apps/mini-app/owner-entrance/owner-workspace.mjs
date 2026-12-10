@@ -42,6 +42,18 @@ const SECTIONS = [
   ['holat', 'Univer Academy'], ['fanlar', 'Fanlar'], ['adminlar', 'Adminlar'], ['oqituvchilar', 'O‘qituvchilar'],
   ['guruhlar', 'Guruhlar'], ['oquvchilar', 'O‘quvchilar'], ['testlar', 'Testlar'], ['sorovlar', 'So‘rovlar'],
 ];
+// Section icons from the mockup: fixed shapes only, built as SVG nodes (never parsed from text).
+const ICONS = {
+  holat: [['rect', { x: 3, y: 3, width: 7, height: 9, rx: 1.5 }], ['rect', { x: 14, y: 3, width: 7, height: 5, rx: 1.5 }], ['rect', { x: 14, y: 12, width: 7, height: 9, rx: 1.5 }], ['rect', { x: 3, y: 16, width: 7, height: 5, rx: 1.5 }]],
+  fanlar: [['path', { d: 'M4 5.5A2.5 2.5 0 0 1 6.5 3H20v15H6.5A2.5 2.5 0 0 0 4 20.5z' }], ['path', { d: 'M4 20.5A2.5 2.5 0 0 0 6.5 23H20v-5' }]],
+  adminlar: [['path', { d: 'M12 3l8 3v6c0 4.5-3.4 8.3-8 9-4.6-.7-8-4.5-8-9V6z' }]],
+  oqituvchilar: [['circle', { cx: 9, cy: 8, r: 3.5 }], ['path', { d: 'M2.5 20c.8-3.6 3.4-5.5 6.5-5.5s5.7 1.9 6.5 5.5' }], ['path', { d: 'M16 4.6a3.5 3.5 0 0 1 0 6.8M18 14.8c2 .7 3.2 2.4 3.6 5.2' }]],
+  guruhlar: [['rect', { x: 3, y: 4, width: 18, height: 16, rx: 2.5 }], ['path', { d: 'M3 9h18M8 4v16' }]],
+  oquvchilar: [['path', { d: 'M2 9l10-5 10 5-10 5z' }], ['path', { d: 'M6 11v5c0 1.7 2.7 3 6 3s6-1.3 6-3v-5' }], ['path', { d: 'M22 9v6' }]],
+  testlar: [['path', { d: 'M7 3h7l5 5v13H7z' }], ['path', { d: 'M14 3v5h5' }], ['path', { d: 'M10 14l2 2 4-4' }]],
+  sorovlar: [['path', { d: 'M4 4h16v12H8l-4 4z' }], ['path', { d: 'M9 9h6M9 12h4' }]],
+  sozlamalar: [['circle', { cx: 12, cy: 12, r: 3 }], ['path', { d: 'M19.4 15a1.7 1.7 0 0 0 .3 1.8l.1.1a2 2 0 1 1-2.8 2.8l-.1-.1a1.7 1.7 0 0 0-1.8-.3 1.7 1.7 0 0 0-1 1.5V21a2 2 0 1 1-4 0v-.1a1.7 1.7 0 0 0-1.1-1.5 1.7 1.7 0 0 0-1.8.3l-.1.1a2 2 0 1 1-2.8-2.8l.1-.1a1.7 1.7 0 0 0 .3-1.8 1.7 1.7 0 0 0-1.5-1H3a2 2 0 1 1 0-4h.1a1.7 1.7 0 0 0 1.5-1.1 1.7 1.7 0 0 0-.3-1.8l-.1-.1a2 2 0 1 1 2.8-2.8l.1.1a1.7 1.7 0 0 0 1.8.3H9a1.7 1.7 0 0 0 1-1.5V3a2 2 0 1 1 4 0v.1a1.7 1.7 0 0 0 1 1.5 1.7 1.7 0 0 0 1.8-.3l.1-.1a2 2 0 1 1 2.8 2.8l-.1.1a1.7 1.7 0 0 0-.3 1.8V9a1.7 1.7 0 0 0 1.5 1H21a2 2 0 1 1 0 4h-.1a1.7 1.7 0 0 0-1.5 1z' }]],
+};
 const DETAIL = { fan: 'fanlar', ustoz: 'oqituvchilar', guruh: 'guruhlar', oquvchi: 'oquvchilar', test: 'testlar' };
 
 export function mountOwnerCabinet(host, options) {
@@ -53,6 +65,13 @@ export function mountOwnerCabinet(host, options) {
     return expected && now && now.userId === expected.userId && now.generation === expected.generation;
   };
 
+  const svgNs = 'http://www.w3.org/2000/svg';
+  function icon(name) {
+    const svg = doc.createElementNS(svgNs, 'svg');
+    for (const [k, v] of Object.entries({ viewBox: '0 0 24 24', fill: 'none', 'stroke-width': '2', 'stroke-linecap': 'round', 'stroke-linejoin': 'round', 'aria-hidden': 'true' })) svg.setAttribute(k, v);
+    for (const [tag, attrs] of ICONS[name]) { const el = doc.createElementNS(svgNs, tag); for (const [k, v] of Object.entries(attrs)) el.setAttribute(k, String(v)); svg.append(el); }
+    return svg;
+  }
   // h('tag.class', {attrs}, ...children): strings become text nodes; on* are listeners; --x are CSS variables.
   function h(spec, props, ...children) {
     const [tag, ...classes] = spec.split('.');
@@ -650,12 +669,12 @@ export function mountOwnerCabinet(host, options) {
     }
 
     // ---------- Shell ----------
-    const side = h('aside.oc-side', { 'aria-label': 'Bo‘limlar' }, h('div.side-label', null, 'UniverAcademy'),
-      h('ul.nav', null, SECTIONS.map(([k, label]) => { const a = h('a', { href: '#' + k }, label,
+    const side = h('aside.oc-side', { 'aria-label': 'Bo‘limlar' },
+      h('ul.nav', null, SECTIONS.map(([k, label]) => { const a = h('a', { href: '#' + k }, icon(k), label,
         k === 'oqituvchilar' ? h('span.cnt', null, m.snap.teachers.length || '') : k === 'guruhlar' ? h('span.cnt', null, m.activeGroups.length || '') :
         k === 'oquvchilar' ? h('span.cnt', null, ov.allStudents || '') : k === 'testlar' ? h('span.cnt', null, m.snap.tests.filter(t => !t.archived).length || '') :
         k === 'sorovlar' && ov.pendingGroups ? h('span.cnt.alert', null, ov.pendingGroups) : null); navLinks.set(k, a); return h('li', null, a); })),
-      h('ul.nav.nav-bottom', null, h('li', null, (() => { const a = h('a', { href: '#sozlamalar' }, 'Sozlamalar'); navLinks.set('sozlamalar', a); return a; })())),
+      h('ul.nav.nav-bottom', null, h('li', null, (() => { const a = h('a', { href: '#sozlamalar' }, icon('sozlamalar'), 'Sozlamalar'); navLinks.set('sozlamalar', a); return a; })())),
       h('div.side-foot', null, h('div.who', null, h('b', null, data.name), h('span', null, 'Ega')), button('Chiqish', signout)));
     host.replaceChildren(h('div.oc', { 'aria-label': ownerTitle }, side, workspace, sheetHost));
     fromHash(); draw();
