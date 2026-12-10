@@ -276,7 +276,7 @@ async function openAppointment(s, name = 'Dilnoza Rahimova') {
   assert(!s.host.querySelector('.sheet').textContent.includes('Aziz Karimov'), 'a student in a group is not offered');
   assert.match(s.host.querySelector('.sheet').textContent, new RegExp(name));
   press(s, 'Tanlash');
-  await s.until(() => buttons(s).some(b => b.textContent === 'Tayinlash'));
+  await s.until(() => buttons(s).some(b => b.textContent === 'Ha, tayinlash' || b.textContent === 'Davom etish'));
 }
 test('appointing sends one assignTeacher with a key, then reloads and opens the new Teacher', async t => {
   const p = pilot(); let sent;
@@ -284,7 +284,7 @@ test('appointing sends one assignTeacher with a key, then reloads and opens the 
     assign: body => (sent = { id: id(), univeracademy_id: body.univeracademy_id, name: 'Dilnoza Rahimova', subjectId: 'physics' }) }) });
   await openAppointment(s);
   assert.equal(s.calls.length, 2, 'choosing a student sends nothing');
-  press(s, 'Tayinlash');
+  press(s, 'Ha, tayinlash');
   await s.until(() => s.host.querySelector('.oc-main[data-kind=ustoz]'));
   const command = s.calls.find(c => c.target === commandUrl('assignTeacher'));
   assert.deepEqual(JSON.parse(command.options.body), { univeracademy_id: p.free.cabinetId, subjectId: 'physics' });
@@ -297,28 +297,28 @@ test('a refused appointment shows the reason; cancelling sends nothing', async t
   press(s, 'Bekor qilish'); assert(!s.host.querySelector('.sheet'));
   assert.equal(s.calls.length, 2);
   press(s, '+ Ustoz tayinlash'); await s.until(() => s.host.querySelector('.sheet')); press(s, 'Tanlash');
-  await s.until(() => buttons(s).some(b => b.textContent === 'Tayinlash'));
-  press(s, 'Tayinlash');
+  await s.until(() => buttons(s).some(b => b.textContent === 'Ha, tayinlash' || b.textContent === 'Davom etish'));
+  press(s, 'Ha, tayinlash');
   await s.until(() => /guruhda/.test(s.host.querySelector('.sheet [role=status]')?.textContent ?? ''));
 });
 test('a lost answer to the appointment is reported as unknown, never as done', async t => {
   const s = setup(t, { answer: server({ assign: () => ({ __throw: true }) }) });
   await openAppointment(s);
-  press(s, 'Tayinlash');
+  press(s, 'Ha, tayinlash');
   await s.until(() => /Natija noma/.test(s.host.textContent));
   assert(!/endi fizika ustozi/.test(s.host.textContent));
 });
 test('a denial on the command closes the page like a denied read', async t => {
   const s = setup(t, { answer: server({ assign: () => ({ __status: 403, error: { code: 'FORBIDDEN' } }) }) });
   await openAppointment(s);
-  press(s, 'Tayinlash');
+  press(s, 'Ha, tayinlash');
   await s.until(() => /faqat Ega uchun/.test(s.host.textContent));
   assert(!s.host.querySelector('.oc'));
 });
 test('without the database function, appointing stays switched off', async t => {
   const s = setup(t, { answer: server({ dashboard: { canAssignTeacher: false } }) });
   await openAppointment(s);
-  assert.equal(buttons(s).find(b => b.textContent === 'Tayinlash').disabled, true);
+  assert.equal(buttons(s).find(b => b.textContent === 'Davom etish').disabled, true);
   assert.match(s.host.textContent, /Ustoz tayinlash hozir mavjud emas/);
 });
 
@@ -390,7 +390,9 @@ test('a busy group offers no delete; a refused command shows the reason and keep
   await openPage(s, '#guruh-' + p.group.id, /O‘quvchi qo‘shish/);
   assert(!buttons(s).some(b => b.textContent === 'Guruhni o‘chirish'));
   go(s, '#guruh-' + empty.id); await s.until(() => buttons(s).some(b => b.textContent === 'Guruhni o‘chirish')); await settle();
-  press(s, 'Guruhni o‘chirish'); inSheet(s, 'O‘chirish');
+  press(s, 'Guruhni o‘chirish');
+  assert.match(s.host.querySelector('.sheet').textContent, /ortga qaytarib bo‘lmaydi/);
+  inSheet(s, 'Ha, o‘chirish');
   await s.until(() => /o‘chirib bo‘lmaydi/.test(s.host.textContent));
   assert.equal(s.calls.filter(c => c.target === snapshotUrl).length, 1);
 });
@@ -425,9 +427,13 @@ test('the Owner adds a subject by name; a duplicate is explained; the new subjec
   press(s, 'Fan qo‘shish');
   await s.until(() => s.host.querySelector('.sheet input'));
   const input = s.host.querySelector('.sheet input');
-  input.value = '  Kimyo  '; inSheet(s, 'Qo‘shish');
+  input.value = 'matematika'; inSheet(s, 'Davom etish');
+  assert.match(s.host.querySelector('.sheet').textContent, /allaqachon bor/); assert.equal(sent.length, 0, 'a listed name is refused before anything is sent');
+  input.value = '  Kimyo  '; inSheet(s, 'Davom etish');
+  assert.match(s.host.querySelector('.sheet').textContent, /“Kimyo” fani qo‘shiladi[\s\S]*Nima bo‘ladi/); assert.equal(sent.length, 0, 'nothing is sent before confirming');
+  inSheet(s, 'Ha, qo‘shish');
   await s.until(() => /allaqachon bor/.test(s.host.textContent));
-  inSheet(s, 'Qo‘shish');
+  inSheet(s, 'Ha, qo‘shish');
   await s.until(() => /fani qo‘shildi/.test(s.host.textContent));
   assert.deepEqual(sent.slice(0, 2), [{ title: 'Kimyo' }, { title: 'Kimyo' }]);
   go(s, '#oquvchi-' + p.free.id); await s.until(() => buttons(s).some(b => b.textContent === 'Ustoz qilib tayinlash')); await settle();
@@ -435,9 +441,18 @@ test('the Owner adds a subject by name; a duplicate is explained; the new subjec
   await s.until(() => s.host.querySelector('.sheet select'));
   const pick = s.host.querySelector('.sheet select');
   assert.deepEqual([...pick.options].map(o => o.textContent), ['Fizika', 'Matematika']);
-  pick.value = 'math'; pick.dispatchEvent(new window.Event('change'));
-  assert.match(s.host.querySelector('.sheet').textContent, /matematika ustozi bo‘ladi/);
-  inSheet(s, 'Tayinlash');
+  pick.value = 'math'; inSheet(s, 'Davom etish');
+  assert.match(s.host.querySelector('.sheet').textContent, /matematika ustozi bo‘ladi/); assert.equal(sent.length, 2);
+  inSheet(s, 'Ha, tayinlash');
   await s.until(() => sent.length === 3);
   assert.deepEqual(sent[2], { univeracademy_id: p.free.cabinetId, subjectId: 'math' });
+});
+test('with an empty subject list, appointing asks to add a subject first and sends nothing', async t => {
+  const p = pilot(); p.snapshot.subjects = [];
+  const s = setup(t, { answer: server({ data: p.snapshot }) });
+  await openPage(s, '#oquvchi-' + p.free.id, /Ustoz qilib tayinlash/);
+  press(s, 'Ustoz qilib tayinlash');
+  await s.until(() => /Avval “Fanlar” bo‘limida fan qo‘shing/.test(s.host.textContent));
+  assert.equal(buttons(s).find(b => b.textContent === 'Davom etish').disabled, true);
+  assert.equal(s.calls.length, 2);
 });

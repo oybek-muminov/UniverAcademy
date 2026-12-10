@@ -348,7 +348,10 @@ async function assignTeacher(tx,actor,input,receiptKey,payload){
   const target=await targetByCabinet(tx,id);
   if(!target||!target.enabled)fail('NOT_FOUND',404);
   // Physics keeps its original path; any other listed subject needs the owner-subjects migration.
-  if(subjectId!=='physics'&&!await subjectsInstalled(tx))fail('VALIDATION_ERROR',422);
+  // Once the subject list exists, every appointment (physics too) needs its subject on the list.
+  const listed=await subjectsInstalled(tx);
+  if(subjectId!=='physics'&&!listed)fail('VALIDATION_ERROR',422);
+  if(listed&&!(await query(tx,'SELECT 1 FROM ua_cabinet.subjects WHERE id=$1',[subjectId])).length)fail('VALIDATION_ERROR',422);
   const fn=subjectId==='physics'?'owner_assign_teacher':'owner_assign_teacher_subject';
   try{await query(tx,`SELECT ua_cabinet.${fn}($1,$2,$3)`,[actor.personId,target.id,subjectId]);}
   catch(error){

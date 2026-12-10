@@ -74,6 +74,11 @@ test('over HTTP the Owner adds a subject and appoints a Teacher in it; before th
   assert.deepEqual(await good(ega.command('addSubject', { title: 'Kimyo' })), { id: 'kimyo', title: 'Kimyo' });
   assert.equal((await good(ega.command('assignTeacher', { univeracademy_id: a.cabinetId, subjectId: 'kimyo' }))).subjectId, 'kimyo');
   assert.deepEqual(await subjectsOf(a.id), ['kimyo']);
+  // With physics taken off the list (as the pre-pilot reset does), physics cannot be appointed until the Owner adds it again.
+  await db.query("DELETE FROM ua_cabinet.subjects WHERE id='physics'");
+  await rejected(ega.command('assignTeacher', { univeracademy_id: b.cabinetId }), 422);
+  assert.deepEqual(await subjectsOf(b.id), null);
+  assert.deepEqual(await good(ega.command('addSubject', { title: 'Fizika' })), { id: 'physics', title: 'Fizika' });
   await good(ega.command('assignTeacher', { univeracademy_id: b.cabinetId }));
   assert.deepEqual(await subjectsOf(b.id), ['physics']);
   // The new chemistry teacher sees the subject by the name the Owner gave it.
