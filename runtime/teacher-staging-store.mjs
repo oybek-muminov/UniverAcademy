@@ -7,9 +7,10 @@ import {cleanText,editableDraft,requireEditable} from './teacher-pilot-import.mj
 import {query,need,needId,groupView,createDraft,saveDraft,publish,assign,preview,ownedTest,requireOwnedTest,archivedFilter,runMixedDraftTransport,runMixedDraftImport,runMixedDraftAppend,runMixedDraftRemove} from './teacher-staging-content.mjs';
 import {dashboard,expireVisible,displayName} from './teacher-staging-dashboard.mjs';
 import {readOwnerGroups} from './owner-group-read.mjs';
+import {readOwnerSnapshot} from './owner-cabinet-read.mjs';
 const hash=s=>createHash('sha256').update(s).digest('hex');
 const actions={teacher:new Set(['dashboard','previewText','availableStudents','createGroup','addMember','removeMember','createInvite','sendInvite','importTest','readDraft','updateDraft','appendMatching','removeMatching','publishMatching','assignMatching','previewTest','publishTest','assignTest','deleteGroup','deleteTest','readMedia','putMedia','requestAccountDeletion']),
- student:new Set(['dashboard','acceptInvite','startAttempt','saveAnswer','submitAttempt','resumeAttempt','readMedia']),admin:new Set(['dashboard','approveGroup']),owner:new Set(['dashboard','ownerGroups','findStudent','assignTeacher'])};
+ student:new Set(['dashboard','acceptInvite','startAttempt','saveAnswer','submitAttempt','resumeAttempt','readMedia']),admin:new Set(['dashboard','approveGroup']),owner:new Set(['dashboard','ownerGroups','ownerSnapshot','findStudent','assignTeacher'])};
 const attemptActions=new Set(['startAttempt','saveAnswer','submitAttempt','resumeAttempt']);
 function canonical(v){return JSON.stringify(v,(_,x)=>x && typeof x==='object'&&!Array.isArray(x)?Object.fromEntries(Object.keys(x).sort().map(k=>[k,x[k]])):x);}
 async function actorFor(tx,{personId,role}){
@@ -382,6 +383,7 @@ export async function runStagingPilot(tx,identity,action,input={},key,mixedDraft
   }
   if(action==='previewText')return parseTeacherTestText(input.text);
   if(action==='ownerGroups')return readOwnerGroups(tx,input);
+  if(action==='ownerSnapshot')return readOwnerSnapshot(tx);
   if(action==='findStudent')return findStudent(tx,input);
   if(action==='availableStudents')return availableStudents(tx,actor,input);
   if(action==='readMedia'||action==='putMedia')return media(tx,actor,action,input);

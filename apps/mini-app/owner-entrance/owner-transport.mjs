@@ -1,6 +1,8 @@
 // Reads and commands for the Owner cabinet, each bound to one signed-in session. The token is fetched inside each
 // request and is only ever sent to the Owner origin; nothing is stored.
 const limit = 64 * 1024;
+// The whole-cabinet snapshot is larger than one screen's reply; it still has a fixed ceiling.
+const snapshotLimit = 4 * 1024 * 1024;
 const fail = (message = 'Kabinetdan ma’lumot olib bo‘lmadi.', info = {}) => Object.assign(new Error(message), info);
 export const uuid = value => typeof value === 'string' && /^[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}$/i.test(value);
 export const validGroupRevision = value => typeof value === 'string' && /^(0|[1-9][0-9]{0,15})$/.test(value) && Number.isSafeInteger(Number(value));
@@ -9,7 +11,7 @@ const commandNames = new Set(['findStudent', 'assignTeacher', 'addSubject']);
 export function createOwnerTransport({ origin, expected, identity, getCurrentClerkToken, fetch: send, signal, onDenied }) {
   if (typeof getCurrentClerkToken !== 'function' || !expected?.generation || !expected.userId ||
       new URL(origin).protocol !== 'https:' || new URL(origin).origin !== origin || location.origin !== origin) throw fail();
-  async function request(tail, { method, body, key }) {
+  async function request(tail, { method, body, key, max = limit }) {
     const bound = AbortSignal.any([signal, AbortSignal.timeout(15000)]);
     const check = () => {
       bound.throwIfAborted();
@@ -36,10 +38,10 @@ export function createOwnerTransport({ origin, expected, identity, getCurrentCle
       throw fail('Bu kabinetga kirish uchun ruxsat kerak.', { status: response.status });
     }
     if (!/^application\/json(?:\s*;|$)/i.test(response.headers.get('content-type') ?? '')) throw fail(undefined, { status: response.status });
-    if (Number(response.headers.get('content-length')) > limit) throw fail();
+    if (Number(response.headers.get('content-length')) > max) throw fail();
     const text = await response.text();
     check();
-    if (text.length > limit) throw fail();
+    if (text.length > max) throw fail();
     let packet; try { packet = JSON.parse(text); } catch { throw fail(); }
     if (!response.ok) throw fail(undefined, { status: response.status, code: typeof packet?.error?.code === 'string' ? packet.error.code : undefined });
     if (!packet || typeof packet !== 'object' || !Object.hasOwn(packet, 'data')) throw fail();
@@ -55,6 +57,7 @@ export function createOwnerTransport({ origin, expected, identity, getCurrentCle
   };
   return {
     dashboard: () => request('dashboard', { method: 'GET' }),
+    snapshot: () => request('snapshot', { method: 'GET', max: snapshotLimit }),
     groups: (after = null) => request(after === null ? 'groups' : 'groups?after=' + groupId(after), { method: 'GET' }),
     group: (id, snapshot = null) => {
       const tail = 'groups?groupId=' + groupId(id);
