@@ -63,6 +63,8 @@ export async function readOwnerSnapshot(tx){
   return {
     serverNow:tx.now,
     subjects:await subjectCatalog(tx),
+    // Whether the owner-staff commands are installed (otherwise the page leaves their buttons out).
+    staffCommands:(await rows(tx,"SELECT to_regprocedure('ua_cabinet.owner_remove_teacher(uuid,uuid)') IS NOT NULL AS ok"))[0].ok,
     teachers:teachers.map(t=>({...t,since:whole(t.since)})),
     groups:groups.map(g=>({...g,createdAt:whole(g.createdAt)})),
     students,

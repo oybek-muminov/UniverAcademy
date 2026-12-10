@@ -1,0 +1,117 @@
+import { readFile } from 'node:fs/promises';
+import { randomUUID } from 'node:crypto';
+import assert from 'node:assert/strict';
+import test from 'node:test';
+import pg from 'pg';
+import { createCabinetApi } from '../../runtime/teacher-cabinet-api.mjs';
+import { createCluster, createServiceLogin } from './cluster.mjs';
+import { party, ownerParty, provisionStaff, provisionStudent, testClerk } from './credentials.mjs';
+import { apiOrigin, studentOrigin, routes, good, rejected } from './requests.mjs';
+import { switchPhase, backfill } from '../../supabase/migrations/cabinet-id/migrate.mjs';
+
+const migration = name => readFile(new URL('../../supabase/migrations/' + name, import.meta.url), 'utf8');
+const plainTest = title => {
+  const options = ['1', '2', '3', '4'].map(markdown => ({ id: randomUUID(), blocks: [{ type: 'text', markdown }] }));
+  return { title, duration_seconds: 300, questions: [{ id: randomUUID(), position: 1, expected_revision: 0, prompt_blocks: [{ type: 'text', markdown: '2+2?' }],
+    options, correct_option_id: options[3].id, explanation_blocks: [] }] };
+};
+async function code(reply, status, expected) {
+  const r = await reply, body = await r.json();
+  assert.equal(r.status, status, JSON.stringify(body)); assert.equal(body.error?.code, expected);
+}
+
+test('over HTTP the Owner stops a student, releases and removes teachers and changes a subject, within the open-test rules', async t => {
+  const cluster = await createCluster(), db = cluster.admin;
+  let pool;
+  t.after(async () => { try { await pool?.end(); } finally { await cluster.close(); } });
+  await db.query("SET statement_timeout='20s'");
+  await cluster.installDeletion();
+  await switchPhase(db, 'forward'); await backfill(db);
+  await db.query(await migration('teacher-staging/up.sql'));
+  await db.query('ALTER SCHEMA ua_cabinet OWNER TO ua_owner');
+  for (const table of ['group_requests', 'test_owners', 'media', 'assignment_media', 'invites', 'redemptions', 'private_starts', 'invite_delivery'])
+    await db.query('ALTER TABLE ua_cabinet.' + table + ' OWNER TO ua_owner');
+  await db.query(await migration('teacher-staging/draft-edit/001_up.sql'));
+  await db.query(await migration('teacher-staging/delete-archive/001_up.sql'));
+  await db.query(await migration('teacher-staging/delete-archive/002_up.sql'));
+  await db.query(await migration('teacher-notifications/001_teacher_notifications.sql'));
+  await db.query(`CREATE ROLE managed_operator NOLOGIN BYPASSRLS NOSUPERUSER NOINHERIT;
+    GRANT pg_read_all_data TO managed_operator WITH INHERIT TRUE,SET FALSE;
+    GRANT ua_owner,ua_access_locator_owner,ua_deletion_executor TO managed_operator WITH ADMIN TRUE,INHERIT FALSE,SET FALSE`);
+  const asOperator = async file => {
+    await db.query('SET SESSION AUTHORIZATION managed_operator');
+    try { await db.query(await migration(file)); } finally { await db.query('RESET SESSION AUTHORIZATION'); }
+  };
+  for (const file of ['single-role/001_single_role.sql', 'owner-assign/001_up.sql', 'owner-subjects/001_up.sql']) await asOperator(file);
+  await db.query("INSERT INTO ua_cabinet.subjects(id,title) VALUES('math','Matematika')");
+  const login = await createServiceLogin(cluster, 'qa_owner_staff', [
+    { role: 'ua_api_login', inherit: true, set: false }, { role: 'ua_cabinet_stage', inherit: false, set: true }]);
+  pool = new pg.Pool({ connectionString: login, max: 4 });
+  const clerk = await testClerk();
+  const owner = await provisionStaff(db, 'Loyiha egasi', 'owner');
+  const a = await provisionStaff(db, 'Ustoz A', 'teacher'), b = await provisionStaff(db, 'Ustoz B', 'teacher');
+  const ali = await provisionStudent(db, 'Ali', '0101000081', 712300081, { clerk });
+  const vali = await provisionStudent(db, 'Vali', '0101000082', 712300082, { clerk });
+  const api = createCabinetApi({ enabled: true, pool, teacherOrigin: party, studentOrigin, apiOrigin, ownerOrigin: ownerParty,
+    verifier: clerk.verifier, liveness: clerk.liveness, allowLegacyTelegram: false }, async () => { throw new Error('no media'); });
+  const ega = routes(api, 'owner', await clerk.sign(owner.subject, { azp: ownerParty }));
+  const ta = routes(api, 'teacher', await clerk.sign(a.subject)), tb = routes(api, 'teacher', await clerk.sign(b.subject));
+  const enabled = async id => (await db.query('SELECT enabled FROM ua_private.people WHERE id=$1', [id])).rows[0].enabled;
+
+  // Before the migration: unavailable, nothing changes.
+  assert.equal((await good(ega.call('snapshot'))).staffCommands, false);
+  await code(ega.command('setStudentAccess', { studentId: ali.id, enabled: false }), 503, 'STAFF_COMMANDS_UNAVAILABLE');
+  assert.equal(await enabled(ali.id), true);
+  await asOperator('owner-staff/001_up.sql');
+  assert.equal((await good(ega.call('snapshot'))).staffCommands, true);
+
+  // A teacher cannot use these commands on the Owner surface.
+  await rejected(routes(api, 'owner', await clerk.sign(a.subject, { azp: ownerParty })).command('removeTeacher', { teacherId: b.id }), 403);
+
+  // 1) Student access off and on.
+  await rejected(ega.command('setStudentAccess', { studentId: ali.id }), 422);
+  await code(ega.command('setStudentAccess', { studentId: a.id, enabled: false }), 409, 'TARGET_NOT_STUDENT');
+  await good(ega.command('setStudentAccess', { studentId: ali.id, enabled: false }));
+  assert.equal(await enabled(ali.id), false);
+  await good(ega.command('setStudentAccess', { studentId: ali.id, enabled: true }));
+  assert.equal(await enabled(ali.id), true);
+
+  // A group with an open test: no release, no removal of its teacher.
+  const busy = await good(ta.command('createGroup', { name: 'Band', subjectId: 'physics' }));
+  await good(ega.command('addMember', { groupId: busy.id, univeracademy_id: ali.cabinetId }));
+  const draft = await good(ta.command('importTest', plainTest('Sinov')));
+  await good(ta.command('publishTest', { testId: draft.id }));
+  await good(ega.command('assignTest', { groupId: busy.id, testId: draft.id }));
+  await code(ega.command('releaseTeacher', { groupId: busy.id }), 409, 'GROUP_HAS_OPEN_TEST');
+  // Owner rule: no student leaves a group with an open test.
+  await code(ega.command('removeMember', { groupId: busy.id, univeracademy_id: ali.cabinetId }), 409, 'GROUP_HAS_OPEN_TEST');
+  await code(ega.command('removeTeacher', { teacherId: a.id }), 409, 'TEACHER_HAS_OPEN_TEST');
+
+  // 2) Release from a quiet group: the teacher no longer sees it, the group is without a teacher.
+  const quiet = await good(tb.command('createGroup', { name: 'Tinch', subjectId: 'physics' }));
+  await good(ega.command('addMember', { groupId: quiet.id, univeracademy_id: vali.cabinetId }));
+  // 4) A teacher with a group keeps the subject.
+  await code(ega.command('changeTeacherSubject', { teacherId: b.id, subjectId: 'math' }), 409, 'TEACHER_HAS_GROUPS');
+  await good(ega.command('releaseTeacher', { groupId: quiet.id }));
+  await code(ega.command('releaseTeacher', { groupId: quiet.id }), 409, 'TEACHER_NOT_IN_GROUP');
+  assert.deepEqual((await good(tb.dashboard())).groups, []);
+  const snap = await good(ega.call('snapshot'));
+  assert.deepEqual(snap.groups.find(g => g.id === quiet.id).teacherIds, []);
+  await code(ega.command('addMember', { groupId: quiet.id, univeracademy_id: ali.cabinetId }), 409, 'GROUP_WITHOUT_TEACHER');
+  // Its student can still be moved to a group with a teacher, and the empty group removed.
+  await code(ega.command('moveMember', { groupId: busy.id, toGroupId: quiet.id, univeracademy_id: ali.cabinetId }), 409, 'GROUP_HAS_OPEN_TEST');
+  const moved = await good(ega.command('moveMember', { groupId: quiet.id, toGroupId: busy.id, univeracademy_id: vali.cabinetId }));
+  assert.equal(moved.fromGroupId, quiet.id);
+  assert.equal((await good(ega.command('deleteGroup', { groupId: quiet.id }))).outcome, 'deleted');
+
+  // 4) Now without a group, B changes subject; 3) then B goes back to being a student.
+  await code(ega.command('changeTeacherSubject', { teacherId: b.id, subjectId: 'kimyo' }), 422, 'VALIDATION_ERROR');
+  await good(ega.command('changeTeacherSubject', { teacherId: b.id, subjectId: 'math' }));
+  assert.deepEqual((await good(tb.dashboard())).subjects.map(s => s.id), ['math']);
+  const removed = await good(ega.command('removeTeacher', { teacherId: b.id }));
+  assert.equal(removed.role, 'student');
+  await rejected(tb.dashboard(), 403);
+  const after = await good(ega.call('snapshot'));
+  assert.ok(!after.teachers.some(x => x.id === b.id));
+  assert.ok(after.history.some(h => h.action === 'removeTeacher' && h.targetId === b.id));
+});

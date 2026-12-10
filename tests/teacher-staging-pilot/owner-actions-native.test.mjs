@@ -35,7 +35,7 @@ test('the Owner adds, moves and removes students, assigns and removes tests and 
     verifier:clerk.verifier,liveness:clerk.liveness,allowLegacyTelegram:false},never);
   const owner=await provisionStaff(db,'Ega','owner');
   const a=await provisionStaff(db,'Ustoz A','teacher'),b=await provisionStaff(db,'Ustoz B','teacher');
-  const ali=await provisionStudent(db,'Ali','0101000061',711120061);
+  const ali=await provisionStudent(db,'Ali','0101000061',711120061),vali=await provisionStudent(db,'Vali','0101000062',711120062);
   const ega=routes(api,'owner',await clerk.sign(owner.subject,{azp:ownerParty}));
   const ta=routes(api,'teacher',await clerk.sign(a.subject)),tb=routes(api,'teacher',await clerk.sign(b.subject));
   const one=async(sql,values=[])=>(await db.query(sql,values)).rows[0];
@@ -75,10 +75,12 @@ test('the Owner adds, moves and removes students, assigns and removes tests and 
 
   await t.test('a group with an open test or a student stays; an empty one goes',async()=>{
     await rejected(ega.command('deleteGroup',{groupId:ga.id}),409);
-    await good(ega.command('moveMember',{groupId:ga.id,toGroupId:gb.id,univeracademy_id:ali.cabinetId}));
+    // Owner rule: no student leaves a group with an open test.
+    await rejected(ega.command('moveMember',{groupId:ga.id,toGroupId:gb.id,univeracademy_id:ali.cabinetId}),409);
+    await good(ega.command('addMember',{groupId:gb.id,univeracademy_id:vali.cabinetId}));
     await rejected(ega.command('deleteGroup',{groupId:ga.id}),409); // its test is still open
     await rejected(ega.command('deleteGroup',{groupId:gb.id}),409); // it has a student
-    await good(ega.command('removeMember',{groupId:gb.id,univeracademy_id:ali.cabinetId}));
+    await good(ega.command('removeMember',{groupId:gb.id,univeracademy_id:vali.cabinetId}));
     const gone=await good(ega.command('deleteGroup',{groupId:gb.id}));
     assert.equal(gone.outcome,'deleted');
     assert.equal(Number((await one('SELECT count(*) n FROM ua_private.groups WHERE id=$1',[gb.id])).n),0);
