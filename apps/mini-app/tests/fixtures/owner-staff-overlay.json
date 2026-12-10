@@ -1,0 +1,108 @@
+{
+  "format_version": 1,
+  "base_commit": "f5f68f8b2a630946da2e4712cd36fedf2844c3ac",
+  "files": [
+    {
+      "path": "apps/mini-app/owner-entrance/owner-model.mjs",
+      "previous_sha256": "628c70691d37d1b335346ce34d841732eee40844d3c1bd790ec142aacccf115d",
+      "bytes": 8670,
+      "sha256": "0335e0e6f2b6c2011ef8c8398db4c8c4cd390fd0535914b3d9be7723e58aaaef"
+    },
+    {
+      "path": "apps/mini-app/owner-entrance/owner-transport.mjs",
+      "previous_sha256": "ea13facbb4055a4d7cf8b91eb71f9fbabee2c318eb9a9fd050aa81ec890d3e7d",
+      "bytes": 7226,
+      "sha256": "98345216b048e1495dd09e183a1e2c4366bd67b254ec611ad2a2553eecc90cdc"
+    },
+    {
+      "path": "apps/mini-app/owner-entrance/owner-workspace.mjs",
+      "previous_sha256": "ab3a6c1ac8d053c5bece4d6537aee9e13c7abb00b7cd6b50a5ea6d9f8c901629",
+      "bytes": 72627,
+      "sha256": "9fae31eee0260d5db7ca2e0fad296b8be19713477d161a9e8f264b3b82187220"
+    },
+    {
+      "path": "apps/mini-app/owner-entrance/owner.css",
+      "previous_sha256": "c6ff021e54eb230fddd0c72693b8ed5ec004d614897d3a6e3a7a04284f55868c",
+      "bytes": 20292,
+      "sha256": "3f21602cc25221e855c233a728fd2e0a565d495cc9d8bb797bbcdd6cd45ad947"
+    },
+    {
+      "path": "runtime/cabinet-role.mjs",
+      "previous_sha256": "1c4bc4ac2c8bfbef5f1bf085d6e2838778392448f8f7cf25d1c07b65d02dd3c3",
+      "bytes": 1163,
+      "sha256": "e895c140d0922cf4768a793be1c9c726d20748fa6d8d0410f402b3d55ba6189d"
+    },
+    {
+      "path": "runtime/owner-cabinet-read.mjs",
+      "previous_sha256": "195ccb1082ab785feb279bb8306b550353deeda6a0fed4351d8d523a5446627e",
+      "bytes": 6759,
+      "sha256": "717183c96e75a4781bda29e454da778370e4382f73d2fa616e0a9cb7e57462c2"
+    },
+    {
+      "path": "runtime/owner-staff.mjs",
+      "previous_sha256": null,
+      "bytes": 4693,
+      "sha256": "cdeef148582abc364783a7f01aa54672f259726c29d7d832b62a0290b2d7f856"
+    },
+    {
+      "path": "runtime/teacher-cabinet-api.mjs",
+      "previous_sha256": "dd3b6ca25f42c7f374fdb4c237af4b1735bec3e94664fe5db59632913286c9b2",
+      "bytes": 17870,
+      "sha256": "9d00555c1fa4d15154f61094ad256f3cfc09a1d6b08a4cee7cec48af03344d1f"
+    },
+    {
+      "path": "runtime/teacher-staging-store.mjs",
+      "previous_sha256": "7fdc5ddfcc26f93c1a0c8b29a28041641e2a73986800fc03850c8d6374249e41",
+      "bytes": 38543,
+      "sha256": "37b26870edd9b0d4fbcea7aee647433e62ede31d6e1878050d24d76c7b79eee9"
+    },
+    {
+      "path": "supabase/migrations/owner-staff/001_down.sql",
+      "previous_sha256": null,
+      "bytes": 2908,
+      "sha256": "1b94eaeaca6893be14ccb97614cd55caab3cd8b53eb32cddb60e31486b3b3bda"
+    },
+    {
+      "path": "supabase/migrations/owner-staff/001_up.sql",
+      "previous_sha256": null,
+      "bytes": 12464,
+      "sha256": "3a5c6fc27125a7f4f0f3c2baa5d6862893dc0c23fba2af128f2cc79d6a52cb5f"
+    },
+    {
+      "path": "supabase/migrations/owner-staff/README.md",
+      "previous_sha256": null,
+      "bytes": 1963,
+      "sha256": "199ec90263d8f3732d18fbe541aa7aa7ab17b4f0cde1408e2554e475e201632a"
+    },
+    {
+      "path": "tests/teacher-staging-pilot/owner-actions-native.test.mjs",
+      "previous_sha256": "bb1ed24cf4af376d235f33c6898fb6ad915264b50d07b2c949ece5e02a56e511",
+      "bytes": 8139,
+      "sha256": "be712a275f31458527f8b8e83a57ce32648e3dd48499ea6a22eeaa28ebf2c2ba"
+    },
+    {
+      "path": "tests/teacher-staging-pilot/owner-browser.test.mjs",
+      "previous_sha256": "1de6b9ea14c5ed166a39aab8e0d5fba2cb2d0395004aceb558cdb17f536274f1",
+      "bytes": 36606,
+      "sha256": "351028c68c7a936b577c6b73bec9a53531466f117e4a345ac5fa0cc88de7694e"
+    },
+    {
+      "path": "tests/teacher-staging-pilot/owner-staff-http.test.mjs",
+      "previous_sha256": null,
+      "bytes": 8528,
+      "sha256": "e0965b4e3fe9a30e3357eb87db86a86db29e19cd85f9fc90956d028a701b159c"
+    },
+    {
+      "path": "tests/teacher-staging-pilot/owner-staff-native.test.mjs",
+      "previous_sha256": null,
+      "bytes": 8832,
+      "sha256": "5d5de43295311c897ef91d6fd77f2ce2474ba5edac3728f1dcfaadc225406a81"
+    },
+    {
+      "path": "tools/generate-account-deletion-pins.mjs",
+      "previous_sha256": "652ae6edf9057d7c9d522e5485764d7e5937e02da6da86428f4977ff4da4d5c9",
+      "bytes": 9365,
+      "sha256": "e0d4eff3c94ac32d47f260a09e285dcc9a407945c60c7161df844d4354c403f7"
+    }
+  ]
+}

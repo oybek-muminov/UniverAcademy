@@ -48,7 +48,7 @@ export function cleanSnapshot(raw) {
     (h.actorName === null || text(h.actorName)) && (h.targetName === null || text(h.targetName)));
   // null: the subject list is not installed yet (adding subjects is then unavailable).
   const subjects = raw.subjects == null ? null : list(raw.subjects, 200).filter(s => s && subjectId(s.id) && text(s.title) && s.title.length <= 40);
-  return { serverNow: raw.serverNow, subjects, teachers, groups, students, tests, assignments, results, live, history };
+  return { serverNow: raw.serverNow, subjects, staffCommands: raw.staffCommands === true, teachers, groups, students, tests, assignments, results, live, history };
 }
 
 // One model object for the page: lookups plus derived figures.
@@ -68,7 +68,8 @@ export function buildModel(snap) {
   const assignmentsOf = gid => snap.assignments.filter(a => a.groupId === gid);
   const resultsOfTest = tid => snap.results.filter(r => A.get(r.assignmentId)?.testId === tid);
   const resultsOfStudent = sid => snap.results.filter(r => r.studentId === sid);
-  const teacherGroups = tid => activeGroups.filter(g => g.teacherIds.includes(tid) || g.teacherId === tid);
+  // Only groups the teacher still holds; a released group is without a teacher.
+  const teacherGroups = tid => activeGroups.filter(g => g.teacherIds.includes(tid));
   const teacherTests = tid => snap.tests.filter(t => t.teacherId === tid && !t.archived);
   return { snap, T, G, S, X, A, subjects, hue, now, isOpen, activeGroups, studentsOf, assignmentsOf, resultsOfTest, resultsOfStudent, teacherGroups, teacherTests };
 }

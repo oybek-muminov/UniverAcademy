@@ -8,11 +8,13 @@ import {query,need,needId,groupView,createDraft,saveDraft,publish,assign,preview
 import {dashboard,expireVisible,displayName} from './teacher-staging-dashboard.mjs';
 import {readOwnerGroups} from './owner-group-read.mjs';
 import {addSubject,subjectsInstalled} from './owner-subjects.mjs';
+import {openAssignmentIn,ownerStaffActions,ownerStaffCommand} from './owner-staff.mjs';
 import {readOwnerSnapshot} from './owner-cabinet-read.mjs';
 const hash=s=>createHash('sha256').update(s).digest('hex');
 const actions={teacher:new Set(['dashboard','previewText','availableStudents','createGroup','addMember','removeMember','createInvite','sendInvite','importTest','readDraft','updateDraft','appendMatching','removeMatching','publishMatching','assignMatching','previewTest','publishTest','assignTest','deleteGroup','deleteTest','readMedia','putMedia','requestAccountDeletion']),
  student:new Set(['dashboard','acceptInvite','startAttempt','saveAnswer','submitAttempt','resumeAttempt','readMedia']),admin:new Set(['dashboard','approveGroup']),owner:new Set(['dashboard','ownerGroups','ownerSnapshot','ownerQuestions','readMedia','findStudent','assignTeacher','addSubject',
-  'assignTest','addMember','removeMember','moveMember','deleteGroup','deleteTest','approveGroup'])};
+  'assignTest','addMember','removeMember','moveMember','deleteGroup','deleteTest','approveGroup',
+  'setStudentAccess','releaseTeacher','removeTeacher','changeTeacherSubject'])};
 // Owner commands carried out through the group's or test's own teacher; the receipt and history name the Owner.
 const ownerVia=new Set(['assignTest','addMember','removeMember','moveMember','deleteGroup','deleteTest','approveGroup']);
 const attemptActions=new Set(['startAttempt','saveAnswer','submitAttempt','resumeAttempt']);
@@ -370,7 +372,13 @@ async function teacherOf(tx,sql,id){
   const {teacher_id}=need(await query(tx,sql,[needId(id)]));
   try{return await actorFor(tx,{personId:teacher_id,role:'teacher'});}catch{fail('TEACHER_UNAVAILABLE',409);}
 }
-const groupTeacher=(tx,id)=>teacherOf(tx,'SELECT teacher_id FROM ua_cabinet.group_requests WHERE id=$1',id);
+// A group's teacher acts for the Owner only while still holding the group (not released from it).
+async function groupTeacher(tx,id,{inGroup=true}={}){
+  const teacher=await teacherOf(tx,'SELECT teacher_id FROM ua_cabinet.group_requests WHERE id=$1',id);
+  if(inGroup&&!(await query(tx,'SELECT 1 FROM ua_private.staff_group_scope WHERE person_id=$1 AND group_id=$2 AND revoked_at_ms IS NULL',[teacher.personId,id])).length)
+    fail('GROUP_WITHOUT_TEACHER',409);
+  return teacher;
+}
 // The database's delete rules recognise only the acting teacher, so a removal runs under that teacher's identity.
 const actAs=(tx,personId)=>query(tx,"SELECT set_config('ua.person_id',$1,true)",[personId]);
 async function ownerAct(tx,owner,action,input,receiptKey,payload){
@@ -383,11 +391,18 @@ async function ownerAct(tx,owner,action,input,receiptKey,payload){
     response=await effect(tx,owner,action,input,null,g);
   }else if(action==='moveMember'){
     if(needId(input.groupId)===needId(input.toGroupId))fail('VALIDATION_ERROR',422);
-    const from=await groupTeacher(tx,input.groupId),to=await groupTeacher(tx,input.toGroupId);
-    const source=await authorizeResource(tx,from,'removeMember',input);
+    // Leaving needs no teacher (a group may be without one); joining needs the target group's teacher.
+    const source=await group(tx,input.groupId,owner,{requireActive:false});
+    // Owner rule: a student does not leave a group while it has an open test (teachers keep their own rule).
+    if(await openAssignmentIn(tx,[source.id]))fail('GROUP_HAS_OPEN_TEST',409);
+    const to=await groupTeacher(tx,input.toGroupId);
     const target=await authorizeResource(tx,to,'addMember',{groupId:input.toGroupId});
     await unenroll(tx,source,input.univeracademy_id);
     response={...await effect(tx,to,'addMember',input,null,target),fromGroupId:source.id};
+  }else if(action==='removeMember'){
+    const g=await group(tx,input.groupId,owner,{requireActive:false});
+    if(await openAssignmentIn(tx,[g.id]))fail('GROUP_HAS_OPEN_TEST',409);
+    response=await unenroll(tx,g,input.univeracademy_id);
   }else if(action==='deleteTest'){
     const teacher=await teacherOf(tx,'SELECT teacher_id FROM ua_cabinet.test_owners WHERE version_id=$1',input.testId);
     const row=await lockRetireTest(tx,teacher,input.testId);
@@ -398,8 +413,9 @@ async function ownerAct(tx,owner,action,input,receiptKey,payload){
     response=await effect(tx,teacher,action,input,null,row);
     await actAs(tx,owner.personId);
   }else{
-    const teacher=await groupTeacher(tx,input.groupId);
-    const g=await authorizeResource(tx,teacher,action,input);
+    // Deleting runs under the group's creator even after a release; the database's delete rule names that teacher.
+    const teacher=await groupTeacher(tx,input.groupId,{inGroup:action!=='deleteGroup'});
+    const g=action==='deleteGroup'?await group(tx,input.groupId,owner,{requireActive:false}):await authorizeResource(tx,teacher,action,input);
     if(action==='assignTest')await requireOwnedTest(tx,teacher,input.testId,{ordinaryOnly:true});
     if(action==='deleteGroup'){
       // The Owner removes only a group with no students and no open test.
@@ -478,6 +494,7 @@ export async function runStagingPilot(tx,identity,action,input={},key,mixedDraft
   const receiptKey=actor.personId+'/staging/'+action+'/'+hash(key),payload=hash(canonical(input));
   if(action==='assignTeacher')return assignTeacher(tx,actor,input,receiptKey,payload);
   if(action==='addSubject')return addSubject(tx,actor,input,receiptKey,payload);
+  if(actor.role==='owner'&&ownerStaffActions.has(action))return ownerStaffCommand(tx,actor,action,input,receiptKey,payload);
   if(actor.role==='owner'&&ownerVia.has(action))return ownerAct(tx,actor,action,input,receiptKey,payload);
   const retireRow=action==='deleteTest'?await lockRetireTest(tx,actor,input.testId):null;
   if(action==='deleteGroup'||action==='deleteTest'){

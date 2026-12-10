@@ -8,7 +8,7 @@ const imageLimit = 8 * 1024 * 1024;
 const fail = (message = 'Kabinetdan ma’lumot olib bo‘lmadi.', info = {}) => Object.assign(new Error(message), info);
 export const uuid = value => typeof value === 'string' && /^[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}$/i.test(value);
 export const validGroupRevision = value => typeof value === 'string' && /^(0|[1-9][0-9]{0,15})$/.test(value) && Number.isSafeInteger(Number(value));
-const commandNames = new Set(['findStudent', 'assignTeacher', 'addSubject', 'assignTest', 'addMember', 'removeMember', 'moveMember', 'deleteGroup', 'deleteTest', 'approveGroup']);
+const commandNames = new Set(['findStudent', 'assignTeacher', 'addSubject', 'assignTest', 'addMember', 'removeMember', 'moveMember', 'deleteGroup', 'deleteTest', 'approveGroup', 'setStudentAccess', 'releaseTeacher', 'removeTeacher', 'changeTeacherSubject']);
 
 export function createOwnerTransport({ origin, expected, identity, getCurrentClerkToken, fetch: send, signal, onDenied }) {
   if (typeof getCurrentClerkToken !== 'function' || !expected?.generation || !expected.userId ||
@@ -85,6 +85,10 @@ export function createOwnerTransport({ origin, expected, identity, getCurrentCle
       return command('addSubject', {subjectId:'math',title:'Matematika'}, key);
     },
     createSubject: (title, key) => command('addSubject', { title }, key),
+    setStudentAccess: (studentId, enabled, key) => command('setStudentAccess', { studentId: groupId(studentId), enabled: enabled === true }, key),
+    releaseTeacher: (id, key) => command('releaseTeacher', { groupId: groupId(id) }, key),
+    removeTeacher: (teacherId, key) => command('removeTeacher', { teacherId: groupId(teacherId) }, key),
+    changeTeacherSubject: (teacherId, subjectId, key) => command('changeTeacherSubject', { teacherId: groupId(teacherId), subjectId }, key),
     addMember: (id, cabinetId, key) => command('addMember', { groupId: groupId(id), univeracademy_id: cabinetId }, key),
     removeMember: (id, cabinetId, key) => command('removeMember', { groupId: groupId(id), univeracademy_id: cabinetId }, key),
     moveMember: (id, to, cabinetId, key) => command('moveMember', { groupId: groupId(id), toGroupId: groupId(to), univeracademy_id: cabinetId }, key),

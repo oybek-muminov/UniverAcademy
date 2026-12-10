@@ -57,7 +57,7 @@ function pilot() {
   const open = { id: id(), groupId: group.id, testId: test.id, opensAt: now - 864e5, closesAt: now + 4 * 864e5, cancelled: false };
   return { teacher, group, pending, inGroup, free, test, open, snapshot: { serverNow: now, teachers: [teacher], groups: [group, pending], students: [inGroup, free], tests: [test],
     assignments: [open], results: [{ assignmentId: open.id, studentId: inGroup.id, percentage: 84, completedAt: now - 2 * 864e5 }], live: [],
-    history: [{ atMs: now - 8 * 864e5, action: 'assignTeacher', actorId: id(), targetId: teacher.id, actorName: 'Loyiha egasi', targetName: teacher.name }] } };
+    history: [{ atMs: now - 8 * 864e5, action: 'assignTeacher', actorId: id(), targetId: teacher.id, actorName: 'Loyiha egasi', targetName: teacher.name }], staffCommands: true } };
 }
 function server({ data = pilot().snapshot, dashboard = {}, assign, questions, commands = {} } = {}) {
   let snapshot = data;
@@ -373,6 +373,7 @@ test('adding a student to a group sends one addMember with a key, then reloads w
 test('moving a student lists only the other active groups and sends moveMember', async t => {
   const p = pilot(), other = { ...p.group, id: id(), name: 'Boshqa guruh' }, sent = [];
   p.snapshot.groups.push(other);
+  p.open.closesAt = now - 1000; // the group's test is closed, so the student may leave
   const s = setup(t, { answer: server({ data: p.snapshot, commands: { moveMember: body => { sent.push(body); return { id: other.id, fromGroupId: p.group.id }; } } }) });
   await openPage(s, '#oquvchi-' + p.inGroup.id, /Boshqa guruhga o‘tkazish/);
   press(s, 'Boshqa guruhga o‘tkazish');
@@ -455,4 +456,62 @@ test('with an empty subject list, appointing asks to add a subject first and sen
   await s.until(() => /Avval “Fanlar” bo‘limida fan qo‘shing/.test(s.host.textContent));
   assert.equal(buttons(s).find(b => b.textContent === 'Davom etish').disabled, true);
   assert.equal(s.calls.length, 2);
+});
+
+test('while the group has an open test, the Owner sees a warning instead of move and remove', async t => {
+  const p = pilot();
+  const s = setup(t, { answer: server({ data: p.snapshot }) });
+  await openPage(s, '#oquvchi-' + p.inGroup.id, /ochiq test bor/);
+  for (const name of ['Boshqa guruhga o‘tkazish', 'Guruhdan chiqarish']) assert(!buttons(s).some(b => b.textContent === name));
+  assert(buttons(s).some(b => b.textContent === 'Kirishni to‘xtatish'));
+  go(s, '#guruh-' + p.group.id); await s.until(() => /O‘quvchi qo‘shish/.test(s.host.textContent)); await settle();
+  assert(!buttons(s).some(b => b.textContent === 'Ustozni bo‘shatish'));
+});
+test('the Owner stops a student’s access, releases a teacher and removes the teacher role, each after a confirmation', async t => {
+  const p = pilot(), sent = [];
+  p.open.closesAt = now - 1000;
+  const record = name => body => { sent.push([name, body]); return { id: body.studentId ?? body.teacherId ?? id() }; };
+  const s = setup(t, { answer: server({ data: p.snapshot, commands: { setStudentAccess: record('access'), releaseTeacher: record('release'), removeTeacher: record('remove') } }) });
+  await openPage(s, '#oquvchi-' + p.free.id, /Kirishni to‘xtatish/);
+  press(s, 'Kirishni to‘xtatish'); assert.equal(sent.length, 0); inSheet(s, 'Tasdiqlash');
+  await s.until(() => sent.length === 1);
+  go(s, '#guruh-' + p.group.id); await s.until(() => buttons(s).some(b => b.textContent === 'Ustozni bo‘shatish')); await settle();
+  press(s, 'Ustozni bo‘shatish'); inSheet(s, 'Tasdiqlash');
+  await s.until(() => sent.length === 2);
+  go(s, '#ustoz-' + p.teacher.id); await s.until(() => buttons(s).some(b => b.textContent === 'Ustozlikdan olish')); await settle();
+  assert(!buttons(s).some(b => b.textContent === 'Fanini o‘zgartirish'), 'a teacher with a group keeps the subject');
+  press(s, 'Ustozlikdan olish');
+  assert.match(s.host.querySelector('.sheet').textContent, /ortga qaytarib bo‘lmaydi/);
+  inSheet(s, 'Tasdiqlash');
+  await s.until(() => sent.length === 3);
+  assert.deepEqual(sent, [['access', { studentId: p.free.id, enabled: false }], ['release', { groupId: p.group.id }], ['remove', { teacherId: p.teacher.id }]]);
+});
+test('a group without a teacher offers neither students nor tests', async t => {
+  const p = pilot(); p.group.teacherIds = []; p.open.closesAt = now - 1000;
+  const s = setup(t, { answer: server({ data: p.snapshot }) });
+  await openPage(s, '#guruh-' + p.group.id, /Guruh ustozsiz/);
+  for (const name of ['O‘quvchi qo‘shish', 'Test berish', 'Ustozni bo‘shatish']) assert(!buttons(s).some(b => b.textContent === name));
+});
+test('a teacher without groups can move to another listed subject after a confirmation', async t => {
+  const p = pilot(), sent = [];
+  p.group.teacherIds = []; p.snapshot.groups = [p.group];
+  p.snapshot.subjects = [{ id: 'physics', title: 'Fizika', createdAt: 1 }, { id: 'math', title: 'Matematika', createdAt: 2 }];
+  const s = setup(t, { answer: server({ data: p.snapshot, commands: { changeTeacherSubject: body => { sent.push(body); return { id: body.teacherId, subjectId: body.subjectId }; } } }) });
+  await openPage(s, '#ustoz-' + p.teacher.id, /Fanini o‘zgartirish/);
+  press(s, 'Fanini o‘zgartirish');
+  await s.until(() => s.host.querySelector('.sheet'));
+  assert.doesNotMatch(s.host.querySelector('.sheet').textContent, /Fizika\s*Tanlash/);
+  inSheet(s, 'Tanlash');
+  assert.match(s.host.querySelector('.sheet').textContent, /Fizika → Matematika/);
+  inSheet(s, 'Tasdiqlash');
+  await s.until(() => sent.length === 1);
+  assert.deepEqual(sent[0], { teacherId: p.teacher.id, subjectId: 'math' });
+});
+test('without the owner-staff commands installed, their buttons are left out', async t => {
+  const p = pilot(); p.snapshot.staffCommands = false; p.open.closesAt = now - 1000;
+  const s = setup(t, { answer: server({ data: p.snapshot }) });
+  await openPage(s, '#ustoz-' + p.teacher.id, /Madina Yusupova/);
+  assert(!buttons(s).some(b => ['Ustozlikdan olish', 'Fanini o‘zgartirish'].includes(b.textContent)));
+  go(s, '#oquvchi-' + p.free.id); await s.until(() => /Ustoz qilib tayinlash/.test(s.host.textContent));
+  assert(!buttons(s).some(b => b.textContent === 'Kirishni to‘xtatish'));
 });
