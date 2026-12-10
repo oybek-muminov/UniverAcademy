@@ -18,8 +18,12 @@ export function ownerGroupsQuery(url,method){
 const ownerQuestionsPath='/api/v1/owner/pilot/questions';
 const ownerQuestions=new RegExp('^\\?testId=('+uuid+')$');
 export const ownerQuestionsTest=url=>url.pathname===ownerQuestionsPath?ownerQuestions.exec(url.search)?.[1]??null:null;
+const ownerTelegramPath='/api/v1/owner/pilot/telegram';
+const ownerTelegram=new RegExp('^\\?personId=('+uuid+')$');
+export const ownerTelegramPerson=url=>url.pathname===ownerTelegramPath?ownerTelegram.exec(url.search)?.[1]??null:null;
 export function cabinetQueryAllowed(url,method){
   if(url.pathname===ownerGroupsPath)return ownerGroupsQuery(url,method)!==null;
   if(url.pathname===ownerQuestionsPath)return ['GET','OPTIONS'].includes(method)&&(method==='OPTIONS'||ownerQuestionsTest(url)!==null);
+  if(url.pathname===ownerTelegramPath)return ['GET','OPTIONS'].includes(method)&&(method==='OPTIONS'||ownerTelegramPerson(url)!==null);
   return !url.search||(method==='GET'&&directoryPath.test(url.pathname)&&validStudentDirectorySearch(url.search));
 }

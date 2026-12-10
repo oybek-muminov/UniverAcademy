@@ -67,6 +67,7 @@ export function createOwnerTransport({ origin, expected, identity, getCurrentCle
   return {
     dashboard: () => request('dashboard', { method: 'GET' }),
     snapshot: () => request('snapshot', { method: 'GET', max: snapshotLimit }),
+    telegram: personId => request('telegram?personId=' + groupId(personId), { method: 'GET' }),
     questions: testId => request('questions?testId=' + groupId(testId), { method: 'GET', max: snapshotLimit }),
     image: mediaId => request('media/' + groupId(mediaId), { method: 'GET', max: imageLimit, image: true }),
     groups: (after = null) => request(after === null ? 'groups' : 'groups?after=' + groupId(after), { method: 'GET' }),

@@ -13,7 +13,7 @@ const numberAt=path=>`CASE WHEN jsonb_typeof(${path})='number' THEN (${path}#>>'
 const whole=value=>{const n=Number(value);return value!==null&&value!==undefined&&Number.isSafeInteger(n)?n:null;};
 const rows=async(tx,text,values=[])=>(await tx.client.query({text,values})).rows;
 
-export async function readOwnerSnapshot(tx){
+export async function readOwnerSnapshot(tx,actorId=null){
   const L=ownerSnapshotLimits;
   // The archive table belongs to a later migration; without it no test is archived.
   const archived=await archivedFilter(tx,'v')?'EXISTS(SELECT 1 FROM ua_cabinet.test_archive x WHERE x.version_id=v.id)':'false';
@@ -60,14 +60,22 @@ export async function readOwnerSnapshot(tx){
         (SELECT r.name FROM ua_cabinet.group_requests r WHERE r.id=e.target_id),
         (SELECT d.title FROM ua_private.test_versions v JOIN ua_private.demos d ON d.id=v.demo_id WHERE v.id=e.target_id)) AS "targetName"
     FROM ua_private.staff_audit e ORDER BY e.at_ms DESC,e.command_key DESC LIMIT $1`,[L.history]);
+  // First and last sign-in per person (owner-entry-times); without that function the times stay unknown.
+  const entries=new Map();
+  const entryTimes=actorId!==null&&(await rows(tx,"SELECT to_regprocedure('ua_cabinet.owner_entry_times(uuid)') IS NOT NULL AS ok"))[0].ok;
+  if(entryTimes)
+    for(const e of await rows(tx,'SELECT person_id,first_ms::text,last_ms::text FROM ua_cabinet.owner_entry_times($1)',[actorId]))
+      entries.set(e.person_id,{firstEntryAt:whole(e.first_ms),lastEntryAt:whole(e.last_ms)});
+  const withEntries=p=>({...p,...(entries.get(p.id)??{firstEntryAt:null,lastEntryAt:null})});
   return {
     serverNow:tx.now,
+    entryTimes,
     subjects:await subjectCatalog(tx),
     // Whether the owner-staff commands are installed (otherwise the page leaves their buttons out).
     staffCommands:(await rows(tx,"SELECT to_regprocedure('ua_cabinet.owner_remove_teacher(uuid,uuid)') IS NOT NULL AS ok"))[0].ok,
-    teachers:teachers.map(t=>({...t,since:whole(t.since)})),
+    teachers:teachers.map(t=>withEntries({...t,since:whole(t.since)})),
     groups:groups.map(g=>({...g,createdAt:whole(g.createdAt)})),
-    students,
+    students:students.map(withEntries),
     tests:tests.map(t=>({...t,questionCount:whole(t.questionCount)??0,createdAt:whole(t.createdAt)})),
     assignments:assignments.map(a=>({...a,opensAt:whole(a.opensAt),closesAt:whole(a.closesAt)})),
     results:results.map(({exact_result,...r})=>({...r,percentage:Number(candidateHalfUp2(decodeRatio(exact_result.percentage))),completedAt:whole(r.completedAt)})),
