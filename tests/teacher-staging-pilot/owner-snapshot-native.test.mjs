@@ -97,6 +97,7 @@ test('Owner snapshot reads the whole pilot through the restricted role and write
     const actions=s.history.map(h=>h.action);
     for(const action of ['createGroup','addMember','importTest','publishTest','assignTest'])assert.ok(actions.includes(action),action);
     assert.ok(s.history.some(h=>h.action==='addMember'&&h.targetName==='11-A'));
+    assert.ok(s.history.some(h=>h.action==='assignTest'&&h.actorId===source.id&&h.targetId===assignment.id));
     // Never the answers, the correct options or the question text.
     assert.doesNotMatch(JSON.stringify(s),/correct|2\+2|optionId/);
   });

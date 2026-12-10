@@ -53,7 +53,7 @@ export async function readOwnerSnapshot(tx){
     WHERE t.body->>'status'='in_progress' AND jsonb_typeof(t.body->'deadlineAt')='number'
       AND (t.body->>'deadlineAt')::numeric>extract(epoch FROM clock_timestamp())*1000
     ORDER BY t.id LIMIT $1`,[L.results]);
-  const history=await rows(tx,`SELECT e.at_ms::text AS "atMs",e.action,
+  const history=await rows(tx,`SELECT e.at_ms::text AS "atMs",e.action,e.actor_id AS "actorId",e.target_id AS "targetId",
       (SELECT ${name} FROM ua_private.people_registration p WHERE p.id=e.actor_id) AS "actorName",
       COALESCE((SELECT ${name} FROM ua_private.people_registration p WHERE p.id=e.target_id),
         (SELECT r.name FROM ua_cabinet.group_requests r WHERE r.id=e.target_id),

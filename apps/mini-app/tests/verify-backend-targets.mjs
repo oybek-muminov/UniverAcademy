@@ -830,6 +830,8 @@ const STUDENT_CABINET_B_SHA256 = '5858037aceb404d32bdd5dd3737414ff299594ac09ef10
 applySourceTransition('student-cabinet-b-overlay.json', STUDENT_CABINET_B_SHA256, '6855cefb9f2799289e0d18e72a9d9be4e5ec9e49', 'STUDENT_CABINET_B');
 const AUDIT_ANSWERS_SHA256 = 'd5c130da9e74101cfaa12ee0be8546f11095bbb9e94f8c7ae9a3361526e4266e';
 applySourceTransition('audit-answers-overlay.json', AUDIT_ANSWERS_SHA256, 'cddbd4ce67c81927511a7bb7b6c9c04a083257fd', 'AUDIT_ANSWERS');
+const OWNER_CABINET_V2_SHA256 = '4724792f273fb34016790cb64946eabfacdc4294fee1ad4f472786450353de46';
+applySourceTransition('owner-cabinet-v2-overlay.json', OWNER_CABINET_V2_SHA256, '16464f9ed59431d4d7c9197995371892b43e8164', 'OWNER_CABINET_V2');
 for (const file of selected.values()) {
   const bytes = readTarget(file.path);
   if (currentRuntimePaths.includes(file.path)) {

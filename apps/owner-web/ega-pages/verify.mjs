@@ -6,7 +6,7 @@ const output = new URL('../../mini-app/dist-owner-entrance/', import.meta.url);
 const {default:worker} = await import(new URL('_worker.js/index.js', output));
 const rules = JSON.parse(await readFile(new URL('_routes.json', output), 'utf8'));
 assert.equal(rules.version, 1);
-// The only route family this site forwards: the Owner's own surface. The shared route table admits dashboard and group reads
+// The only route family this site forwards: the Owner's own surface. The shared route table admits dashboard, snapshot and group reads
 // and the two Owner commands. Every other path is refused before the gateway.
 assert.deepEqual([...rules.include], ['/api/v1/owner/pilot/*']);
 assert.deepEqual(rules.exclude, []);
@@ -34,6 +34,10 @@ for (const name of ['findStudent','assignTeacher']) {
   const sent = received.at(-1); assert.equal(sent.method,'POST'); assert.equal(sent.url,origin+commandPath(name));
   assert.equal(sent.headers.get('idempotency-key'),'k-'+name); assert.equal(await sent.text(),'{"univeracademy_id":"0101000041"}');
 }
+// The read-only whole-cabinet snapshot crosses the same binding, as a plain GET with no query.
+const snapshotPath='/api/v1/owner/pilot/snapshot';
+const snap=await worker.fetch(new Request(origin+snapshotPath,{headers:{authorization:'Bearer fixture',origin}}),env,context);
+assert.equal(snap.status,200); assert.equal(snap.headers.get('cache-control'),'no-store'); assert.equal(received.at(-1).url,origin+snapshotPath);
 const groupsPath='/api/v1/owner/pilot/groups', gid='00000000-0000-4000-8000-000000000000';
 const defaultOff=await worker.fetch(new Request(origin+groupsPath,{headers:{authorization:'Bearer fixture',origin}}),env,context);
 assert.equal(defaultOff.status,404);
@@ -52,6 +56,9 @@ for (const suffix of ['', '?after='+gid, '?groupId='+gid, '?groupId='+gid+'&revi
 const accepted = received.length;
 // Anything but the Owner's own surface on the Owner origin is refused, and never reaches the service.
 const refused = [
+  [new Request(origin+snapshotPath,{method:'POST',headers:{authorization:'Bearer fixture',origin}}),404],
+  [new Request(origin+snapshotPath+'?all=1',{headers:{authorization:'Bearer fixture',origin}}),404],
+  [new Request(ustoz+snapshotPath,{headers:{authorization:'Bearer fixture'}}),404],
   [new Request(origin+groupsPath,{method:'POST'}),404],
   [new Request(origin+groupsPath+'?groupId=x'),404],
   [new Request(origin+groupsPath+'?groupId='+gid+'&after='+gid),404],
@@ -74,4 +81,4 @@ assert.equal((await worker.fetch(new Request(origin+path),{...env,UA_CABINET_RUN
 assert.equal((await worker.fetch(new Request(origin+path),{...env,UA_CABINET_OWNER_ORIGIN:undefined},context)).status,503);
 assert.equal((await worker.fetch(new Request(origin+path),{...env,UA_CABINET_API:undefined},context)).status,503);
 assert.equal(received.length,accepted);
-writeSync(1, 'Compiled Ega Pages worker verified. Only Owner dashboard, group reads and appointment commands reach the Owner gateway; every other path is refused or uses ASSETS.\n');
+writeSync(1, 'Compiled Ega Pages worker verified. Only Owner dashboard, snapshot and group reads and appointment commands reach the Owner gateway; every other path is refused or uses ASSETS.\n');

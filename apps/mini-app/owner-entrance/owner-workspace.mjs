@@ -1,10 +1,16 @@
-import { createOwnerMathCatalogPanel } from './owner-subject-panel.mjs';
-import { createOwnerTransport, uuid, validGroupRevision } from './owner-transport.mjs';
+import { createOwnerTransport, uuid } from './owner-transport.mjs';
 import { ownerTitle } from './owner-route.mjs';
+import { BUCKETS, GOOD, average, buildModel, bucketOf, cleanSnapshot, distribution, goodShare, overview, page, subjectName } from './owner-model.mjs';
 
+// The Owner's page: a left section list and one working area. Every screen is drawn from a fresh server answer
+// for exactly this signed-in session; a changed session, a denial or a wrong answer replaces the page with a closed notice.
+// All server text goes in through text nodes — never as HTML.
 
-const subjectNames = { physics: 'Fizika' };
-const cabinetId = value => typeof value === 'string' && /^[0-9]{10}$/.test(value);
+const MON = ['yanvar', 'fevral', 'mart', 'aprel', 'may', 'iyun', 'iyul', 'avgust', 'sentabr', 'oktabr', 'noyabr', 'dekabr'];
+const tz = ms => new Date(ms + 5 * 36e5), p2 = n => String(n).padStart(2, '0');
+const day = ms => { if (ms === null) return '—'; const d = tz(ms); return d.getUTCDate() + '-' + MON[d.getUTCMonth()]; };
+const full = ms => { if (ms === null) return '—'; const d = tz(ms); return `${d.getUTCDate()}-${MON[d.getUTCMonth()]} ${d.getUTCFullYear()}, ${p2(d.getUTCHours())}:${p2(d.getUTCMinutes())}`; };
+const col = hue => `oklch(0.58 0.15 ${hue})`;
 const reasons = {
   not_student: 'Bu odam o‘quvchi emas (allaqachon xodim).',
   incomplete: 'Bu o‘quvchi ro‘yxatdan o‘tishni tugatmagan.',
@@ -12,38 +18,49 @@ const reasons = {
 };
 const faultTexts = {
   TARGET_NOT_STUDENT: 'Bu odam o‘quvchi emas, shuning uchun ustoz qilib bo‘lmaydi.',
-  TARGET_INCOMPLETE: reasons.incomplete,
-  TARGET_IN_GROUP: reasons.in_group,
-  NOT_FOUND: 'Bunday ID topilmadi.',
-  TEACHER_APPOINTMENT_UNAVAILABLE: 'Ustoz tayinlash hozir mavjud emas.',
+  TARGET_INCOMPLETE: reasons.incomplete, TARGET_IN_GROUP: reasons.in_group,
+  NOT_FOUND: 'Bunday ID topilmadi.', TEACHER_APPOINTMENT_UNAVAILABLE: 'Ustoz tayinlash hozir mavjud emas.',
 };
-const historyTime = new Intl.DateTimeFormat('uz-Latn-UZ',{dateStyle:'short',timeStyle:'short',timeZone:'Asia/Tashkent'});
-const nonnegativeInteger = value => Number.isSafeInteger(value) && value >= 0;
-const overviewLabels = {
-  activeTeachers: 'Faol ustozlar', activeStudents: 'Faol o‘quvchilar', activeGroups: 'Faol guruhlar',
-  openAssignments: 'Hozir ochiq topshiriqlar', submittedLast7Days: 'So‘nggi 7 kundagi topshirishlar',
-  pendingGroups: 'Tasdiq kutayotgan guruhlar', groupsWithoutUpcomingAssignment: 'Ochiq yoki rejalangan topshirig‘i yo‘q faol guruhlar',
+const ACTIONS = {
+  assignTeacher: 'Ustoz tayinlandi', createGroup: 'Guruh yaratildi', approveGroup: 'Guruh tasdiqlandi', addMember: 'Guruhga o‘quvchi qo‘shildi',
+  removeMember: 'Guruhdan o‘quvchi chiqarildi', deleteGroup: 'Guruh o‘chirildi', importTest: 'Test yuklandi', updateDraft: 'Test tahrirlandi',
+  publishTest: 'Test nashr qilindi', assignTest: 'Test guruhga berildi', deleteTest: 'Test o‘chirildi', createInvite: 'Taklifnoma yaratildi',
+  sendInvite: 'Taklifnoma yuborildi', requestAccountDeletion: 'Hisobni o‘chirish so‘raldi',
 };
-// Only well-formed teachers from the server are shown; anything else is dropped, never displayed as text of unknown shape.
-const cleanTeachers = list => (Array.isArray(list) ? list : []).filter(t => t && typeof t.name === 'string' && t.name.trim() && cabinetId(t.univeracademy_id) &&
-  Array.isArray(t.subjects) && t.subjects.every(x => typeof x === 'string')).slice(0, 200);
+const SECTIONS = [
+  ['holat', 'Univer Academy'], ['fanlar', 'Fanlar'], ['adminlar', 'Adminlar'], ['oqituvchilar', 'O‘qituvchilar'],
+  ['guruhlar', 'Guruhlar'], ['oquvchilar', 'O‘quvchilar'], ['testlar', 'Testlar'], ['sorovlar', 'So‘rovlar'],
+];
+const DETAIL = { fan: 'fanlar', ustoz: 'oqituvchilar', guruh: 'guruhlar', oquvchi: 'oquvchilar', test: 'testlar' };
 
-// The Owner's page. Every screen is rebuilt from a fresh server answer for exactly this signed-in session;
-// a changed session, a denial or a wrong answer replaces the page with a closed notice.
 export function mountOwnerCabinet(host, options) {
-  const doc = host.ownerDocument, win = doc.defaultView;
+  const doc = host.ownerDocument;
   const expected = options.identity.current();
   let controller, boundPerson = null, disposed = false, notice = '';
   const sameIdentity = () => {
     const now = options.identity.current();
     return expected && now && now.userId === expected.userId && now.generation === expected.generation;
   };
-  const button = (name, click) => { const node = doc.createElement('button'); node.type = 'button'; node.textContent = name; node.onclick = click; return node; };
+
+  // h('tag.class', {attrs}, ...children): strings become text nodes; on* are listeners; --x are CSS variables.
+  function h(spec, props, ...children) {
+    const [tag, ...classes] = spec.split('.');
+    const node = doc.createElement(tag || 'div');
+    if (classes.length) node.className = classes.join(' ');
+    for (const [k, v] of Object.entries(props ?? {})) {
+      if (v === undefined || v === null || v === false) continue;
+      if (k.startsWith('on')) node.addEventListener(k.slice(2), v);
+      else if (k.startsWith('--')) node.style.setProperty(k, v);
+      else if (k === 'class') node.className += (node.className ? ' ' : '') + v;
+      else node.setAttribute(k, v === true ? '' : String(v));
+    }
+    for (const c of children.flat(Infinity)) if (c !== null && c !== undefined && c !== false) node.append(c instanceof doc.defaultView.Node ? c : String(c));
+    return node;
+  }
+  const button = (name, click, cls = '', props = {}) => h('button.btn' + (cls ? '.' + cls : ''), { type: 'button', onclick: click, ...props }, name);
   function clear() { controller?.abort(); controller = null; host.replaceChildren(); }
   function panel(text, actions = []) {
-    const section = doc.createElement('section'); section.className = 'status-card';
-    const body = doc.createElement('p'); body.setAttribute('role', 'status'); body.textContent = text;
-    section.append(body, ...actions); host.replaceChildren(section);
+    host.replaceChildren(h('section.status-card', null, h('p', { role: 'status' }, text), ...actions));
   }
   async function signout() {
     clear();
@@ -51,248 +68,430 @@ export function mountOwnerCabinet(host, options) {
     catch { if (!disposed && sameIdentity()) panel('Chiqishni yakunlab bo‘lmadi.', [button('Qayta urinish', signout)]); }
   }
 
-  // One screen from one fresh server answer: who is signed in, the Teachers made so far, and how to make a new one.
-  function render(data, port, signal, flash) {
-    const element = (tag, text, className) => { const node = doc.createElement(tag); if (text !== undefined) node.textContent = text; if (className) node.className = className; return node; };
-    const section = element('section', undefined, 'status-card owner-workspace');
-    const header = element('header', undefined, 'owner-header');
-    header.append(element('p', 'UNIVERACADEMY', 'owner-brand'), element('h1', ownerTitle), element('p', data.name));
-    section.append(header);
-    if (flash) { const done = element('p', flash); done.setAttribute('role', 'status'); section.append(done); }
-    const counters = Object.entries(overviewLabels);
-    if (data.overview && counters.every(([key]) => nonnegativeInteger(data.overview[key]))) {
-      section.append(element('h2', 'Umumiy holat'));
-      for (const [start, end] of [[0, 5], [5, counters.length]]) {
-        if (start) section.append(element('h3', 'E’tibor kerak'));
-        const summary = element('dl', undefined, 'owner-metrics');
-        for (const [key, label] of counters.slice(start, end)) {
-          const metric = element('div', undefined, 'owner-metric');
-          metric.append(element('dt', label), element('dd', String(data.overview[key])));
-          summary.append(metric);
-        }
-        section.append(summary);
-      }
-    }
-    const teachers = cleanTeachers(data.teachers);
-    section.append(element('h2', 'Ustozlar'));
-    if (!teachers.length) section.append(element('p', 'Hozircha ustoz yo‘q.'));
-    else {
-      const list = element('ul');
-      for (const t of teachers) list.append(element('li', t.name + ' · ID ' + t.univeracademy_id + (t.subjects.length ? ' · ' + t.subjects.map(x => subjectNames[x] ?? x).join(', ') : '') + (nonnegativeInteger(t.activeGroupCount) ? ' · Faol guruhlar: ' + t.activeGroupCount : '')));
-      section.append(list);
-    }
-    if (Array.isArray(data.appointmentHistory)) {
-      section.append(element('h2', 'Ustoz tayinlash tarixi'));
-      const events = data.appointmentHistory.slice(0, 12).filter(x => x && nonnegativeInteger(x.atMs) &&
-        x.atMs <= 253402300799999 && typeof x.actorName === 'string' && typeof x.targetName === 'string');
-      if (!events.length) section.append(element('p', 'Hozircha tayinlash qayd etilmagan.'));
-      else {
-        const log = element('dl');
-        for (const event of events) log.append(element('dt', historyTime.format(event.atMs)),
-          element('dd', (event.actorName.trim() || 'Ega') + ': ' + (event.targetName.trim() || 'Hisob mavjud emas')));
-        section.append(log);
-      }
-    }
-    if (Array.isArray(data.accountRequestHistory)) {
-      const requests = element('section');
-      requests.append(element('h2', 'Hisobni o‘chirish so‘rovlari'));
-      const entries = data.accountRequestHistory.slice(0, 12).filter(x => x && nonnegativeInteger(x.atMs) &&
-        x.atMs <= 253402300799999 && typeof x.teacherName === 'string' && x.teacherName.trim());
-      if (!entries.length) requests.append(element('p', 'Hozircha ustozlardan so‘rov qayd etilmagan.'));
-      else {
-        requests.append(element('p', 'Bu ro‘yxat faqat ko‘rish uchun. Hech qanday hisob avtomatik o‘chirilmaydi.'));
-        const log = element('dl');
-        for (const entry of entries) log.append(element('dt', historyTime.format(entry.atMs)), element('dd', entry.teacherName));
-        requests.append(log);
-      }
-      section.append(requests);
-    }
-    const groups = element('section', undefined, 'owner-card');
-    groups.append(element('h2', 'Guruhlar'));
-    const groupStatus = element('p');
-    groupStatus.setAttribute('role', 'status');
-    const groupList = element('div'), groupDetail = element('div');
-    groupDetail.setAttribute('aria-live', 'polite');
-    const firstPage = button('Guruhlarni ko`rish', () => void loadGroups(null));
-    groups.append(firstPage, groupStatus, groupList, groupDetail);
-    section.append(groups);
-    if (Object.getOwnPropertyDescriptor(data, 'canAddSubject')?.value === true) {
-      const catalog = createOwnerMathCatalogPanel(doc, {enabled:true, addSubject:port.addSubject, isCurrent:sameIdentity, signal});
-      if (catalog) section.append(catalog);
-    }
-    const groupText = value => typeof value === 'string' && value.trim().length > 0;
-    const groupRow = row => row && uuid(row.id) && row.id === row.id.toLowerCase() && groupText(row.name) && groupText(row.subjectId);
-    const groupSubject = id => Object.hasOwn(subjectNames, id) ? subjectNames[id] : id === 'mathematics' ? 'Matematika' : id;
+  function render(data, snapRaw, port, signal, flash) {
+    let m;
+    try { m = buildModel(cleanSnapshot(snapRaw)); } catch { panel('Kabinetni yuklab bo‘lmadi.', [button('Qayta urinish', open)]); return; }
     const active = () => !signal.aborted && sameIdentity();
-    let groupBusy = false;
-    async function groupRead(job, failed) {
-      if (groupBusy || !active()) return;
-      groupBusy = true;
-      for (const action of groups.querySelectorAll('button')) action.disabled = true;
-      try { await job(); }
-      catch (error) { if (active()) failed(error); }
-      finally {
-        groupBusy = false;
-        for (const action of groups.querySelectorAll('button')) action.disabled = false;
-      }
-    }
-    async function loadGroups(after) {
-      await groupRead(async () => {
-        groupStatus.textContent = 'Guruhlar yuklanmoqda.';
-        groupDetail.replaceChildren();
-        const page = await port.groups(after);
-        if (!active()) return;
-        if (page?.transferEnabled !== false || !Array.isArray(page.groups) || page.groups.length > 20 ||
-            !page.groups.every(groupRow) ||
-            page.groups.some((row, i) => row.id <= (i ? page.groups[i - 1].id : after ?? '')) ||
-            (page.nextAfter !== null && (page.groups.length !== 20 || page.nextAfter !== page.groups.at(-1).id))) throw new Error('groups');
-        const list = element('ul');
-        for (const group of page.groups) {
-          const item = element('li');
-          item.append(button(group.name + ' (' + groupSubject(group.subjectId) + ')', () => void openGroup(group)));
-          list.append(item);
-        }
-        groupList.replaceChildren(list);
-        if (page.nextAfter !== null) groupList.append(button('Keyingi sahifa', () => void loadGroups(page.nextAfter)));
-        firstPage.textContent = after === null ? 'Ro`yxatni yangilash' : 'Birinchi sahifaga qaytish';
-        groupStatus.textContent = page.groups.length ? 'Tafsilot uchun guruhni tanlang.' :
-          after === null ? 'Hozircha faol guruh yo`q.' : 'Bu sahifada faol guruh yo`q.';
-      }, error => {
-        if (error.status === 404) groupList.replaceChildren();
-        groupStatus.textContent = error.status === 404 ? 'Guruhlar bo`limi hozir mavjud emas.' :
-          'Guruhlarni yuklab bo`lmadi. Qayta urinib ko`ring.';
-      });
-    }
-    async function openGroup(group, snapshot = null) {
-      await groupRead(async () => {
-        groupDetail.replaceChildren(element('p', 'Guruh tafsilotlari yuklanmoqda.'));
-        const detail = await port.group(group.id, snapshot);
-        if (!active()) return;
-        if (!groupRow(detail) || detail.id !== group.id || detail.transferEnabled !== false ||
-            (detail.currentTeacher !== null && !groupText(detail.currentTeacher?.displayName)) ||
-            !validGroupRevision(detail.revision) || (snapshot && detail.revision !== snapshot.revision) ||
-            !Array.isArray(detail.destinations) || detail.destinations.length > 20 ||
-            detail.destinations.some((row, i) => !uuid(row?.id) || row.id !== row.id.toLowerCase() ||
-              !groupText(row.displayName) || row.id <= (i ? detail.destinations[i - 1].id : snapshot?.after ?? '')) ||
-            (detail.nextAfter !== null && (detail.destinations.length !== 20 || detail.nextAfter !== detail.destinations.at(-1).id)) ||
-            (detail.blocker !== null && (typeof detail.blocker !== 'string' || detail.destinations.length))) throw new Error('group');
-        groupDetail.replaceChildren(element('h3', detail.name), element('p', 'Fan: ' + groupSubject(detail.subjectId)),
-          element('p', 'Hozirgi ustoz: ' + (detail.currentTeacher?.displayName ?? 'Ma`lumot mavjud emas')));
-        groupDetail.append(element('h4', "Mos ustozlar (faqat ko‘rish)"));
-        if (detail.blocker !== null) {
-          const message = new Map([
-            ['EXAM_NOT_CLOSED', 'Guruhning imtihoni hali yopilmagan.'],
-            ['GROUP_SCOPE_UNAVAILABLE', "Guruh bo‘yicha ustoz vakolati tasdiqlanmadi."],
-            ['DATA_UNAVAILABLE', "Guruh bo‘yicha ma’lumot yetarli emas."],
-          ]).get(detail.blocker) ?? "Hozir mos ustozlarni ko‘rsatib bo‘lmadi.";
-          groupDetail.append(element('p', message));
-        } else if (!detail.destinations.length) {
-          groupDetail.append(element('p', snapshot ? 'Bu sahifada boshqa mos ustoz yo‘q.' : 'Hozircha mos ustoz topilmadi.'));
-        } else {
-          const list = element('ul');
-          for (const row of detail.destinations) list.append(element('li', row.displayName));
-          groupDetail.append(list);
-        }
-        if (detail.nextAfter !== null) groupDetail.append(button('Keyingi ustozlar', () =>
-          void openGroup(group, { revision: detail.revision, after: detail.nextAfter })));
-        if (snapshot) groupDetail.append(button('Birinchi ustozlar sahifasi', () => void openGroup(group)));
-      }, error => {
-        if (error.status === 409) {
-          groupDetail.replaceChildren(element('p', "Guruh ma’lumoti o‘zgargan. Tafsilotni yangilang."),
-            button('Guruh tafsilotini yangilash', () => void openGroup(group)));
-          return;
-        }
-        groupDetail.replaceChildren(element('p', error.status === 404 ? 'Guruh mavjud emas. Ro`yxatni yangilang.' :
-          'Guruh tafsilotlarini yuklab bo`lmadi. Qayta urinib ko`ring.'));
-      });
-    }
-    section.append(element('h2', 'O‘qituvchi tayinlash'));
-    if (data.canAssignTeacher !== true) section.append(element('p', 'Ustoz tayinlash hozir mavjud emas. O‘quvchini ID bo‘yicha topish mumkin.'));
-    const label = element('label', 'O‘quvchining 10 xonali UniverAcademy ID raqami');
-    const input = doc.createElement('input');
-    input.type = 'text'; input.inputMode = 'numeric'; input.maxLength = 10; input.autocomplete = 'off'; input.name = 'univeracademy_id';
-    label.append(doc.createElement('br'), input);
-    const find = button('Topish', () => void lookup());
-    const result = element('div'); result.setAttribute('aria-live', 'polite');
-    const searchRow = element('div', undefined, 'owner-search');
-    searchRow.append(label, find);
-    section.append(searchRow, result, doc.createElement('hr'), button('Chiqish', signout));
-    host.replaceChildren(section);
-    let busy = false, found = null, key = null;
-    const say = (text, ...actions) => { const line = element('p', text); line.setAttribute('role', 'status'); result.replaceChildren(line, ...actions); };
-    const guard = async job => {
-      if (busy || signal.aborted || !sameIdentity()) return;
-      busy = true; find.disabled = true;
-      try { await job(); }
-      catch (error) {
-        if (signal.aborted || !sameIdentity()) return;
-        if (error.uncertain) say('Natija noma‘lum. Ro‘yxatni yangilab tekshiring.', button('Yangilash', open));
-        else say(faultTexts[error.code] ?? 'Bajarib bo‘lmadi. Qayta urinib ko‘ring.');
-      } finally { busy = false; find.disabled = false; }
+    const ov = overview(m);
+    const chip = id => h('span.schip', { '--sc': col(m.hue(id)) }, subjectName(id));
+    const badge = (text, kind) => h('span.badge.' + kind, null, text);
+    const empty = (title, body, ...actions) => h('div.empty', null, h('b', null, title), body ? h('span', null, body) : null, ...actions);
+    const studentName = s => s.name ?? 'Ism kiritilmagan';
+    const statsCard = items => h('dl.card.stats' + (items.length === 3 ? '.c3' : ''), null, items.map(([l, v]) => h('div', null, h('dt', null, l), h('dd', null, v))));
+    const kv = (title, rows) => h('section.card', null, h('div.cardhead', null, title), h('dl.kv', null, rows.flatMap(([k, v]) => [h('dt', null, k), h('dd', null, v)])));
+    const section = (title, ...body) => h('section', null, h('h3.group-title', null, title), ...body);
+    const rowsList = items => h('ul.card.rows', null, items.map(([props, left, right]) => h('li', null,
+      h('button.row-open', { type: 'button', ...props }, h('span.t', null, ...left), h('span.r', null, ...right, h('span.chev', { 'aria-hidden': 'true' }, '›'))))));
+    const pager = (res, set) => res.pages > 1 ? h('div.pager', null, h('span', null, `${res.index * 50 + 1}–${res.index * 50 + res.rows.length} / ${res.total}`),
+      h('span.tools', null, button('‹ Oldingi', () => set(res.index - 1), 'small', { disabled: res.index === 0 }), h('span', null, `${res.index + 1} / ${res.pages}`),
+        button('Keyingi ›', () => set(res.index + 1), 'small', { disabled: res.index >= res.pages - 1 }))) : res.total ? h('div.pager', null, h('span', null, res.total + ' ta')) : null;
+    const select = (label, id, options, value, change) => h('label', null, label, ' ', h('select.sel', { id, onchange: e => change(e.target.value) },
+      options.map(([v, t]) => h('option', { value: v, selected: v === value }, t))));
+    const search = (placeholder, value, change) => h('label.search', null, h('input', { type: 'search', placeholder, 'aria-label': placeholder, value,
+      oninput: e => change(e.target.value) }));
+
+    // Bar rows (HTML, not SVG): one bar per item, value as a percentage.
+    const bars = items => h('div.bars', null, items.map(it => h('div.bar', null, h('span.bl', null, it.label),
+      h('span.track', null, h('span.fill', { '--w': it.value + '%', '--c': it.color })), h('b', null, it.value + '%'))));
+    const distChart = (pcts, mark = -1) => {
+      const b = distribution(pcts), n = pcts.length || 1, max = Math.max(1, ...b);
+      return h('div.dist', null, b.map((v, i) => h('div.dcol', { class: mark >= 0 ? (i === mark ? 'me' : 'dim') : i >= 3 ? 'hi' : '' },
+        h('span.dv', null, Math.round(v / n * 100) + '%'), h('span.dcolbar', { '--h': Math.max(2, Math.round(v / max * 100)) + 'px' }), h('span.dl', null, BUCKETS[i]))));
     };
-    async function lookup() {
-      const id = input.value.trim();
-      found = null; key = null;
-      if (!cabinetId(id)) { say('ID aynan 10 ta raqamdan iborat bo‘lishi kerak.'); return; }
-      await guard(async () => {
-        const student = await port.findStudent(id);
-        if (signal.aborted || !sameIdentity() || input.value.trim() !== id) return;
-        if (!student || student.found !== true || student.univeracademy_id !== id || typeof student.name !== 'string' || !student.name.trim()) { say('Bunday ID topilmadi.'); return; }
-        found = { id, name: student.name.trim(), role: student.role, eligible: student.eligible === true, reason: student.reason };
-        const target = found;
-        key = crypto.randomUUID();
-        const profileButton = button(target.name, () => showProfile(target, profileButton));
-        profileButton.setAttribute('aria-haspopup', 'dialog');
-        say('Profil topildi. ID: ' + id, profileButton);
-      });
-    }
-    function showProfile(target, trigger) {
-      if (signal.aborted || !sameIdentity() || found !== target || input.value.trim() !== target.id ||
-          result.querySelector('dialog')) return;
-      const dialog = element('dialog', undefined, 'owner-profile');
-      dialog.setAttribute('aria-label', 'Topilgan profil');
-      const finish = () => { dialog.remove(); if (trigger.isConnected) trigger.focus(); };
-      dialog.addEventListener('close', finish, { once: true });
-      const close = button('Profilni yopish', () => {
-        if (typeof dialog.close === 'function') dialog.close();
-        finish();
-      });
-      const roleNames = { student: 'O`quvchi', teacher: 'O`qituvchi', admin: 'Admin', owner: 'Ega' };
-      const currentRole = Object.hasOwn(roleNames, target.role) ? roleNames[target.role] : 'Ko`rsatilmagan';
-      const mayAssign = target.eligible && data.canAssignTeacher === true;
-      const admin = button('Admin', null); admin.disabled = true;
-      const actions = element('div', undefined, 'owner-profile-actions');
-      if (mayAssign) actions.append(button('Ustoz qilish', () => { finish(); confirm(); }));
-      else {
-        const teacher = button('O`qituvchi', null); teacher.disabled = true;
-        actions.append(teacher);
+    const results = (title, testRows, withBars = true) => {
+      const done = testRows.map(t => ({ t, p: m.resultsOfTest(t.id).map(r => r.percentage) })).filter(x => x.p.length);
+      if (!done.length) return section(title, empty('Hali natija yo‘q', 'Birinchi test topshirilgach natijalar shu yerda chiqadi.'));
+      const all = done.flatMap(x => x.p);
+      return section(title,
+        withBars && done.length ? h('div.card.chart', null, h('div.cap', null, h('span', null, `${GOOD}% va undan yuqori ishlaganlar`), h('span', null, done.length > 1 ? 'Tepada — osonroq, pastda — qiyinroq' : '')),
+          bars(done.map(x => ({ label: x.t.title, value: goodShare(x.p) })).sort((a, b) => b.value - a.value))) : null,
+        h('div.card.chart', null, h('div.cap', null, h('span', null, 'Natijalar taqsimoti'), h('span', null, 'Ishlaganlarning necha foizi qaysi oraliqda')), distChart(all)));
+    };
+
+    // ---------- Navigation: section + a stack of in-place pages ----------
+    const nav = { view: 'holat', stack: [] };
+    const workspace = h('main.oc-main', { tabindex: '-1' });
+    const sheetHost = h('div');
+    const navLinks = new Map();
+    function fromHash() {
+      const raw = (doc.defaultView.location.hash || '').slice(1);
+      const [kind, id] = raw.split(/-(.+)/);
+      if (DETAIL[kind] && id) {
+        const pageFor = { fan: () => m.subjects.some(s => s.id === id) && subjectPage(id), ustoz: () => uuid(id) && m.T.get(id) && teacherPage(id),
+          guruh: () => uuid(id) && m.G.get(id) && groupPage(id), oquvchi: () => uuid(id) && m.S.get(id) && studentPage(id), test: () => uuid(id) && m.X.get(id) && testPage(id) }[kind]();
+        if (pageFor) { nav.view = DETAIL[kind]; nav.stack = [pageFor]; return; }
       }
-      actions.append(admin);
-      dialog.append(element('h2', target.name), element('p', 'UniverAcademy ID: ' + target.id),
-        element('p', 'Hozirgi maqom: ' + currentRole), element('h3', 'Maqom tayinlash'), actions,
-        element('p', 'Admin tayinlash hozircha faol emas.'));
-      if (!mayAssign) dialog.append(element('p', !target.eligible && Object.hasOwn(reasons, target.reason)
-        ? reasons[target.reason] : 'Ustoz tayinlash hozir mavjud emas.'));
-      dialog.append(close);
-      result.append(dialog);
-      if (typeof dialog.showModal === 'function') dialog.showModal(); else dialog.setAttribute('open', '');
+      nav.view = SECTIONS.some(([k]) => k === raw) || raw === 'sozlamalar' ? raw : 'holat'; nav.stack = [];
     }
-    function confirm() {
-      if (!found?.eligible || signal.aborted || !sameIdentity() || found.id !== input.value.trim() || data.canAssignTeacher !== true) return;
-      const target = found, commandKey = key;
-      say(target.name + ' fizika ustozi bo‘ladi va unga Telegramda xabar boradi. Tasdiqlaysizmi?',
-        button('Ha, ustoz qilish', () => void guard(async () => {
-          if (found !== target || input.value.trim() !== target.id) return;
-          const made = await port.assignTeacher(target.id, commandKey);
-          if (signal.aborted || !sameIdentity()) return;
-          if (made?.univeracademy_id !== target.id) throw Object.assign(new Error('answer'), {});
-          notice = target.name + ' endi fizika ustozi. Unga Telegramda xabar yuboriladi.';
-          void open();
-        })), button('Bekor qilish', () => { found = null; key = null; say('Bekor qilindi.'); }));
+    function go(p) { nav.stack.push(p); draw('enter'); }
+    function back() { nav.stack.pop(); if (!nav.stack.length && doc.defaultView.location.hash.includes('-')) doc.defaultView.location.hash = nav.view; else draw('leave'); }
+    function draw(dir) {
+      for (const [k, a] of navLinks) a.toggleAttribute('aria-current', k === nav.view);
+      const top = nav.stack.at(-1);
+      if (!top) { workspace.replaceChildren(...sectionView(nav.view)); workspace.removeAttribute('data-kind'); workspace.style.removeProperty('--lvl'); workspace.style.removeProperty('--lvl-soft'); }
+      else {
+        workspace.dataset.kind = top.kind;
+        if (top.hue !== undefined) { workspace.style.setProperty('--lvl', col(top.hue)); workspace.style.setProperty('--lvl-soft', `color-mix(in srgb,${col(top.hue)} 14%,var(--card))`); }
+        else { workspace.style.removeProperty('--lvl'); workspace.style.removeProperty('--lvl-soft'); }
+        const label = nav.stack.length > 1 ? nav.stack.at(-2).title : (SECTIONS.find(([k]) => k === nav.view)?.[1] ?? 'Ortga');
+        const body = h('div.content.d-body' + (dir ? '.' + dir : ''), null, ...top.body());
+        workspace.replaceChildren(h('div.toolbar.dbar', null, h('div.dhead', null, button('‹ ' + label, back, 'backbtn'), h('h1', null, top.title))), body);
+      }
+      workspace.scrollTop = 0;
     }
-    input.addEventListener('input', () => { found = null; key = null; result.replaceChildren(); });
-    input.addEventListener('keydown', event => { if (event.key === 'Enter') { event.preventDefault(); void lookup(); } });
+    const onHash = () => { if (active()) { fromHash(); draw(); } };
+    doc.defaultView.addEventListener('hashchange', onHash);
+    signal.addEventListener('abort', () => doc.defaultView.removeEventListener('hashchange', onHash), { once: true });
+    const link = (kind, id) => () => { doc.defaultView.location.hash = kind + '-' + id; };
+
+    // ---------- Sheet (overlay) for actions and a student's statistics ----------
+    let sheetStack = [];
+    function sheet() {
+      const top = sheetStack.at(-1);
+      if (!top) { sheetHost.replaceChildren(); return; }
+      const bar = h('div.sheet-bar', null, h('div', null, sheetStack.length > 1 ? button('‹ ' + sheetStack.at(-2).title, () => { sheetStack.pop(); sheet(); }) : null),
+        h('div.title', null, top.title), h('div.right', null, button('✕', closeSheet, 'icon', { 'aria-label': 'Yopish' })));
+      const box = h('div.sheet', { role: 'dialog', 'aria-modal': 'true', 'aria-label': top.title, 'data-kind': top.kind ?? 'sorov' }, bar, h('div.sheet-body', null, ...top.body()));
+      if (top.hue !== undefined) { box.style.setProperty('--lvl', col(top.hue)); box.style.setProperty('--lvl-soft', `color-mix(in srgb,${col(top.hue)} 14%,var(--card))`); }
+      sheetHost.replaceChildren(h('div.scrim', { onclick: e => { if (e.target === e.currentTarget) closeSheet(); } }, box));
+      box.querySelector('button')?.focus();
+    }
+    function openSheet(p) { sheetStack = [p]; sheet(); }
+    function pushSheet(p) { sheetStack.push(p); sheet(); }
+    function closeSheet() { sheetStack = []; sheet(); }
+    const onKey = e => { if (e.key === 'Escape' && sheetStack.length) closeSheet(); };
+    doc.addEventListener('keydown', onKey);
+    signal.addEventListener('abort', () => doc.removeEventListener('keydown', onKey), { once: true });
+
+    // ---------- Sections ----------
+    function toolbar(title, sub, ...tools) {
+      return h('div.toolbar', null, h('div', null, h('h1', null, title), sub ? h('p.sub', null, sub) : null), tools.length ? h('div.tools', null, ...tools) : null);
+    }
+    const state = { q: {}, f: {}, p: {} };
+    const keep = (view, key, value) => { state[key][view] = value; if (key !== 'p') state.p[view] = 0; draw(); };
+    function sectionView(view) {
+      const content = (...c) => h('div.content', null, ...c);
+      if (view === 'holat') return [toolbar('Univer Academy', 'Platformaning hozirgi holati'), content(
+        flash ? h('p.flash', { role: 'status' }, flash) : null,
+        section('O‘quvchilar', h('div.card.hero', null, h('div', null, h('div.label', null, 'Guruhsiz o‘quvchilar'), h('div.num', null, ov.freeStudents),
+          h('p', null, 'Ro‘yxatdan o‘tgan, lekin hali hech bir guruhga kirmagan o‘quvchilar. Ustoz, admin va Ega bu songa kirmaydi.')),
+          h('dl.split', null, h('div', null, h('dt', null, 'Guruhdagi o‘quvchilar'), h('dd', null, ov.inGroups)), h('div', null, h('dt', null, 'Jami o‘quvchilar'), h('dd', null, ov.allStudents))))),
+        section('Platforma', h('dl.tiles', null, [['Fanlar', ov.subjects], ['Faol ustozlar', ov.teachers], ['Faol guruhlar', ov.groups],
+          ['Hozir ochiq topshiriqlar', ov.openAssignments], ['So‘nggi 7 kundagi topshirishlar', ov.submittedWeek]].map(([l, v]) => h('div.card.tile', null, h('dt', null, l), h('dd', null, v))))),
+        section('E’tibor kerak', h('ul.card.list', null, [['Ochiq testi yo‘q faol guruhlar', 'Hozir ochiq topshirig‘i yo‘q guruhlar', ov.groupsWithoutOpen]].map(([t, s, v]) =>
+          h('li', null, h('div.t', null, h('b', null, t), h('span', null, s)), h('span.val', null, String(v), v > 0 ? badge('Ko‘rib chiqing', 'warn') : badge('Hammasi joyida', 'ok')))))))];
+      if (view === 'fanlar') return [toolbar('Fanlar', m.subjects.length ? m.subjects.length + ' ta fan' : 'Hozircha fan yo‘q'), content(
+        m.subjects.length ? h('div.subjects', null, m.subjects.map(s => {
+          const teachers = m.snap.teachers.filter(t => t.subjects.includes(s.id)), tests = m.snap.tests.filter(t => t.subjectId === s.id && !t.archived);
+          const groups = m.activeGroups.filter(g => g.subjectId === s.id), students = groups.reduce((a, g) => a + m.studentsOf(g.id).length, 0);
+          const share = goodShare(tests.flatMap(t => m.resultsOfTest(t.id).map(r => r.percentage)));
+          return h('button.open', { type: 'button', '--sc': col(s.hue), onclick: link('fan', s.id) },
+            h('div.top', null, h('h3', null, h('span.sdot', { 'aria-hidden': 'true' }), s.name), h('span.chev', { 'aria-hidden': 'true' }, '›')),
+            h('dl', null, [['Ustozlar', teachers.length], ['Testlar', tests.length], ['O‘quvchilar', students]].map(([l, v]) => h('div', null, h('dt', null, l), h('dd', null, v)))),
+            h('div.foot', null, share === null ? 'Hali natija yo‘q' : `${GOOD}% va undan yuqori: ${share}%`));
+        })) : empty('Hozircha fan yo‘q', 'Fanlar ustoz tayinlanganda paydo bo‘ladi.'),
+        h('p.note', null, 'Yangi fan qo‘shish keyingi bosqichda qo‘shiladi. Hozircha ustozlar fizika fanida tayinlanadi.'))];
+      if (view === 'adminlar') return [toolbar('Adminlar', 'Hozircha bo‘sh'), content(empty('Bu bo‘lim keyinroq ochiladi', 'Admin tayinlash va ularning huquqlari shu yerda boshqariladi.'))];
+      if (view === 'oqituvchilar') {
+        const sort = state.f.oqSort ?? 'name';
+        const res = page(m.snap.teachers, { q: state.q.oq ?? '', fields: [t => t.name, t => t.cabinetId], pageIndex: state.p.oq ?? 0,
+          sort: { name: (a, b) => a.name.localeCompare(b.name), subject: (a, b) => (a.subjects[0] ?? '').localeCompare(b.subjects[0] ?? '') || a.name.localeCompare(b.name), since: (a, b) => (b.since ?? 0) - (a.since ?? 0) }[sort] });
+        return [toolbar('O‘qituvchilar', m.snap.teachers.length ? m.snap.teachers.length + ' ta o‘qituvchi' : 'Hozircha o‘qituvchi yo‘q',
+          search('Ism yoki ID', state.q.oq ?? '', v => keep('oq', 'q', v)),
+          select('Tartib', 'oq-sort', [['name', 'Ism bo‘yicha'], ['subject', 'Fan bo‘yicha'], ['since', 'Tayinlangan sana (yangi avval)']], sort, v => { state.f.oqSort = v; draw(); }),
+          button('+ Ustoz tayinlash', () => openSheet(appointList()), 'primary')),
+        content(m.snap.teachers.length ? (res.rows.length ? h('ul.card.rows', null, res.rows.map(t => h('li', null, h('button.row-open.trow', { type: 'button', onclick: link('ustoz', t.id) },
+          h('span.t', null, h('b', null, t.name), h('span', null, 'ID ' + t.cabinetId)), h('span.chips', null, t.subjects.map(chip)),
+          h('span.mutednum', null, `${m.teacherGroups(t.id).length} guruh · ${m.teacherGroups(t.id).reduce((a, g) => a + m.studentsOf(g.id).length, 0)} o‘quvchi`),
+          h('span.mutednum', null, 'Tayinlangan: ' + day(t.since)), t.enabled ? badge('Faol', 'good') : badge('To‘xtatilgan', 'warn'), h('span.chev', { 'aria-hidden': 'true' }, '›')))))
+          : empty('Hech kim topilmadi', null)) : empty('Hozircha o‘qituvchi yo‘q', 'Guruhsiz o‘quvchilardan birini tanlab ustoz qiling.', button('Ustoz tayinlash', () => openSheet(appointList()), 'primary')),
+        pager(res, i => keep('oq', 'p', i)))];
+      }
+      if (view === 'guruhlar') {
+        const f = state.f.gr ?? {};
+        const res = page(m.snap.groups, { q: state.q.gr ?? '', fields: [g => g.name], pageIndex: state.p.gr ?? 0, sort: (a, b) => a.name.localeCompare(b.name),
+          keep: g => (!f.subj || g.subjectId === f.subj) && (!f.state || g.status === f.state) &&
+            (!f.size || (() => { const n = m.studentsOf(g.id).length; return f.size === '0' ? n === 0 : f.size === '1-10' ? n >= 1 && n <= 10 : f.size === '11-20' ? n >= 11 && n <= 20 : n >= 21; })()) &&
+            (!f.act || (m.assignmentsOf(g.id).some(m.isOpen) === (f.act === 'on'))) });
+        const setF = (k, v) => { state.f.gr = { ...f, [k]: v }; state.p.gr = 0; draw(); };
+        return [toolbar('Guruhlar', m.snap.groups.length ? m.activeGroups.length + ' ta faol guruh' : 'Hozircha guruh yo‘q', search('Guruh nomi', state.q.gr ?? '', v => keep('gr', 'q', v))),
+          content(h('div.filters', null, select('Fan', 'gr-subj', [['', 'Hammasi'], ...m.subjects.map(s => [s.id, s.name])], f.subj ?? '', v => setF('subj', v)),
+            select('O‘quvchilar', 'gr-size', [['', 'Hammasi'], ['0', 'Bo‘sh (0)'], ['1-10', '1–10'], ['11-20', '11–20'], ['21-', '21 va ko‘p']], f.size ?? '', v => setF('size', v)),
+            select('Faollik', 'gr-act', [['', 'Hammasi'], ['on', 'Ochiq testi bor'], ['off', 'Ochiq testi yo‘q']], f.act ?? '', v => setF('act', v)),
+            select('Holat', 'gr-state', [['', 'Hammasi'], ['active', 'Faol'], ['pending', 'Tasdiq kutmoqda'], ['archived', 'Arxivda']], f.state ?? '', v => setF('state', v))),
+          m.snap.groups.length ? (res.rows.length ? h('ul.card.rows', null, res.rows.map(g => {
+            const open = m.assignmentsOf(g.id).filter(m.isOpen).length, teachers = g.teacherIds.map(id => m.T.get(id)?.name).filter(Boolean);
+            return h('li', null, h('button.row-open.grow-row', { type: 'button', onclick: link('guruh', g.id) },
+              h('span.t', null, h('b', null, g.name), h('span', null, day(g.createdAt) + 'da yaratilgan')), h('span', null, chip(g.subjectId)),
+              h('span.mutednum', null, teachers.join(', ') || '—'), h('span.mutednum', null, m.studentsOf(g.id).length + ' o‘quvchi'),
+              g.status === 'pending' ? badge('Tasdiq kutmoqda', 'warn') : g.status === 'archived' ? badge('Arxivda', 'mute') : open ? badge('Ochiq test: ' + open, 'good') : badge('Ochiq test yo‘q', 'mute'),
+              h('span.chev', { 'aria-hidden': 'true' }, '›')));
+          })) : empty('Filtrga mos guruh topilmadi', null)) : empty('Hozircha guruh yo‘q', 'Guruhlarni ustozlar yaratadi. Birinchi guruh yaratilgach shu yerda chiqadi.'),
+          pager(res, i => keep('gr', 'p', i)))];
+      }
+      if (view === 'oquvchilar') {
+        const f = state.f.st ?? {}, sort = f.sort ?? 'name';
+        const res = page(m.snap.students, { q: state.q.st ?? '', fields: [s => s.name, s => s.cabinetId], pageIndex: state.p.st ?? 0,
+          sort: { name: (a, b) => studentName(a).localeCompare(studentName(b)), id: (a, b) => (a.cabinetId ?? '').localeCompare(b.cabinetId ?? '') }[sort],
+          keep: s => (!f.group || (f.group === '__none' ? !s.groupId : s.groupId === f.group)) && (!f.state || (f.state === 'off' ? !s.enabled : f.state === 'unreg' ? !s.registered : s.enabled && s.registered)) });
+        const setF = (k, v) => { state.f.st = { ...f, [k]: v }; state.p.st = 0; draw(); };
+        return [toolbar('O‘quvchilar', m.snap.students.length ? `${ov.allStudents} ta o‘quvchi · ${ov.freeStudents} tasi guruhsiz` : 'Hozircha o‘quvchi yo‘q',
+          search('Ism yoki ID', state.q.st ?? '', v => keep('st', 'q', v)),
+          select('Tartib', 'st-sort', [['name', 'Ism bo‘yicha'], ['id', 'ID bo‘yicha']], sort, v => setF('sort', v))),
+        content(h('div.filters', null, select('Guruh', 'st-group', [['', 'Hammasi'], ['__none', 'Guruhsiz'], ...[...m.activeGroups].sort((a, b) => a.name.localeCompare(b.name)).map(g => [g.id, g.name])], f.group ?? '', v => setF('group', v)),
+          select('Holat', 'st-state', [['', 'Hammasi'], ['ok', 'Faol'], ['unreg', 'Ro‘yxatdan o‘tishni tugatmagan'], ['off', 'Kirishi to‘xtatilgan']], f.state ?? '', v => setF('state', v))),
+          m.snap.students.length ? (res.rows.length ? h('ul.card.rows', null, res.rows.map(s => h('li', null, h('button.row-open.srow', { type: 'button', onclick: link('oquvchi', s.id) },
+            h('span.t', null, h('b', null, studentName(s)), h('span', null, s.cabinetId ? 'ID ' + s.cabinetId : 'ID hali berilmagan')),
+            h('span', null, s.groupId && m.G.get(s.groupId) ? h('span.mutednum', null, m.G.get(s.groupId).name) : badge('Guruhsiz', 'warn')),
+            !s.enabled ? badge('To‘xtatilgan', 'warn') : !s.registered ? badge('Ro‘yxat tugamagan', 'mute') : m.snap.live.some(l => l.studentId === s.id) ? badge('Test ishlayapti', 'ok') : badge('Faol', 'good'),
+            h('span.chev', { 'aria-hidden': 'true' }, '›')))))
+            : empty('Filtrga mos o‘quvchi topilmadi', null)) : empty('Hozircha o‘quvchi yo‘q', 'O‘quvchilar Telegram bot orqali ro‘yxatdan o‘tgach shu yerda chiqadi.'),
+          pager(res, i => keep('st', 'p', i)))];
+      }
+      if (view === 'testlar') {
+        const f = state.f.tx ?? {}, sort = f.sort ?? 'new';
+        const used = t => m.snap.assignments.some(a => a.testId === t.id), open = t => m.snap.assignments.some(a => a.testId === t.id && m.isOpen(a));
+        const share = t => goodShare(m.resultsOfTest(t.id).map(r => r.percentage)) ?? -1;
+        const rows = m.snap.tests.filter(t => !t.archived);
+        const res = page(rows, { q: state.q.tx ?? '', fields: [t => t.title, t => m.T.get(t.teacherId)?.name], pageIndex: state.p.tx ?? 0,
+          keep: t => (!f.subj || t.subjectId === f.subj) && (!f.state || t.status === f.state) && (!f.use || (f.use === 'open' ? open(t) : f.use === 'used' ? used(t) : !used(t))),
+          sort: { new: (a, b) => (b.createdAt ?? 0) - (a.createdAt ?? 0), name: (a, b) => a.title.localeCompare(b.title),
+            done: (a, b) => m.resultsOfTest(b.id).length - m.resultsOfTest(a.id).length, easy: (a, b) => share(b) - share(a),
+            hard: (a, b) => (share(a) < 0 ? 999 : share(a)) - (share(b) < 0 ? 999 : share(b)) }[sort] });
+        const setF = (k, v) => { state.f.tx = { ...f, [k]: v }; state.p.tx = 0; draw(); };
+        return [toolbar('Testlar', rows.length ? rows.length + ' ta test' : 'Hozircha test yo‘q', search('Test nomi yoki muallif', state.q.tx ?? '', v => keep('tx', 'q', v)),
+          select('Saralash', 'tx-sort', [['new', 'Yangi yuklanganlar avval'], ['name', 'Nomi bo‘yicha'], ['done', 'Ko‘p topshirilgan avval'], ['easy', 'Osondan qiyinga'], ['hard', 'Qiyindan osonga']], sort, v => setF('sort', v))),
+        content(h('div.filters', null, select('Fan', 'tx-subj', [['', 'Hammasi'], ...m.subjects.map(s => [s.id, s.name])], f.subj ?? '', v => setF('subj', v)),
+          select('Holat', 'tx-state', [['', 'Hammasi'], ['published', 'Nashr qilingan'], ['draft', 'Qoralama']], f.state ?? '', v => setF('state', v)),
+          select('Ishlatilishi', 'tx-use', [['', 'Hammasi'], ['open', 'Ochiq topshirig‘i bor'], ['used', 'Guruhga berilgan'], ['unused', 'Hech qayerga berilmagan']], f.use ?? '', v => setF('use', v))),
+          rows.length ? (res.rows.length ? h('ul.card.rows', null, res.rows.map(t => {
+            const p = goodShare(m.resultsOfTest(t.id).map(r => r.percentage)), groups = new Set(m.snap.assignments.filter(a => a.testId === t.id).map(a => a.groupId)).size;
+            return h('li', null, h('button.row-open.xrow', { type: 'button', onclick: link('test', t.id) },
+              h('span.t', null, h('b', null, t.title), h('span', null, `${m.T.get(t.teacherId)?.name ?? '—'} · ${t.questionCount} savol · ${day(t.createdAt)}`)), h('span', null, chip(t.subjectId)),
+              t.status !== 'published' ? badge('Qoralama', 'mute') : open(t) ? badge('Ochiq topshiriq', 'good') : badge('Nashr qilingan', 'ok'),
+              h('span.mutednum', null, groups ? groups + ' guruh' : 'Berilmagan'), h('span.mutednum', null, m.resultsOfTest(t.id).length + ' topshirgan'),
+              h('span.mutednum', { title: `${GOOD}% va undan yuqori ishlaganlar` }, p === null ? '—' : p + '%'), h('span.chev', { 'aria-hidden': 'true' }, '›')));
+          })) : empty('Filtrga mos test topilmadi', null)) : empty('Hozircha test yo‘q', 'Testlarni ustozlar yuklaydi.'),
+          pager(res, i => keep('tx', 'p', i)))];
+      }
+      if (view === 'sorovlar') {
+        const pending = m.snap.groups.filter(g => g.status === 'pending'), deletion = m.snap.teachers.filter(t => t.deletionRequested);
+        return [toolbar('So‘rovlar', (pending.length + deletion.length) + ' ta so‘rov'), content(
+          h('p.note', null, 'Hozircha so‘rovlarni faqat ko‘rish mumkin. Tasdiqlash va rad etish keyingi bosqichda qo‘shiladi.'),
+          section('Guruh ochish', pending.length ? rowsList(pending.map(g => [{ onclick: link('guruh', g.id) },
+            [h('b', null, g.name), h('span', null, `${m.T.get(g.teacherId)?.name ?? '—'} · ${day(g.createdAt)}`)], [chip(g.subjectId), badge('Kutilmoqda', 'warn')]]))
+            : empty('Javob kutayotgan guruh yo‘q', null)),
+          section('Hisobni o‘chirish', deletion.length ? rowsList(deletion.map(t => [{ onclick: link('ustoz', t.id) }, [h('b', null, t.name), h('span', null, 'O‘qituvchi')], [badge('So‘ralgan', 'warn')]]))
+            : empty('So‘rov yo‘q', null)))];
+      }
+      if (view === 'sozlamalar') {
+        const rows = [['Test qoidalari', ['Testni ishlash vaqti', 'Topshiriqning standart muddati', 'Statistik bonus', 'Natijani o‘quvchiga ko‘rsatish']],
+          ['Ro‘yxatdan o‘tish', ['Yangi o‘quvchilarni qabul qilish', 'Telegram kanalga a’zolik sharti', 'O‘quvchilar chegarasi']],
+          ['Xabarnomalar', ['Ustoz tayinlanganda', 'Guruh so‘roviga javob berilganda', 'Boshqa so‘rovlarga javob berilganda', 'Ega amallari haqida ustozga xabar', 'Yangi so‘rov kelganda Egaga xabar']],
+          ['Baholash', ['“Yaxshi natija” chegarasi']], ['Ma’lumotlar', ['Natijalarni Excel’ga yuklab olish', 'O‘quvchilar ro‘yxatini yuklab olish']]];
+        return [toolbar('Sozlamalar', 'Platformaning umumiy qoidalari'), content(
+          h('p.note', null, 'Sozlamalarni kabinetdan o‘zgartirish keyingi bosqichda qo‘shiladi. Hozircha ular server tomonida belgilangan.'),
+          ...rows.map(([title, items]) => section(title, h('div.card', null, items.map(label => h('div.setrow.off', null, h('div.lbl', null, label), badge('Keyinroq', 'mute')))))),
+          section('Ega hisobi', h('div.card', null, h('div.setrow', null, h('div', null, h('div.lbl', null, 'Kirish usuli'), h('div.desc', null, 'Ega kabinetiga qanday kirasiz')), h('span.mutednum', null, 'Elektron pochta kodi')),
+            h('div.setrow', null, h('div', null, h('div.lbl', null, 'Amallar tarixi'), h('div.desc', null, 'Ustozlar va Ega bajargan barcha amallar')), button('Ochish', () => go(historyPage()))))))];
+      }
+      return [];
+    }
+
+    // ---------- In-place pages ----------
+    function subjectPage(id) {
+      const s = m.subjects.find(x => x.id === id);
+      return { title: s.name, kind: 'fan', hue: s.hue, body: () => {
+        const teachers = m.snap.teachers.filter(t => t.subjects.includes(id)), tests = m.snap.tests.filter(t => t.subjectId === id && !t.archived);
+        const groups = m.activeGroups.filter(g => g.subjectId === id), students = groups.reduce((a, g) => a + m.studentsOf(g.id).length, 0);
+        return [h('div.headline', null, h('div', null, h('div.kind', null, 'Fan'), h('h2', null, s.name))),
+          statsCard([['Ustozlar', teachers.length], ['Testlar', tests.length], ['Guruhlar', groups.length], ['O‘quvchilar', students]]),
+          section('O‘qituvchilar', teachers.length ? rowsList(teachers.map(t => [{ onclick: () => go(teacherPage(t.id)) }, [h('b', null, t.name), h('span', null, 'ID ' + t.cabinetId)], [`${m.teacherGroups(t.id).length} guruh`]]))
+            : empty('Bu fanga hali ustoz tayinlanmagan.', null)),
+          section('Testlar', tests.length ? rowsList(tests.map(t => [{ onclick: () => go(testPage(t.id)) }, [h('b', null, t.title), h('span', null, `${m.T.get(t.teacherId)?.name ?? '—'} · ${t.questionCount} savol`)],
+            [t.status === 'published' ? m.resultsOfTest(t.id).length + ' topshirgan' : badge('Qoralama', 'mute')]])) : empty('Bu fanda hali test yuklanmagan.', null)),
+          results('Natijalar', tests)];
+      } };
+    }
+    function historyOf(id) {
+      return m.snap.history.filter(e => e.actorId === id || e.targetId === id).map(e => h('li', null,
+        h('span', null, (ACTIONS[e.action] ?? e.action) + (e.actorId !== id && e.actorName ? ' · ' + e.actorName : '') + (e.targetId !== id && e.targetName ? ' · ' + e.targetName : '')), h('span', null, full(e.atMs))));
+    }
+    function teacherPage(id) {
+      const t = m.T.get(id);
+      return { title: t.name, kind: 'ustoz', body: () => {
+        const groups = m.teacherGroups(id), tests = m.teacherTests(id), hist = historyOf(id);
+        return [h('div.profile', null, h('div.big', { 'aria-hidden': 'true' }, t.name.split(' ').map(x => x[0]).join('').slice(0, 2).toUpperCase()),
+          h('div.grow', null, h('div.kind', null, 'O‘qituvchi'), h('h2', null, t.name), h('div.chips', null, t.subjects.map(chip), t.enabled ? badge('Faol', 'good') : badge('To‘xtatilgan', 'warn'))),
+          h('div.contact', null, copyButton('Telegram ID’ni nusxalash', t.telegramId))),
+          statsCard([['Guruhlar', groups.length], ['O‘quvchilar', groups.reduce((a, g) => a + m.studentsOf(g.id).length, 0)], ['Testlar', tests.length],
+            ['Ochiq topshiriqlar', groups.reduce((a, g) => a + m.assignmentsOf(g.id).filter(m.isOpen).length, 0)]]),
+          h('div.cols', null, kv('Shaxsiy ma’lumotlar', [['Ism va familiya', t.name], ['UniverAcademy ID', t.cabinetId], ['Telegram ID', t.telegramId ?? '—']]),
+            kv('Huquqlar', [['Fanlar', t.subjects.map(subjectName).join(', ') || '—'], ['Tayinlangan', full(t.since)], ['Xodimlik', t.enabled ? 'Tasdiqlangan' : 'To‘xtatilgan'],
+              ['Hisobni o‘chirish so‘rovi', t.deletionRequested ? 'So‘ralgan' : 'Yo‘q']])),
+          section('Guruhlari', groups.length ? rowsList(groups.map(g => [{ onclick: () => go(groupPage(g.id)) }, [h('b', null, g.name), h('span', null, m.studentsOf(g.id).length + ' o‘quvchi')],
+            [m.assignmentsOf(g.id).some(m.isOpen) ? badge('Ochiq test bor', 'good') : badge('Ochiq test yo‘q', 'mute')]])) : empty('Hali guruh yo‘q.', null)),
+          section('Yuklagan testlari', tests.length ? rowsList(tests.map(x => [{ onclick: () => go(testPage(x.id)) }, [h('b', null, x.title), h('span', null, x.questionCount + ' savol')],
+            [x.status === 'published' ? m.resultsOfTest(x.id).length + ' topshirgan' : badge('Qoralama', 'mute')]])) : empty('Hali test yuklamagan.', null)),
+          h('p.note', null, 'Ega huquqi bilan bajariladigan amallar (test tayinlash, guruhdan bo‘shatish, to‘xtatish) keyingi bosqichda qo‘shiladi.'),
+          section('Tarix', hist.length ? h('ul.card.list.plain', null, hist) : empty('Hali yozuv yo‘q.', null))];
+      } };
+    }
+    function groupPage(id) {
+      const g = m.G.get(id);
+      return { title: g.name, kind: 'guruh', body: () => {
+        const students = m.studentsOf(id), tasks = m.assignmentsOf(id), open = tasks.filter(m.isOpen);
+        const pcts = m.snap.results.filter(r => tasks.some(a => a.id === r.assignmentId)).map(r => r.percentage);
+        return [h('div.headline', null, h('div', null, h('div.kind', null, 'Guruh'), h('h2', null, g.name), h('p', null, day(g.createdAt) + 'da yaratilgan')),
+          h('div.chips', null, chip(g.subjectId), g.status === 'pending' ? badge('Tasdiq kutmoqda', 'warn') : g.status === 'archived' ? badge('Arxivda', 'mute') : null)),
+          statsCard([['O‘quvchilar', students.length], ['Ustozlar', g.teacherIds.length], ['Ochiq testlar', open.length], ['Yopilgan testlar', tasks.length - open.length]]),
+          section('Biriktirilgan ustozlar', g.teacherIds.length ? rowsList(g.teacherIds.filter(t => m.T.get(t)).map(t => [{ onclick: () => go(teacherPage(t)) }, [h('b', null, m.T.get(t).name), h('span', null, 'ID ' + m.T.get(t).cabinetId)], [chip(g.subjectId)]]))
+            : empty('Guruh ustozsiz', null)),
+          section('Testlar', tasks.length ? rowsList(tasks.map(a => {
+            const tst = m.X.get(a.testId), rs = m.snap.results.filter(r => r.assignmentId === a.id).map(r => r.percentage), share = goodShare(rs);
+            return [{ onclick: () => tst && go(testPage(tst.id)) }, [h('b', null, tst?.title ?? 'Test'), h('span', null, a.cancelled ? 'Bekor qilingan' : m.isOpen(a) ? day(a.closesAt) + ' gacha ochiq' : day(a.closesAt) + 'da yopilgan')],
+              [rs.length + ' topshirgan', share === null ? null : `${GOOD}%+: ${share}%`, m.isOpen(a) ? badge('Ochiq', 'good') : badge('Yopilgan', 'mute')]];
+          })) : empty('Bu guruhga hali test berilmagan.', null)),
+          section('O‘quvchilar · ' + students.length, students.length ? rowsList(students.map(s => [{ onclick: () => go(studentPage(s.id)) }, [h('b', null, studentName(s)), h('span', null, s.cabinetId ? 'ID ' + s.cabinetId : '')], []]))
+            : empty('Guruhda o‘quvchi yo‘q.', null)),
+          section('Statistika', pcts.length ? h('div.card.chart', null, h('div.cap', null, h('span', null, `Fan bo‘yicha: testlarni ${GOOD}% va undan yuqori ishlaganlar`)),
+            bars([{ label: subjectName(g.subjectId), value: goodShare(pcts), color: col(m.hue(g.subjectId)) }])) : empty('Hali natija yo‘q.', null))];
+      } };
+    }
+    function studentRows(s) {
+      const g = s.groupId ? m.G.get(s.groupId) : null, mine = m.resultsOfStudent(s.id);
+      const current = (g ? m.assignmentsOf(g.id) : []).map(a => { const r = mine.find(x => x.assignmentId === a.id), tst = m.X.get(a.testId);
+        return { a, tst, r, st: r ? 'done' : m.snap.live.some(l => l.assignmentId === a.id && l.studentId === s.id) ? 'live' : m.isOpen(a) ? 'wait' : 'missed' }; });
+      const past = mine.filter(r => !current.some(c => c.a.id === r.assignmentId)).map(r => { const a = m.A.get(r.assignmentId); return { a, tst: a && m.X.get(a.testId), r, st: 'done', old: true }; });
+      return [...current, ...past].filter(x => x.tst);
+    }
+    function studentPage(id) {
+      const s = m.S.get(id);
+      return { title: studentName(s), kind: 'oquvchi', body: () => {
+        const g = s.groupId ? m.G.get(s.groupId) : null, rows = studentRows(s), done = rows.filter(r => r.st === 'done');
+        const subs = [...new Set(rows.map(r => r.tst.subjectId))].map(sid => { const ps = done.filter(r => r.tst.subjectId === sid).map(r => r.r.percentage); return { sid, n: ps.length, avg: average(ps) }; });
+        const canAppoint = !g && s.enabled && s.registered && s.cabinetId && data.canAssignTeacher === true;
+        return [h('div.profile', null, h('div.big', { 'aria-hidden': 'true' }, studentName(s).split(' ').map(x => x[0]).join('').slice(0, 2).toUpperCase()),
+          h('div.grow', null, h('div.kind', null, 'O‘quvchi'), h('h2', null, studentName(s)), h('div.chips', null, g ? badge(g.name, 'mute') : badge('Guruhsiz', 'warn'),
+            !s.enabled ? badge('Kirishi to‘xtatilgan', 'warn') : !s.registered ? badge('Ro‘yxat tugamagan', 'mute') : badge('Faol', 'good'))),
+          h('div.contact', null, copyButton('Telegram ID’ni nusxalash', s.telegramId))),
+          statsCard([['Berilgan testlar', rows.length], ['Topshirgan', done.length], ['O‘tkazib yuborgan', rows.filter(r => r.st === 'missed').length], [`${GOOD}% va undan yuqori`, done.filter(r => r.r.percentage >= GOOD).length]]),
+          h('div.cols', null, kv('Shaxsiy ma’lumotlar', [['Ism va familiya', studentName(s)], ['UniverAcademy ID', s.cabinetId ?? '—'], ['Telegram ID', s.telegramId ?? '—']]),
+            kv('Guruh', [['Guruh', g ? h('button.namebtn', { type: 'button', onclick: () => go(groupPage(g.id)) }, g.name + ' ›') : 'Guruhsiz'],
+              ['Guruh ustozlari', g ? g.teacherIds.map(t => m.T.get(t)?.name).filter(Boolean).join(', ') || '—' : '—']])),
+          section('Natijalar', subs.length ? h('div.card', null, subs.map(x => h('button.barrow', { type: 'button', '--sc': col(m.hue(x.sid)), onclick: () => openSheet(studentSubject(s, x.sid)) },
+            h('span.sname', null, subjectName(x.sid), h('span.tcount', null, x.n + ' test')), h('span.track', null, h('span.fill', { '--w': (x.avg ?? 0) + '%' })),
+            h('span.pc', null, x.avg === null ? '—' : x.avg + '%'), h('span.chev', { 'aria-hidden': 'true' }, '›'))))
+            : empty(g ? 'Guruhiga hali test berilmagan.' : 'Guruhga qo‘shilgach, natijalar shu yerda chiqadi.', null)),
+          canAppoint ? h('div.ownbox', null, h('h4', null, 'Ega huquqi'), button('Ustoz qilib tayinlash', () => openSheet(appointConfirm(s)), 'owner')) : null,
+          h('p.note', null, 'O‘quvchining har bir savolga bergan javobi bu yerda ko‘rsatilmaydi — faqat natija foizi.')];
+      } };
+    }
+    function studentSubject(s, sid) {
+      return { title: subjectName(sid), kind: 'fan', hue: m.hue(sid), body: () => {
+        const rows = studentRows(s).filter(r => r.tst.subjectId === sid), done = rows.filter(r => r.st === 'done');
+        return [h('div.headline', null, h('div', null, h('div.kind', null, 'Fan · ' + studentName(s)), h('h2', null, subjectName(sid)), h('p', null, `${rows.length} ta test berilgan, ${done.length} tasi topshirilgan`))),
+          statsCard([['O‘rtacha natija', average(done.map(r => r.r.percentage)) === null ? '—' : average(done.map(r => r.r.percentage)) + '%'], ['Topshirgan', done.length], [`${GOOD}% va undan yuqori`, done.filter(r => r.r.percentage >= GOOD).length]]),
+          section('Testlar', rowsList(rows.map(r => [{ onclick: () => pushSheet(studentTest(s, r)) },
+            [h('b', null, r.tst.title), h('span', null, r.st === 'done' ? day(r.r.completedAt) + 'da topshirgan' + (r.old ? ' · oldingi guruhida' : '') : r.st === 'live' ? 'Hozir ishlayapti' : r.st === 'wait' ? day(r.a.closesAt) + ' gacha ochiq' : 'Muddati o‘tgan, topshirmagan')],
+            [r.st === 'done' ? h('span.score' + (r.r.percentage >= GOOD ? '.hi' : r.r.percentage < 50 ? '.lo' : ''), null, r.r.percentage + '%') : r.st === 'live' ? badge('Ishlayapti', 'ok') : r.st === 'wait' ? badge('Kutilmoqda', 'mute') : badge('O‘tkazib yuborilgan', 'warn')]])))];
+      } };
+    }
+    function studentTest(s, r) {
+      return { title: r.tst.title, kind: 'test', body: () => {
+        const all = m.resultsOfTest(r.tst.id).map(x => x.percentage), mark = r.r ? bucketOf(r.r.percentage) : -1;
+        const groupPcts = m.snap.results.filter(x => x.assignmentId === r.a.id).map(x => x.percentage);
+        return [h('div.headline', null, h('div', null, h('div.kind', null, 'Test · ' + studentName(s)), h('h2', null, r.tst.title), h('p', null, `${subjectName(r.tst.subjectId)} · ${r.tst.questionCount} savol`))),
+          statsCard([['O‘quvchi natijasi', r.r ? r.r.percentage + '%' : '—'], ['Topshirgan', r.r ? day(r.r.completedAt) : '—'], [`Guruhda ${GOOD}%+`, goodShare(groupPcts) === null ? '—' : goodShare(groupPcts) + '%']]),
+          all.length ? section('Shu testni ishlagan barcha o‘quvchilar', h('div.card.chart', null, h('div.cap', null, h('span', null, `Natijalar taqsimoti · ${all.length} ta natija`)), distChart(all, mark))) : null];
+      } };
+    }
+    function testPage(id) {
+      const t = m.X.get(id);
+      return { title: t.title, kind: 'test', body: () => {
+        const tasks = m.snap.assignments.filter(a => a.testId === id), pcts = m.resultsOfTest(id).map(r => r.percentage), author = m.T.get(t.teacherId);
+        return [h('div.headline', null, h('div', null, h('div.kind', null, 'Test'), h('h2', null, t.title), h('p', null, `${day(t.createdAt)}da yuklangan · ${t.questionCount} savol`)),
+          h('div.chips', null, chip(t.subjectId), badge(t.status === 'published' ? 'Nashr qilingan' : 'Qoralama', t.status === 'published' ? 'good' : 'mute'))),
+          statsCard([['Savollar', t.questionCount], ['Guruhlar', new Set(tasks.map(a => a.groupId)).size], ['Topshirganlar', pcts.length], [`${GOOD}% va undan yuqori`, goodShare(pcts) === null ? '—' : goodShare(pcts) + '%']]),
+          kv('Ma’lumot', [['Fan', subjectName(t.subjectId)], ['Muallif', author ? h('button.namebtn', { type: 'button', onclick: () => go(teacherPage(author.id)) }, author.name + ' ›') : '—'],
+            ['Yuklangan', full(t.createdAt)], ['Holati', t.status === 'published' ? 'Nashr qilingan' : 'Qoralama']]),
+          pcts.length ? section('Natijalar', h('div.card.chart', null, h('div.cap', null, h('span', null, 'Natijalar taqsimoti')), distChart(pcts))) : null,
+          section('Qaysi guruhlarga berilgan', tasks.length ? rowsList(tasks.filter(a => m.G.get(a.groupId)).map(a => {
+            const rs = m.snap.results.filter(r => r.assignmentId === a.id).map(r => r.percentage), share = goodShare(rs);
+            return [{ onclick: () => go(groupPage(a.groupId)) }, [h('b', null, m.G.get(a.groupId).name), h('span', null, (m.isOpen(a) ? day(a.closesAt) + ' gacha ochiq' : day(a.closesAt) + 'da yopilgan') + ` · ${rs.length} topshirgan`)],
+              [share === null ? null : `${GOOD}%+: ${share}%`, m.isOpen(a) ? badge('Ochiq', 'good') : badge('Yopilgan', 'mute')]];
+          })) : empty(t.status === 'published' ? 'Hali hech bir guruhga berilmagan.' : 'Test hali nashr qilinmagan.', null)),
+          h('p.note', null, 'Test savollarini ko‘rish keyingi qadamda qo‘shiladi.')];
+      } };
+    }
+    function historyPage() {
+      return { title: 'Amallar tarixi', kind: 'sorov', body: () => [h('div.headline', null, h('div', null, h('div.kind', null, 'Sozlamalar'), h('h2', null, 'Amallar tarixi'))),
+        m.snap.history.length ? h('ul.card.list.plain', null, m.snap.history.map(e => h('li', null, h('span', null, [ACTIONS[e.action] ?? e.action, e.actorName, e.targetName].filter(Boolean).join(' · ')), h('span', null, full(e.atMs)))))
+          : empty('Hozircha amal bajarilmagan.', null)] };
+    }
+    function copyButton(label, value) {
+      if (!value) return null;
+      const b = button(label, async () => {
+        try { await doc.defaultView.navigator.clipboard.writeText(value); b.textContent = 'Nusxalandi'; }
+        catch { b.textContent = 'Telegram ID: ' + value; }
+      });
+      return b;
+    }
+
+    // ---------- Teacher appointment (the one Owner command of this stage) ----------
+    function appointList() {
+      return { title: 'Ustoz tayinlash', kind: 'ustoz', body: () => {
+        const free = m.snap.students.filter(s => s.enabled && s.registered && !s.groupId && s.cabinetId);
+        const result = h('div');
+        const draw = q => { const n = q.trim().toLowerCase(); const hits = free.filter(s => !n || studentName(s).toLowerCase().includes(n) || s.cabinetId.includes(n));
+          result.replaceChildren(hits.length ? h('div.card', null, hits.map(s => h('div.line', null, h('div.t', null, h('b', null, studentName(s)), h('span', null, 'ID ' + s.cabinetId)),
+            button('Tanlash', () => pushSheet(appointConfirm(s)), 'small')))) : empty(free.length ? 'Hech kim topilmadi.' : 'Guruhsiz o‘quvchi yo‘q.', null)); };
+        draw('');
+        return [h('div.headline', null, h('div', null, h('div.kind', null, 'Yangi o‘qituvchi'), h('h2', null, 'Ustoz tayinlash'), h('p', null, 'Ro‘yxatdan o‘tgan, lekin hali guruhga kirmagan o‘quvchilar'))),
+          data.canAssignTeacher === true ? null : h('p.rule', null, 'Ustoz tayinlash hozir mavjud emas.'),
+          search('Ism, familiya yoki ID', '', draw), result];
+      } };
+    }
+    function appointConfirm(s) {
+      const key = crypto.randomUUID();
+      return { title: studentName(s), kind: 'ustoz', body: () => {
+        const status = h('p', { role: 'status' });
+        let busy = false;
+        const yes = button('Tayinlash', async () => {
+          if (busy || !active() || data.canAssignTeacher !== true) return;
+          busy = true; yes.disabled = true; status.textContent = 'Tayinlanmoqda…';
+          try {
+            const made = await port.assignTeacher(s.cabinetId, key);
+            if (!active()) return;
+            if (made?.univeracademy_id !== s.cabinetId || !uuid(made?.id)) throw Object.assign(new Error('answer'), {});
+            notice = studentName(s) + ' endi fizika ustozi. Unga Telegramda xabar yuboriladi.';
+            doc.defaultView.location.hash = 'ustoz-' + made.id;
+            closeSheet(); void open();
+          } catch (error) {
+            if (!active()) return;
+            status.textContent = error.uncertain ? 'Natija noma’lum. Ro‘yxatni yangilab tekshiring.' : (faultTexts[error.code] ?? 'Bajarib bo‘lmadi. Qayta urinib ko‘ring.');
+          } finally { busy = false; yes.disabled = false; }
+        }, 'primary', { disabled: data.canAssignTeacher !== true });
+        return [h('div.headline', null, h('div', null, h('div.kind', null, 'Yangi o‘qituvchi'), h('h2', null, studentName(s)), h('p', null, 'ID ' + s.cabinetId + ' · hozir o‘quvchi'))),
+          h('p.rule', null, `${studentName(s)} fizika ustozi bo‘ladi va unga Telegramda xabar boradi.`),
+          data.canAssignTeacher === true ? null : h('p.rule', null, 'Ustoz tayinlash hozir mavjud emas.'),
+          h('div.actions', null, button('Bekor qilish', closeSheet), yes), status];
+      } };
+    }
+
+    // ---------- Shell ----------
+    const side = h('aside.oc-side', { 'aria-label': 'Bo‘limlar' }, h('div.side-label', null, 'UniverAcademy'),
+      h('ul.nav', null, SECTIONS.map(([k, label]) => { const a = h('a', { href: '#' + k }, label,
+        k === 'oqituvchilar' ? h('span.cnt', null, m.snap.teachers.length || '') : k === 'guruhlar' ? h('span.cnt', null, m.activeGroups.length || '') :
+        k === 'oquvchilar' ? h('span.cnt', null, ov.allStudents || '') : k === 'testlar' ? h('span.cnt', null, m.snap.tests.filter(t => !t.archived).length || '') :
+        k === 'sorovlar' && ov.pendingGroups ? h('span.cnt.alert', null, ov.pendingGroups) : null); navLinks.set(k, a); return h('li', null, a); })),
+      h('ul.nav.nav-bottom', null, h('li', null, (() => { const a = h('a', { href: '#sozlamalar' }, 'Sozlamalar'); navLinks.set('sozlamalar', a); return a; })())),
+      h('div.side-foot', null, h('div.who', null, h('b', null, data.name), h('span', null, 'Ega')), button('Chiqish', signout)));
+    host.replaceChildren(h('div.oc', { 'aria-label': ownerTitle }, side, workspace, sheetHost));
+    fromHash(); draw();
+    return () => doc.defaultView.removeEventListener('hashchange', onHash);
   }
+
   async function open() {
     clear();
     if (disposed || !sameIdentity() || doc.visibilityState === 'hidden') return;
@@ -312,7 +511,9 @@ export function mountOwnerCabinet(host, options) {
         denied(403); return;
       }
       boundPerson = data.person_id;
-      render(data, port, signal, notice);
+      const snap = await port.snapshot();
+      if (signal.aborted || !sameIdentity()) return;
+      render(data, snap, port, signal, notice);
       notice = '';
     } catch { if (!signal.aborted) { clear(); panel('Kabinetni yuklab bo‘lmadi.', [button('Qayta urinish', open)]); } }
   }
