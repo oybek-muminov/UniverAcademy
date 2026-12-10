@@ -65,6 +65,7 @@ function server({ data = pilot().snapshot, dashboard = {}, assign, questions, co
     if (target === endpoint) return answerFor(target, { role: 'owner', person_id: person, name: 'Loyiha egasi', canAssignTeacher: true, ...dashboard });
     if (target === snapshotUrl) return answerFor(target, typeof snapshot === 'function' ? snapshot() : snapshot);
     if (target.startsWith(ownerOrigin + '/api/v1/owner/pilot/questions?testId=')) return questions ? questions(target) : answerFor(target, { error: 'x' }, { status: 404 });
+    if (target.startsWith(ownerOrigin + '/api/v1/owner/pilot/telegram?personId=')) return answerFor(target, { telegramId: '711000302', username: 'dilnoza_r' });
     if (target.startsWith(ownerOrigin + '/api/v1/owner/pilot/media/')) {
       const r = new Response(new Uint8Array([137, 80, 78, 71]), { headers: { 'content-type': 'image/png', 'cache-control': 'no-store' } });
       Object.defineProperty(r, 'url', { value: target }); return r;
@@ -218,7 +219,8 @@ test('sections and in-place pages: subject, teacher, group, student and test, wi
   assert.match(s.host.textContent, /MOCK-1/); assert.match(s.host.textContent, /Madina Yusupova/);
   go(s, 'ustoz-not-a-uuid'); await s.until(() => !s.host.querySelector('.oc-main[data-kind]'));
   assert.match(s.host.textContent, /Guruhsiz o‘quvchilar/, 'an unknown address opens the status page');
-  assert.equal(s.calls.length, 2, 'moving around reads nothing more');
+  // Moving around reads nothing more than each opened profile's Telegram username.
+  assert.deepEqual(s.calls.filter(c => !c.target.includes('/telegram?personId=')).length, 2, 'moving around reads nothing more');
 });
 
 test('a student’s results open per subject, then per test with the class distribution', async t => {
@@ -455,7 +457,7 @@ test('with an empty subject list, appointing asks to add a subject first and sen
   press(s, 'Ustoz qilib tayinlash');
   await s.until(() => /Avval “Fanlar” bo‘limida fan qo‘shing/.test(s.host.textContent));
   assert.equal(buttons(s).find(b => b.textContent === 'Davom etish').disabled, true);
-  assert.equal(s.calls.length, 2);
+  assert.equal(s.calls.filter(c => c.target.includes('/commands/')).length, 0);
 });
 
 test('while the group has an open test, the Owner sees a warning instead of move and remove', async t => {
@@ -532,4 +534,15 @@ test('giving a test lists every published test of the group’s subject, from an
   inSheet(s, 'Tasdiqlash');
   await s.until(() => sent.length === 1);
   assert.deepEqual(sent[0], { groupId: p.group.id, testId: theirs.id });
+});
+
+test('a profile shows the Telegram username asked on opening and the first and last sign-in times', async t => {
+  const p = pilot(); p.snapshot.entryTimes = true;
+  p.free.firstEntryAt = Date.UTC(2026, 11, 1, 7, 0); p.free.lastEntryAt = Date.UTC(2026, 11, 9, 13, 30);
+  const s = setup(t, { answer: server({ data: p.snapshot }) });
+  await openPage(s, '#oquvchi-' + p.free.id, /Telegram username/);
+  await s.until(() => /@dilnoza_r/.test(s.host.textContent));
+  assert(s.calls.some(c => c.target === ownerOrigin + '/api/v1/owner/pilot/telegram?personId=' + p.free.id && c.options.method === 'GET'));
+  assert.match(s.host.textContent, /Ro‘yxatdan o‘tgan \(birinchi kirish\)1-dekabr 2026/);
+  assert.match(s.host.textContent, /Oxirgi kirish9-dekabr 2026/);
 });

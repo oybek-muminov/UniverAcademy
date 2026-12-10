@@ -48,7 +48,10 @@ export function cleanSnapshot(raw) {
     (h.actorName === null || text(h.actorName)) && (h.targetName === null || text(h.targetName)));
   // null: the subject list is not installed yet (adding subjects is then unavailable).
   const subjects = raw.subjects == null ? null : list(raw.subjects, 200).filter(s => s && subjectId(s.id) && text(s.title) && s.title.length <= 40);
-  return { serverNow: raw.serverNow, subjects, staffCommands: raw.staffCommands === true, teachers, groups, students, tests, assignments, results, live, history };
+  // Sign-in times are optional numbers; anything else becomes unknown.
+  const entry = p => ({ ...p, firstEntryAt: Number.isSafeInteger(p.firstEntryAt) && p.firstEntryAt > 0 ? p.firstEntryAt : null,
+    lastEntryAt: Number.isSafeInteger(p.lastEntryAt) && p.lastEntryAt > 0 ? p.lastEntryAt : null });
+  return { serverNow: raw.serverNow, subjects, staffCommands: raw.staffCommands === true, entryTimes: raw.entryTimes === true, teachers: teachers.map(entry), groups, students: students.map(entry), tests, assignments, results, live, history };
 }
 
 // One model object for the page: lookups plus derived figures.

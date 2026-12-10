@@ -12,7 +12,7 @@ import {openAssignmentIn,ownerStaffActions,ownerStaffCommand} from './owner-staf
 import {readOwnerSnapshot} from './owner-cabinet-read.mjs';
 const hash=s=>createHash('sha256').update(s).digest('hex');
 const actions={teacher:new Set(['dashboard','previewText','availableStudents','createGroup','addMember','removeMember','createInvite','sendInvite','importTest','readDraft','updateDraft','appendMatching','removeMatching','publishMatching','assignMatching','previewTest','publishTest','assignTest','deleteGroup','deleteTest','readMedia','putMedia','requestAccountDeletion']),
- student:new Set(['dashboard','acceptInvite','startAttempt','saveAnswer','submitAttempt','resumeAttempt','readMedia']),admin:new Set(['dashboard','approveGroup']),owner:new Set(['dashboard','ownerGroups','ownerSnapshot','ownerQuestions','readMedia','findStudent','assignTeacher','addSubject',
+ student:new Set(['dashboard','acceptInvite','startAttempt','saveAnswer','submitAttempt','resumeAttempt','readMedia']),admin:new Set(['dashboard','approveGroup']),owner:new Set(['dashboard','ownerGroups','ownerSnapshot','ownerQuestions','ownerTelegram','readMedia','findStudent','assignTeacher','addSubject',
   'assignTest','addMember','removeMember','moveMember','deleteGroup','deleteTest','approveGroup',
   'setStudentAccess','releaseTeacher','removeTeacher','changeTeacherSubject'])};
 // Owner commands carried out through the group's or test's own teacher; the receipt and history name the Owner.
@@ -470,13 +470,18 @@ export async function runStagingPilot(tx,identity,action,input={},key,mixedDraft
   }
   if(action==='previewText')return parseTeacherTestText(input.text);
   if(action==='ownerGroups')return readOwnerGroups(tx,input);
-  if(action==='ownerSnapshot')return readOwnerSnapshot(tx);
+  if(action==='ownerSnapshot')return readOwnerSnapshot(tx,actor.personId);
   if(action==='ownerQuestions'){
     // A published test belongs to its subject: it is read as its author whatever that person's role is now.
     const [owner]=await query(tx,`SELECT o.teacher_id,d.subject_id FROM ua_cabinet.test_owners o JOIN ua_private.test_versions v ON v.id=o.version_id
       JOIN ua_private.demos d ON d.id=v.demo_id WHERE o.version_id=$1`,[needId(input.testId)]);
     if(!owner)fail('NOT_FOUND',404);
     return ownerTestView(tx,{role:'teacher',personId:owner.teacher_id,approvedSubjectIds:[owner.subject_id]},input.testId);
+  }
+  if(action==='ownerTelegram'){
+    const [p]=await query(tx,'SELECT telegram_id FROM ua_private.people WHERE id=$1',[needId(input.personId)]);
+    if(!p)fail('NOT_FOUND',404);
+    return {telegramId:p.telegram_id===null?null:Number(p.telegram_id)};
   }
   if(action==='findStudent')return findStudent(tx,input);
   if(action==='availableStudents')return availableStudents(tx,actor,input);

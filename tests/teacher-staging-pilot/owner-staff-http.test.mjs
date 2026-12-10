@@ -4,6 +4,8 @@ import assert from 'node:assert/strict';
 import test from 'node:test';
 import pg from 'pg';
 import { createCabinetApi } from '../../runtime/teacher-cabinet-api.mjs';
+import { createTelegramUsernameLookup } from '../../runtime/owner-telegram-profile.mjs';
+import { randomBytes } from 'node:crypto';
 import { createCluster, createServiceLogin } from './cluster.mjs';
 import { party, ownerParty, provisionStaff, provisionStudent, testClerk } from './credentials.mjs';
 import { apiOrigin, studentOrigin, routes, good, rejected } from './requests.mjs';
@@ -53,7 +55,9 @@ test('over HTTP the Owner stops a student, releases and removes teachers and cha
   const ali = await provisionStudent(db, 'Ali', '0101000081', 712300081, { clerk });
   const vali = await provisionStudent(db, 'Vali', '0101000082', 712300082, { clerk });
   const api = createCabinetApi({ enabled: true, pool, teacherOrigin: party, studentOrigin, apiOrigin, ownerOrigin: ownerParty,
-    verifier: clerk.verifier, liveness: clerk.liveness, allowLegacyTelegram: false }, async () => { throw new Error('no media'); });
+    verifier: clerk.verifier, liveness: clerk.liveness, allowLegacyTelegram: false,
+    telegramUsername: async id => (asked.push(id), id === 712300081 ? 'ali_k' : null) }, async () => { throw new Error('no media'); });
+  const asked = [];
   const ega = routes(api, 'owner', await clerk.sign(owner.subject, { azp: ownerParty }));
   const ta = routes(api, 'teacher', await clerk.sign(a.subject)), tb = routes(api, 'teacher', await clerk.sign(b.subject));
   const enabled = async id => (await db.query('SELECT enabled FROM ua_private.people WHERE id=$1', [id])).rows[0].enabled;
@@ -122,4 +126,32 @@ test('over HTTP the Owner stops a student, releases and removes teachers and cha
   assert.equal((await good(ega.call('questions?testId=' + fromB.id))).questions.length, 1);
   const given = await good(ega.command('assignTest', { groupId: busy.id, testId: fromB.id }));
   assert.ok((await good(ta.dashboard())).assignments.some(x => x.id === given.id), 'the group’s teacher sees it');
+
+  // Profiles: the Telegram username (asked live) and, once installed, the first and last sign-in times.
+  assert.deepEqual(await good(ega.call('telegram?personId=' + ali.id)), { telegramId: '712300081', username: 'ali_k' });
+  assert.deepEqual(asked, [712300081]);
+  await rejected(ega.call('telegram?personId=x'), 404);
+  await rejected(ta.call('telegram?personId=' + ali.id), 404);
+  assert.equal((await good(ega.call('snapshot'))).entryTimes, false);
+  await asOperator('owner-entry-times/001_up.sql');
+  for (const at of [1_700_000_000_000, 1_700_000_500_000])
+    await db.query('INSERT INTO ua_private.init_data_replays(digest,person_id,consumed_at_ms) VALUES($1,$2,$3)', [randomBytes(32).toString('hex'), ali.id, at]);
+  const timed = await good(ega.call('snapshot'));
+  assert.equal(timed.entryTimes, true);
+  const row = timed.students.find(x => x.id === ali.id);
+  assert.deepEqual([row.firstEntryAt, row.lastEntryAt], [1_700_000_000_000, 1_700_000_500_000]);
+  assert.deepEqual([timed.students.find(x => x.id === vali.id).firstEntryAt], [null]);
+});
+
+test('the Telegram username lookup asks only getChat for a numeric id and accepts only a plain username', async () => {
+  assert.equal(createTelegramUsernameLookup('not-a-token'), null);
+  const seen = [];
+  const lookup = createTelegramUsernameLookup('123456:' + 'A'.repeat(30), async (url, init) => {
+    seen.push([url, init.body]);
+    return new Response(JSON.stringify({ ok: true, result: { username: seen.length === 1 ? 'ali_k' : '<b>' } }), { headers: { 'content-type': 'application/json' } });
+  });
+  assert.equal(await lookup(712300081), 'ali_k');
+  assert.equal(await lookup(712300082), null);
+  assert.equal(await lookup('712300081'), null);
+  assert.deepEqual(seen.map(([url, body]) => [url.endsWith('/getChat'), JSON.parse(body)]), [[true, { chat_id: 712300081 }], [true, { chat_id: 712300082 }]]);
 });

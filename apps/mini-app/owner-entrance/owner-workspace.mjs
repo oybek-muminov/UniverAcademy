@@ -115,6 +115,14 @@ export function mountOwnerCabinet(host, options) {
     const empty = (title, body, ...actions) => h('div.empty', null, h('b', null, title), body ? h('span', null, body) : null, ...actions);
     const studentName = s => s.name ?? 'Ism kiritilmagan';
     const statsCard = items => h('dl.card.stats' + (items.length === 3 ? '.c3' : ''), null, items.map(([l, v]) => h('div', null, h('dt', null, l), h('dd', null, v))));
+    // Telegram username, asked when the profile opens; sign-in times come with the snapshot (when installed).
+    const username = p => {
+      const cell = h('span', { role: 'status' }, p.telegramId ? 'yuklanmoqda…' : '—');
+      if (p.telegramId) void port.telegram(p.id).then(r => { if (active() && cell.isConnected) cell.textContent = r?.username ? '@' + r.username : 'yo‘q (Telegram’da ko‘rsatilmagan)'; },
+        () => { if (active() && cell.isConnected) cell.textContent = 'aniqlab bo‘lmadi'; });
+      return cell;
+    };
+    const entryRows = p => m.snap.entryTimes ? [['Ro‘yxatdan o‘tgan (birinchi kirish)', p.firstEntryAt ? full(p.firstEntryAt) : '—'], ['Oxirgi kirish', p.lastEntryAt ? full(p.lastEntryAt) : '—']] : [];
     const kv = (title, rows) => h('section.card', null, h('div.cardhead', null, title), h('dl.kv', null, rows.flatMap(([k, v]) => [h('dt', null, k), h('dd', null, v)])));
     const section = (title, ...body) => h('section', null, h('h3.group-title', null, title), ...body);
     const rowsList = items => h('ul.card.rows', null, items.map(([props, left, right]) => h('li', null,
@@ -365,7 +373,7 @@ export function mountOwnerCabinet(host, options) {
           h('div.contact', null, copyButton('Telegram ID’ni nusxalash', t.telegramId))),
           statsCard([['Guruhlar', groups.length], ['O‘quvchilar', groups.reduce((a, g) => a + m.studentsOf(g.id).length, 0)], ['Testlar', tests.length],
             ['Ochiq topshiriqlar', groups.reduce((a, g) => a + m.assignmentsOf(g.id).filter(m.isOpen).length, 0)]]),
-          h('div.cols', null, kv('Shaxsiy ma’lumotlar', [['Ism va familiya', t.name], ['UniverAcademy ID', t.cabinetId], ['Telegram ID', t.telegramId ?? '—']]),
+          h('div.cols', null, kv('Shaxsiy ma’lumotlar', [['Ism va familiya', t.name], ['UniverAcademy ID', t.cabinetId], ['Telegram ID', t.telegramId ?? '—'], ['Telegram username', username(t)], ...entryRows(t)]),
             kv('Huquqlar', [['Fanlar', t.subjects.map(subjectName).join(', ') || '—'], ['Tayinlangan', full(t.since)], ['Xodimlik', t.enabled ? 'Tasdiqlangan' : 'To‘xtatilgan'],
               ['Hisobni o‘chirish so‘rovi', t.deletionRequested ? 'So‘ralgan' : 'Yo‘q']])),
           section('Guruhlari', groups.length ? rowsList(groups.map(g => [{ onclick: () => go(groupPage(g.id)) }, [h('b', null, g.name), h('span', null, m.studentsOf(g.id).length + ' o‘quvchi')],
@@ -417,7 +425,7 @@ export function mountOwnerCabinet(host, options) {
           h('div.contact', null, copyButton('Telegram ID’ni nusxalash', s.telegramId))),
           statsCard([['Berilgan testlar', rows.length], ['Topshirgan', done.length], ['O‘tkazib yuborgan', rows.filter(r => r.st === 'missed').length], [`${GOOD}% va undan yuqori`, done.filter(r => r.r.percentage >= GOOD).length]]),
           studentActions(s, g, canAppoint),
-          h('div.cols', null, kv('Shaxsiy ma’lumotlar', [['Ism va familiya', studentName(s)], ['UniverAcademy ID', s.cabinetId ?? '—'], ['Telegram ID', s.telegramId ?? '—']]),
+          h('div.cols', null, kv('Shaxsiy ma’lumotlar', [['Ism va familiya', studentName(s)], ['UniverAcademy ID', s.cabinetId ?? '—'], ['Telegram ID', s.telegramId ?? '—'], ['Telegram username', username(s)], ...entryRows(s)]),
             kv('Guruh', [['Guruh', g ? h('button.namebtn', { type: 'button', onclick: () => go(groupPage(g.id)) }, g.name + ' ›') : 'Guruhsiz'],
               ['Guruh ustozlari', g ? g.teacherIds.map(t => m.T.get(t)?.name).filter(Boolean).join(', ') || '—' : '—']])),
           section('Natijalar', subs.length ? h('div.card', null, subs.map(x => h('button.barrow', { type: 'button', '--sc': col(m.hue(x.sid)), onclick: () => openSheet(studentSubject(s, x.sid)) },

@@ -2,6 +2,7 @@ import {matchingAppendPilot} from './teacher-matching-append-pilot.mjs';
 import { privatePng } from '../packages/test-content/worker-private-image.mjs';
 import { createCabinetApi } from './teacher-cabinet-api.mjs';
 import { createWorkerCabinetHandler } from './cloudflare-cabinet.mjs';
+import { createTelegramUsernameLookup } from './owner-telegram-profile.mjs';
 
 import {assignMatchingInTransaction,publishMatchingInTransaction} from './teacher-staging-content.mjs';
 import {runMixedStagingAttempt} from './teacher-mixed-attempts.mjs';
@@ -23,5 +24,6 @@ function unifiedExamOptions(env){
 
 // Only the factory is shared. Each fetch owns its database and Clerk resources.
 export const cabinet = createWorkerCabinetHandler({
-  createApi: (options,env) => createCabinetApi({...options,...matchingAppendPilot(env),...unifiedExamOptions(env)}, privatePng),
+  createApi: (options,env) => createCabinetApi({...options,...matchingAppendPilot(env),...unifiedExamOptions(env),
+    telegramUsername:createTelegramUsernameLookup(env?.UA_TELEGRAM_BOT_TOKEN)}, privatePng),
 });

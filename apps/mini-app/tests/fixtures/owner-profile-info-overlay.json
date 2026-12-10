@@ -1,0 +1,108 @@
+{
+  "format_version": 1,
+  "base_commit": "ed972600841ac64f7e7c2d25c6490a8284ce9922",
+  "files": [
+    {
+      "path": "apps/mini-app/owner-entrance/owner-model.mjs",
+      "previous_sha256": "0335e0e6f2b6c2011ef8c8398db4c8c4cd390fd0535914b3d9be7723e58aaaef",
+      "bytes": 9050,
+      "sha256": "962e4fe9bd69ac6762a7a04b5e5ecb9720f3cea92845f7f3a1aa6f3e889f5b22"
+    },
+    {
+      "path": "apps/mini-app/owner-entrance/owner-transport.mjs",
+      "previous_sha256": "98345216b048e1495dd09e183a1e2c4366bd67b254ec611ad2a2553eecc90cdc",
+      "bytes": 7322,
+      "sha256": "97a14c73f906cbf1e4f00cde648e7f10c48b0cd188f452fed153f19bc8ca5b7b"
+    },
+    {
+      "path": "apps/mini-app/owner-entrance/owner-workspace.mjs",
+      "previous_sha256": "e492d1d92e5de940504990861ba24b774f81a0f6ecd04eb3a13ff9a67cf0e00b",
+      "bytes": 74089,
+      "sha256": "d409e3d4f95d62fb5147d9209b735edf02bccd59d384a19617433a3ed70b77c0"
+    },
+    {
+      "path": "apps/owner-web/ega-pages/verify.mjs",
+      "previous_sha256": "7c868beff4bd74e4d37508da413e8c06cc53823fdf57511df735aa6117ff8ba0",
+      "bytes": 8859,
+      "sha256": "16334475eb5fc9fabefd307cf6d9d6505f8eeb643497c5e4e0a3d16fdda599f4"
+    },
+    {
+      "path": "runtime/cabinet-role.mjs",
+      "previous_sha256": "e895c140d0922cf4768a793be1c9c726d20748fa6d8d0410f402b3d55ba6189d",
+      "bytes": 1328,
+      "sha256": "8f6660c086f6f3215d6aa2b46ec509d2f45f43de2fa9f3efa511b85181239b4e"
+    },
+    {
+      "path": "runtime/cloudflare-cabinet-composition.mjs",
+      "previous_sha256": "38a04f6ad1091a9ffcae5df66f5f122ba2a43af843d2393c2fecda797e88de3d",
+      "bytes": 1731,
+      "sha256": "1f13bb9c04ad99e2080523ad63e64a59c9fd29a0912aafdc89dfba7066c7be5d"
+    },
+    {
+      "path": "runtime/owner-cabinet-read.mjs",
+      "previous_sha256": "717183c96e75a4781bda29e454da778370e4382f73d2fa616e0a9cb7e57462c2",
+      "bytes": 7434,
+      "sha256": "e571233fd14c7d218b57ec4e5ce00fe2ba56c1cd1a975cbf74dfba2861e55d22"
+    },
+    {
+      "path": "runtime/owner-telegram-profile.mjs",
+      "previous_sha256": null,
+      "bytes": 1266,
+      "sha256": "89228c5bb05b5d54e455cefd6a3ea85f8c93b338eea66ac9989323d1ca48a4d8"
+    },
+    {
+      "path": "runtime/teacher-cabinet-api.mjs",
+      "previous_sha256": "9d00555c1fa4d15154f61094ad256f3cfc09a1d6b08a4cee7cec48af03344d1f",
+      "bytes": 18495,
+      "sha256": "934aca8e2c20ad32333030a7128406d8005c82866884bbf7f1e871987131f8ea"
+    },
+    {
+      "path": "runtime/teacher-staging-store.mjs",
+      "previous_sha256": "7d4a3d47f8ceef0d0768484d52a08ba53f126b0f4d7a48d1b0b843fa03e4345c",
+      "bytes": 39430,
+      "sha256": "ee505e2da544b69546b87085cbdb79b8bfeaf22588d0d34ea3e4e817b9531c6d"
+    },
+    {
+      "path": "runtime/teacher-student-directory.mjs",
+      "previous_sha256": "82bc05bfa08708e89ac1a7d4fec42e5a5dad156a6c8d9729e9273e699385a60e",
+      "bytes": 2070,
+      "sha256": "b6cb7199323d0eeb060c2f8ef0d9da11ec597dafbdb4a7c9854292db5e73b6b9"
+    },
+    {
+      "path": "supabase/migrations/owner-entry-times/001_down.sql",
+      "previous_sha256": null,
+      "bytes": 1646,
+      "sha256": "596c277a31086aec335b15e3d9adea07f2e91f3963f00202d97fca79144f04ba"
+    },
+    {
+      "path": "supabase/migrations/owner-entry-times/001_up.sql",
+      "previous_sha256": null,
+      "bytes": 3320,
+      "sha256": "593cda100875e67193fda1f264cf0787ef65ad552205828045876ad662929702"
+    },
+    {
+      "path": "tests/teacher-staging-pilot/owner-browser.test.mjs",
+      "previous_sha256": "ec9dae7c8d122f4f68c30c4cf24cf111ea0c04d98d8a2464a0c4f5859be5d0b9",
+      "bytes": 39006,
+      "sha256": "62432dfbdcc679fd9ffc72b778565a6ca95aeb50ca43cc191bd0a7be7448fd06"
+    },
+    {
+      "path": "tests/teacher-staging-pilot/owner-entry-times-native.test.mjs",
+      "previous_sha256": null,
+      "bytes": 4423,
+      "sha256": "eeeaf357d210f4115169474b347403e90d281597f04a6bae9eb52b2017652062"
+    },
+    {
+      "path": "tests/teacher-staging-pilot/owner-staff-http.test.mjs",
+      "previous_sha256": "4056ef1425142fab93375e692fa3f86822927f4d865bb8b9223205cad32bd518",
+      "bytes": 11362,
+      "sha256": "0e78542f6e2cc6f1a1d7cd995667b3f7b442edfe01775d3731643e329f72e755"
+    },
+    {
+      "path": "tools/generate-account-deletion-pins.mjs",
+      "previous_sha256": "802cb490d57564ff56d07f47632d41d5e0b169fb06540bef4c30f71b37501062",
+      "bytes": 9595,
+      "sha256": "68bb7258bbcc19c9030c34084a1781c17fa409ee6cb10fa94aa844425d1a8445"
+    }
+  ]
+}
