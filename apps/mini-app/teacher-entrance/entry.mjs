@@ -63,7 +63,7 @@ function EmailCodeEntrance() {
   // renews never record a replay): sign in with it once, then clear it from the URL.
   const clerk = useClerk();
   const ticketTried = useRef(false);
-  const ticket = useRef((() => { try { const m = location.hash.match(/(?:^#|&)ticket=([^&]+)/); return m ? decodeURIComponent(m[1]) : null; } catch { return null; } })()).current;
+  const ticket = useRef((() => { try { const fromQuery = new URLSearchParams(location.search).get('ticket'); if (fromQuery) return fromQuery; const m = location.hash.match(/(?:^#|&)ticket=([^&]+)/); return m ? decodeURIComponent(m[1]) : null; } catch { return null; } })()).current;
   useEffect(() => {
     if (!ticket || ticketTried.current || !isLoaded || isSignedIn || typeof signIn?.create !== 'function') return;
     ticketTried.current = true;
@@ -74,7 +74,7 @@ function EmailCodeEntrance() {
         if (attempt?.status !== 'complete' || !attempt.createdSessionId) throw new Error('ticket not accepted');
         await clerk.setActive({ session: attempt.createdSessionId });
       } catch { setNotice('Havola bilan kirish bo‘lmadi. Email bilan kiring.'); }
-      finally { history.replaceState(null, '', location.pathname + location.search); }
+      finally { history.replaceState(null, '', location.pathname); }
     })();
   }, [ticket, isLoaded, isSignedIn, signIn, clerk]);
   if (!isLoaded) return heading(message('Kirish oynasi tayyorlanmoqda…'));

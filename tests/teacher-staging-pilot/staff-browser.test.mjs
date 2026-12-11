@@ -587,6 +587,9 @@ for (const scenario of [
 test('staff entrance accepts two canonical URLs (Teacher and Admin) and never treats role or session hints as a destination', async () => {
   const {staffDestination}=await import('../../apps/mini-app/teacher-entrance/staff-route.mjs');
   for(const [path,role] of [['/','teacher'],['/admin','admin']]) assert.equal(staffDestination(new URL(origin+path)).role,role);
+  // A lone ticket handoff parameter (query or fragment) keeps the destination.
+  for(const [path,role] of [['/?ticket=abc','teacher'],['/#ticket=abc','teacher'],['/admin?ticket=abc','admin']]) assert.equal(staffDestination(new URL(origin+path)).role,role);
+  for(const url of [origin+'/?ticket=a&x=1',origin+'/?x=1#ticket=abc',origin+'/#session=abc']) assert.equal(staffDestination(new URL(url)),null);
   // The Owner has its own site (ega.univeracademy.uz); the Ustoz site has no Owner destination at all.
   for(const url of [origin+'/student',origin+'/admin/',origin+'/?role=owner',origin+'/owner',origin+'/owner#session',origin+'/teacher','https://example.test/owner','https://ega.univeracademy.uz/']) {
     assert.equal(staffDestination(new URL(url)),null);

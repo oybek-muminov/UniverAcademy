@@ -29,8 +29,8 @@
   {
    "path": "apps/mini-app/src/staff-cabinets.ts",
    "previous_sha256": "f20532d7ce1afc0be3275d10e8a0f41ae2795050aa31faebb811d0e11004fe43",
-   "bytes": 1905,
-   "sha256": "5423ae291da039bf58cd62f0afa3c9df991307982411d42d9d4394fd4712b0c5"
+   "bytes": 1972,
+   "sha256": "a2c71179e757f10d484d15eb4c7200095bd0f0fcd6498b18e84c99f0c342bb5b"
   },
   {
    "path": "apps/mini-app/src/staging-student-panel.tsx",
@@ -53,8 +53,14 @@
   {
    "path": "apps/mini-app/teacher-entrance/entry.mjs",
    "previous_sha256": "3e62d953da5bd6617f1d8bdc1f3a09ab4a702be4cbef8c514cefddd6d59dcf30",
-   "bytes": 9956,
-   "sha256": "72679ef3c13304407d85425d5d380cbf0f5b23d496f3e03ded5cc54e49691eb3"
+   "bytes": 10041,
+   "sha256": "d8d9b67aa1770d2c8eee28df81718f16856a1570f9acb620e924b2b9bd417bdd"
+  },
+  {
+   "path": "apps/mini-app/teacher-entrance/staff-route.mjs",
+   "previous_sha256": "58027cc78d290b22ed8e74b7dbdf42cfb1b096abf35ebd4471511ef1cce215f8",
+   "bytes": 606,
+   "sha256": "43fb7ea07bc682cebc8d13f3bc5732735741e950e4242fb177502c33c04e5b79"
   },
   {
    "path": "apps/mini-app/tests/telegram-quick-register.test.mjs",
@@ -143,8 +149,8 @@
   {
    "path": "tests/teacher-staging-pilot/staff-browser.test.mjs",
    "previous_sha256": "4c5e1b2525e8f6487927698b0618977e907a7315f7824ca88afc50081bb0a2bc",
-   "bytes": 38804,
-   "sha256": "72728486abf479ba84759fb4b2689d3bd06fbc5690f1d8cfd456c551e7c9ac9a"
+   "bytes": 39208,
+   "sha256": "1796f973cbb568325472e8ad056750eee21a31ca8af172637e718844cfd12dc1"
   }
  ]
 }
