@@ -21,6 +21,18 @@
    "sha256": "ad4f30be3aeca32864e60f72836a8d1b964e40f753166a031efc0a75f632a0af"
   },
   {
+   "path": "apps/mini-app/src/staff-browser-entry.tsx",
+   "previous_sha256": "3166aa565eec4fb91978a2b028a7d716e669c4fe4f70f3c6cb1d7fa54db022c4",
+   "bytes": 1885,
+   "sha256": "56be096b58a78fd482da6f982555e98681aff224df0a01ffd5067fb299b5a347"
+  },
+  {
+   "path": "apps/mini-app/src/staff-cabinets.ts",
+   "previous_sha256": "f20532d7ce1afc0be3275d10e8a0f41ae2795050aa31faebb811d0e11004fe43",
+   "bytes": 1905,
+   "sha256": "5423ae291da039bf58cd62f0afa3c9df991307982411d42d9d4394fd4712b0c5"
+  },
+  {
    "path": "apps/mini-app/src/staging-student-panel.tsx",
    "previous_sha256": "fb10ed03eb5817810c2d936a1c34b891b8f9e17bce2889d6d9dae4ab5c760585",
    "bytes": 34759,
@@ -31,6 +43,24 @@
    "previous_sha256": "b2e8b307677cc5a0f9d1f2b93d05df5b8bb22dc76551e3960787f676aeaf6238",
    "bytes": 8794,
    "sha256": "dfe6e984abaa03d4cd5927137aaf536b25bdd358b989f8d582dc799a1bcf8b86"
+  },
+  {
+   "path": "apps/mini-app/src/telegram-quick-register-entry.tsx",
+   "previous_sha256": "0157468ec0efdaaad26ee883dcad4854ba7e0a435528485fd24f95bbe1b1572a",
+   "bytes": 8872,
+   "sha256": "7fd9768d8b2ffbc96fe8c3e134be188b09f80da708abfb95e08503ea91af59b4"
+  },
+  {
+   "path": "apps/mini-app/teacher-entrance/entry.mjs",
+   "previous_sha256": "3e62d953da5bd6617f1d8bdc1f3a09ab4a702be4cbef8c514cefddd6d59dcf30",
+   "bytes": 9956,
+   "sha256": "72679ef3c13304407d85425d5d380cbf0f5b23d496f3e03ded5cc54e49691eb3"
+  },
+  {
+   "path": "apps/mini-app/tests/telegram-quick-register.test.mjs",
+   "previous_sha256": "e125cb4c8370e13f07101f418a63fee45cd7a5f000acf4b393074ef26ba305c3",
+   "bytes": 20795,
+   "sha256": "388d1554c5b3ad9bf54df2826cd2b22b9f85db72ec2de5aae0ff574a3f615972"
   },
   {
    "path": "apps/owner-web/ega-pages/verify.mjs",

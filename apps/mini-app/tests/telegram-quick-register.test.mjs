@@ -160,9 +160,15 @@ test('silent renewal switched off: exactly the old re-verification screen',async
   assert.equal(h.runtime.snapshot().phase,'blocked');assert.equal(h.runtime.snapshot().errorCode,'CLERK_SESSION_REVOKED');
 });
 test('staff answer shows the browser cabinet, never signs in inside Telegram',async()=>{
-  const h=setup({resumeError:ended(),renew:async()=>({status:'staff',cabinet:'teacher'})});await h.runtime.resume();
+  const h=setup({resumeError:ended(),renew:async()=>({status:'staff',cabinet:'teacher',ticket:'handoff-2'})});await h.runtime.resume();
   assert.deepEqual(h.calls,['telegram_resume','renew']);
-  const s=h.runtime.snapshot();assert.equal(s.phase,'staff');assert.equal(s.cabinet,'teacher');assert.equal(s.flow,null);
+  const s=h.runtime.snapshot();assert.equal(s.phase,'staff');assert.equal(s.cabinet,'teacher');assert.equal(s.staffTicket,'handoff-2');assert.equal(s.flow,null);
+});
+test('active-session staff: renewal ticket goes to the browser handoff, never a student screen',async()=>{
+  const h=setup({linked:true,renew:async()=>({status:'staff',cabinet:'teacher',ticket:'handoff-1'}),readProfile:async()=>({...profile(true),staffCabinet:'teacher'})});
+  await h.runtime.resume();
+  assert.deepEqual(h.calls,['telegram_resume','renew']);
+  const s=h.runtime.snapshot();assert.equal(s.phase,'staff');assert.equal(s.cabinet,'teacher');assert.equal(s.staffTicket,'handoff-1');assert.equal(s.flow,null);
 });
 test('a server refusal ends on the old screen; any other failure keeps its own code and message',async()=>{
   for(const [failure,phase,code,notice] of [
@@ -211,7 +217,8 @@ test('renew client: exact request, strict answers, error codes kept',async()=>{
   const c=createTelegramRegisterClient({baseUrl:'https://api.example.com/api/v1',transport:async r=>{seen.push({url:r.url,body:await r.json(),auth:r.headers.get('authorization')});return next;}});
   assert.deepEqual(await c.renew({init_data:'raw'}),{status:'ticket',ticket:'abc'});
   assert.deepEqual(seen[0],{url:'https://api.example.com/api/v1/auth/telegram/renew',body:{init_data:'raw'},auth:null});
-  for(const cabinet of ['owner','admin','teacher']){next=reply({status:'staff',cabinet});assert.deepEqual(await c.renew({init_data:'raw'}),{status:'staff',cabinet});}
+  for(const cabinet of ['owner','admin','teacher']){next=reply({status:'staff',cabinet});assert.deepEqual(await c.renew({init_data:'raw'}),{status:'staff',cabinet});
+    next=reply({status:'staff',cabinet,ticket:'tick-1'});assert.deepEqual(await c.renew({init_data:'raw'}),{status:'staff',cabinet,ticket:'tick-1'});}
   for(const bad of [{status:'staff',cabinet:'student'},{status:'already_registered'},{status:'ticket',ticket:'a b'},{status:'staff',cabinet:'teacher',x:1}]){
     next=reply(bad);await assert.rejects(c.renew({init_data:'raw'}),e=>e.code==='CLIENT_INVALID_RESPONSE',JSON.stringify(bad));
   }
@@ -223,7 +230,7 @@ test('wiring: silent renewal is default off and passed to the runtime only when 
   assert.match(config,/telegramSilentRenew: env\.VITE_TELEGRAM_SILENT_RENEW === 'true'/);
   const entry=await readFile(new URL('../src/telegram-quick-register-entry.tsx',import.meta.url),'utf8');
   assert.match(entry,/\.\.\.\(config\.telegramSilentRenew\?\{renew:/);
-  assert.match(entry,/state\.phase==='staff'&&state\.cabinet\)return <StaffBrowserEntry role=\{state\.cabinet\}\/>/);
+  assert.match(entry,/state\.phase==='staff'&&state\.cabinet\)return <StaffBrowserEntry role=\{state\.cabinet\} ticket=\{state\.staffTicket\}\/>/);
 });
 test('cabinet entry already done but the profile read failed: the cabinet stays open, never the recovery card',async()=>{
   let reads=0;

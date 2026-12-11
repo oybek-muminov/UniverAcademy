@@ -1,5 +1,5 @@
 // Existing-account entrance for the separate Ustoz origin.
-import { createElement as h, useLayoutEffect, useRef, useState } from 'react';
+import { createElement as h, useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { createRoot } from 'react-dom/client';
 import { ClerkProvider, ClerkFailed, ClerkLoaded, ClerkLoading, useClerk, useSession, useSignIn } from '@clerk/react';
 
@@ -59,6 +59,24 @@ function EmailCodeEntrance() {
   const { signIn } = useSignIn();
   const running = useRef(false), attemptId = useRef(null), [busy, setBusy] = useState(false), [notice, setNotice] = useState('');
   const [challenge, setChallenge] = useState(null);
+  // One-time ticket handed over in the URL fragment from the Mini App (staff
+  // renews never record a replay): sign in with it once, then clear it from the URL.
+  const clerk = useClerk();
+  const ticketTried = useRef(false);
+  const ticket = useRef((() => { try { const m = location.hash.match(/(?:^#|&)ticket=([^&]+)/); return m ? decodeURIComponent(m[1]) : null; } catch { return null; } })()).current;
+  useEffect(() => {
+    if (!ticket || ticketTried.current || !isLoaded || isSignedIn || typeof signIn?.create !== 'function') return;
+    ticketTried.current = true;
+    void (async () => {
+      try {
+        if (clerk.session) await clerk.signOut();
+        const attempt = await signIn.create({ strategy: 'ticket', ticket });
+        if (attempt?.status !== 'complete' || !attempt.createdSessionId) throw new Error('ticket not accepted');
+        await clerk.setActive({ session: attempt.createdSessionId });
+      } catch { setNotice('Havola bilan kirish bo‘lmadi. Email bilan kiring.'); }
+      finally { history.replaceState(null, '', location.pathname + location.search); }
+    })();
+  }, [ticket, isLoaded, isSignedIn, signIn, clerk]);
   if (!isLoaded) return heading(message('Kirish oynasi tayyorlanmoqda…'));
   if (isSignedIn && session?.status === 'active' && !session.currentTask && session.user?.id &&
       (import.meta.env.VITE_USTOZ_CABINET_WRITE_ENABLED === 'true' ||

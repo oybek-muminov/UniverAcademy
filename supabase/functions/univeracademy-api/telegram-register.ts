@@ -11,10 +11,11 @@ export type StaffCabinet="owner"|"admin"|"teacher";
 /** Unchanged since the first release: Mini Apps already in students' hands
  * understand exactly these two answers. */
 export type TelegramRegisterResult={status:"already_registered"}|{status:"ticket";ticket:string};
-/** Silent renewal (separate route and flag). "staff": a teacher/admin/owner is
- * never given a Telegram-only ticket (a ticket is a full Clerk sign-in, valid on
- * the staff browser sites too); the Mini App offers the browser cabinet instead. */
-export type TelegramRenewResult={status:"ticket";ticket:string}|{status:"staff";cabinet:StaffCabinet};
+/** Silent renewal (separate route and flag). "staff": the Mini App opens the
+ * browser cabinet instead of a student ticket; it also receives a short-lived
+ * one-time ticket for the browser entrance (fragment handoff only), because a
+ * Telegram-only staff account has no email for the browser entrance form. */
+export type TelegramRenewResult={status:"ticket";ticket:string}|{status:"staff";cabinet:StaffCabinet;ticket:string};
 export type RenewTarget={kind:"none"}|{kind:"disabled"}|{kind:"no_identity"}|{kind:"session_ended"}|{kind:"replayed"}|{kind:"clerk";userId:string;staff:StaffCabinet|null};
 /** hasUsername: Clerk refuses a sign-in ticket for a user with no identifier
  * (no email, phone or username). Every quick-registered account gets a username. */
@@ -122,7 +123,13 @@ export function createTelegramRegister(ports:TelegramRegisterPorts,options:{tick
     if(!/^user_[A-Za-z0-9]+$/.test(target.userId))fail("SERVICE_UNAVAILABLE",503);
     if(target.staff!==null){
       if(!["owner","admin","teacher"].includes(target.staff))fail("SERVICE_UNAVAILABLE",503);
-      return {status:"staff",cabinet:target.staff};
+      // Same account guards as a student ticket before minting the browser handoff.
+      const staffUser=await ports.clerk.getUser(target.userId);
+      if(!staffUser)fail("CLERK_IDENTITY_REVOKED",401);
+      if(staffUser.active!==true)fail("ACCOUNT_DISABLED",403);
+      if(staffUser.externalId!==telegramExternalId(telegramUserId))fail("RENEW_NOT_ELIGIBLE",403);
+      const {ticket}=await mint(target.userId);
+      return {status:"staff",cabinet:target.staff,ticket};
     }
     const user=await ports.clerk.getUser(target.userId);
     if(!user)fail("CLERK_IDENTITY_REVOKED",401);

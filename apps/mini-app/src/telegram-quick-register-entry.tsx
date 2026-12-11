@@ -74,7 +74,7 @@ export function QuickTelegramEntry({config,scope,recoveryReturn=false}:{config:C
   if(!matchesRecovery)return <main className="shell"><section className="card"><h1>Hisob o‘zgardi</h1><p>Kabinetni Telegram botidan qayta oching.</p></section></main>;
   if(state.phase==='ready'&&state.flow)return <AccountDeletionHost binding={runtime.deletionBinding()} enabled={config.deletionEnabled} cabinetDisplayId={state.flow.snapshot().student?.displayId}>{actions=><StudentApp {...actions} stagingPilot={config.stagingPilotEnabled} studentFlow={state.flow!} mode="telegram" onEnter={async()=>runtime.reset()} onLogout={()=>runtime.logout()}/>}</AccountDeletionHost>;
   if(state.phase==='channel_required')return <main className="shell"><ChannelRequiredCard/></main>;
-  if(state.phase==='staff'&&state.cabinet)return <StaffBrowserEntry role={state.cabinet}/>;
+  if(state.phase==='staff'&&state.cabinet)return <StaffBrowserEntry role={state.cabinet} ticket={state.staffTicket}/>;
   if(state.phase==='name'||state.phase==='registering'){
     const busy=state.phase==='registering';
     return <main className="shell"><form className="card" onSubmit={event=>{event.preventDefault();void runtime.submit({firstName,lastName});}}>

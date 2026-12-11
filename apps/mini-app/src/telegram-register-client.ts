@@ -3,10 +3,10 @@ import type { FailureKind } from './transport.ts';
 
 // Additive client for POST /api/v1/auth/telegram/register and /renew (contracts/telegram-register.review.openapi.json).
 // No Clerk token: the signed Telegram launch data is the only proof. Keeps and retries nothing.
-export const TELEGRAM_REGISTER_CONTRACT_SHA256 = '285ba4d933ce75e21552a814c94232f452a1cb6e208bc456316de91c6bd36b7b';
+export const TELEGRAM_REGISTER_CONTRACT_SHA256 = 'c4523c5f4fc7c7e1e115929632909d4d0fb5b472765cd23904ff4f0b151ffe9f';
 export type TelegramRegisterResult = { status: 'already_registered' } | { status: 'ticket'; ticket: string };
 export type StaffCabinet = 'owner' | 'admin' | 'teacher';
-export type TelegramRenewResult = { status: 'ticket'; ticket: string } | { status: 'staff'; cabinet: StaffCabinet };
+export type TelegramRenewResult = { status: 'ticket'; ticket: string } | { status: 'staff'; cabinet: StaffCabinet; ticket?: string };
 const plain = (value: unknown): value is Record<string, unknown> => !!value && typeof value === 'object' && !Array.isArray(value);
 const kinds: Record<number, FailureKind> = { 400: 'validation', 401: 'auth', 403: 'forbidden', 404: 'missing', 409: 'conflict', 422: 'validation', 429: 'limited' };
 const ticket = (value: Record<string, unknown>) => value.status === 'ticket' && Object.keys(value).length === 2 && typeof value.ticket === 'string'
@@ -51,8 +51,13 @@ export function createTelegramRegisterClient(options: { baseUrl: string; transpo
     async renew(input: { init_data: string }): Promise<TelegramRenewResult> {
       const value = await post('renew', { init_data: input.init_data });
       const result = ticket(value); if (result) return result;
-      if (value.status === 'staff' && Object.keys(value).length === 2 && (value.cabinet === 'owner' || value.cabinet === 'admin' || value.cabinet === 'teacher'))
-        return { status: 'staff', cabinet: value.cabinet };
+      if (value.status === 'staff' && (Object.keys(value).length === 2 || Object.keys(value).length === 3)
+          && Object.keys(value).every(k => k === 'status' || k === 'cabinet' || k === 'ticket')
+          && (value.cabinet === 'owner' || value.cabinet === 'admin' || value.cabinet === 'teacher')) {
+        if (Object.keys(value).length === 2) return { status: 'staff', cabinet: value.cabinet };
+        if (typeof value.ticket === 'string' && value.ticket.length > 0 && value.ticket.length <= 4096 && !/[\s\x00-\x1f\x7f]/.test(value.ticket))
+          return { status: 'staff', cabinet: value.cabinet, ticket: value.ticket };
+      }
       throw new StudentFailure('protocol', 'CLIENT_INVALID_RESPONSE');
     },
   });

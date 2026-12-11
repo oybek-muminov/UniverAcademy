@@ -137,11 +137,11 @@ test('renew passes the launch replay digest to the one-time check; different lau
   await w.api.fetch(renew(),env());await w.api.fetch(renew(),env());
   assert.equal(w.digests.length,2);assert.notEqual(w.digests[0],w.digests[1]);
 });
-test('renew: staff get no Telegram-only ticket, only the browser cabinet hint',async()=>{
+test('renew: staff get the browser cabinet hint plus a one-time ticket for the browser entrance',async()=>{
   for(const role of ['teacher','admin','owner']){
-    const w=world({cabinets:linked('user_staff',role),users:[{id:'user_staff',username:'t'}]});
+    const w=world({cabinets:linked('user_staff',role),users:[{id:'user_staff',external_id:'tg:4000000001',username:'t'}]});
     const r=await json(await w.api.fetch(renew(),env()));
-    assert.deepEqual(r.body,{status:'staff',cabinet:role},JSON.stringify(r.body));assert.ok(!w.events.includes('ticket')&&!w.events.includes('user?'));
+    assert.deepEqual(r.body,{status:'staff',cabinet:role,ticket:'ticket_user_staff'},JSON.stringify(r.body));assert.ok(w.events.includes('ticket'));
   }
 });
 test('renew: unknown Telegram is sent to the name card; bad bodies are rejected',async()=>{
