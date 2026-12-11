@@ -129,6 +129,16 @@ test('one group, two subjects: both teachers teach it, only the supervisor runs 
     assert.deepEqual((await good(tb.dashboard())).results.map(r => r.title), ['Matematika testi']);
   });
 
+  await t.test('the Owner dashboard and snapshot load with both teachers attached', async () => {
+    assert.equal((await good(ega.dashboard())).role, 'owner');
+    const snap = await good(ega.call('snapshot'));
+    const mine = snap.groups.find(g => g.id === group.id);
+    assert.deepEqual(mine.teachers.map(x => x.subjectId).sort(), ['math', 'physics']);
+    assert.equal(mine.supervisorId, a.id);
+    assert.equal(snap.groupTeachers, true);
+    assert.equal(snap.groupCreate, false);
+  });
+
   await t.test('the Owner gives the mathematics test in the mathematics teacher’s name', async () => {
     const extra = await good(tb.command('importTest', plainTest('Qo‘shimcha matematika')));
     await good(tb.command('publishTest', { testId: extra.id }));

@@ -59,8 +59,8 @@
   {
    "path": "runtime/owner-cabinet-read.mjs",
    "previous_sha256": "8fd3f0e42f7f696d6ada65c6cfaa1b7fa08f76565920c516ebfcfe2846a37902",
-   "bytes": 10641,
-   "sha256": "8d5ef9a68a5a06a411c23c02c1ee2c5d408d6cfe0f5aca25d8de44608e529eac"
+   "bytes": 10678,
+   "sha256": "c56d93ab31255341f3f4becf897a79964b67ecc7cb082d5b3b5843d0584e2d27"
   },
   {
    "path": "runtime/owner-staff.mjs",
