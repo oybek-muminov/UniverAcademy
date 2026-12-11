@@ -13,7 +13,7 @@ export type QuickPhase='new'|'resuming'|'name'|'registering'|'recovering'|'ready
 /** errorCode: short code shown in small grey text under a failure, so the next
  * report says exactly which step failed. Empty when there is nothing to report. */
 /** cabinet: set only in the "staff" phase (a teacher/admin/owner opens the browser cabinet). */
-type State={phase:QuickPhase;notice:string;errorCode:string;flow:StudentFlow|null;cabinet:StaffCabinet|null};
+type State={phase:QuickPhase;notice:string;errorCode:string;flow:StudentFlow|null;cabinet:StaffCabinet|null;staffTicket:string|null};
 
 const safeCode=(value:unknown)=>typeof value==='string'&&value?value.replace(/[^A-Za-z0-9]+/g,'_').replace(/^_+|_+$/g,'').toUpperCase().slice(0,64):'';
 /** Only a request that never got an answer is a connection problem. A server
@@ -43,7 +43,7 @@ export function createQuickRegisterRuntime(options:{
   identity?():Identity|null;
   connect(method:'telegram_resume'|'telegram_atomic'|'telegram_recover',signal:AbortSignal,raw:string):Connection;
 }){
-  let state:State={phase:'new',notice:'',errorCode:'',flow:null,cabinet:null},epoch=0,disposed=false,connection:Connection|null=null,abort:AbortController|null=null,raw:string|null=null;
+  let state:State={phase:'new',notice:'',errorCode:'',flow:null,cabinet:null,staffTicket:null},epoch=0,disposed=false,connection:Connection|null=null,abort:AbortController|null=null,raw:string|null=null;
   let recoveryOwner:Identity|null=null;
   // One silent attempt per opened Mini App: a second refusal goes to the normal path, never a loop.
   let renewTried=false;
@@ -65,13 +65,24 @@ export function createQuickRegisterRuntime(options:{
     const failure=flow.snapshot().failure;
     if(failure)throw failure instanceof StudentFailure?failure:coded('PROFILE_READ_FAILED');
     if(student?.person!==person)throw coded('PROFILE_MISMATCH');
+    // Staff on an active session: ask the renewal once for the browser handoff
+    // ticket (staff renewals record no replay, so this is safe after resume).
+    // Without a ticket the ready screen keeps the bare browser link as before.
+    if(student.staffCabinet&&options.renew&&!owner){
+      let staffTicket:string|null=null;
+      try{
+        const renewed=await options.renew({init_data:launch()});check(n);
+        if(renewed.status==='staff')staffTicket=renewed.ticket??null;
+      }catch{/* fall through to the bare link */}
+      if(staffTicket){set({phase:'staff',cabinet:student.staffCabinet,staffTicket,flow:null,notice:'',errorCode:''});return;}
+    }
     // The names were just typed on our own card: finish the profile with them
     // instead of asking a second time inside the cabinet.
     if(names&&!student.registrationComplete&&!student.staffCabinet){await flow.register(names.firstName,names.lastName);check(n);}
     recoveryOwner=owner??null;
     set({phase:'ready',flow,notice:'',errorCode:''});
   }
-  const clear=(notice=reopen,errorCode='')=>{epoch++;abort?.abort();connection?.auth.clear();connection=null;recoveryOwner=null;set({phase:'blocked',flow:null,notice,errorCode});};
+  const clear=(notice=reopen,errorCode='')=>{epoch++;abort?.abort();connection?.auth.clear();connection=null;recoveryOwner=null;set({phase:'blocked',flow:null,notice,errorCode,staffTicket:null});};
   const failureNotice=(error:unknown)=>{
     const {code,network}=describeFailure(error);
     if(code==='INIT_DATA_EXPIRED'||code==='INIT_DATA_REPLAY'||code==='INIT_DATA_INVALID')return 'Vaqt tugadi. '+reopen;
@@ -99,7 +110,7 @@ export function createQuickRegisterRuntime(options:{
   async function silentRenew(n:number,renew:NonNullable<typeof options.renew>){
     try{
       const result=await renew({init_data:launch()});check(n);
-      if(result.status==='staff'){set({phase:'staff',cabinet:result.cabinet,flow:null,notice:'',errorCode:''});return;}
+      if(result.status==='staff'){set({phase:'staff',cabinet:result.cabinet,staffTicket:result.ticket??null,flow:null,notice:'',errorCode:''});return;}
       const token=await options.signInWithTicket(result.ticket);check(n);
       await open('telegram_atomic',token,n);
     }catch(error){
