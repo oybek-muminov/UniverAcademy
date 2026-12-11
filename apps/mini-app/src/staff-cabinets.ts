@@ -15,9 +15,10 @@ export function staffHandoffRole(pathname: string) {
 
 export function staffBrowserUrl(role: StaffRole, ticket?: string | null) {
   const base = staffCabinets[role].url;
-  // Fragment only: a one-time sign-in ticket for the browser entrance. Fragments
-  // are never sent to a server, so the ticket stays out of access logs.
-  return ticket ? base + '#ticket=' + encodeURIComponent(ticket) : base;
+  // One-time sign-in ticket for the browser entrance. Query (not fragment) so
+  // Telegram clients that drop fragments still deliver it; the ticket is
+  // single-use and the entrance clears it from the URL immediately.
+  return ticket ? base + '?ticket=' + encodeURIComponent(ticket) : base;
 }
 
 export function openStaffBrowser(role: StaffRole, scope: Window, ticket?: string | null) {
