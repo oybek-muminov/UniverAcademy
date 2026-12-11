@@ -261,7 +261,7 @@ export function mountTeacherWorkspace(root, options) {
     dashboard = next;
     el('identity-name').textContent = next.name;
     if (next.subjects) {
-      for (const id of ['group-subject', 'test-subject']) {
+      for (const id of ['test-subject']) {
         selectRows(id, next.subjects, undefined, subject => subject.title);
         el(id).disabled = !next.subjects.length;
         el(id + '-label').hidden = false;
@@ -290,8 +290,8 @@ export function mountTeacherWorkspace(root, options) {
     if (disposed || writing || !dashboard) return;
     writing = true;
     el('main').setAttribute('aria-busy', 'true');
-    if (dashboard.subjects && (action === 'importTest' || action === 'createGroup')) {
-      const subjectId = el(action === 'createGroup' ? 'group-subject' : 'test-subject').value;
+    if (dashboard.subjects && action === 'importTest') {
+      const subjectId = el('test-subject').value;
       if (!subjectId) {
         el('main').removeAttribute('aria-busy'); writing = false;
         notice('', 'Ruxsat berilgan fanni tanlang.'); return;

@@ -1,0 +1,120 @@
+{
+ "format_version": 1,
+ "base_commit": "5caae62e3611a4a0d4eadf85133fd73ea313c67b",
+ "files": [
+  {
+   "path": "apps/mini-app/owner-entrance/owner-model.mjs",
+   "previous_sha256": "918d886819181f5741608b3f976d445a49b36930976b0e77e1ab671f813949c3",
+   "bytes": 11665,
+   "sha256": "41148efcffd9a14367c91c6a1243932e7aa5021e54864be83bd81c7dc2b64337"
+  },
+  {
+   "path": "apps/mini-app/owner-entrance/owner-transport.mjs",
+   "previous_sha256": "054bee0eee79ac342c0116fa848cd23c5a83190106f66fc273a72a38c63caa1a",
+   "bytes": 8279,
+   "sha256": "fe250a5a571680b80767dd8402eff68abdc4ab7f5ce29af6c7f5c5c8a6a8a9e0"
+  },
+  {
+   "path": "apps/mini-app/owner-entrance/owner-workspace.mjs",
+   "previous_sha256": "3987fac54672c63526d67a60fc6f86d37b733945c6cc938f5b04b3bebc1056bb",
+   "bytes": 85499,
+   "sha256": "ad4f30be3aeca32864e60f72836a8d1b964e40f753166a031efc0a75f632a0af"
+  },
+  {
+   "path": "apps/mini-app/src/staging-student-panel.tsx",
+   "previous_sha256": "fb10ed03eb5817810c2d936a1c34b891b8f9e17bce2889d6d9dae4ab5c760585",
+   "bytes": 34759,
+   "sha256": "69c44f27fe5cba34c1c091d9092cb509fb568df22effcaf6853187cf2c34bc8b"
+  },
+  {
+   "path": "apps/mini-app/src/staging-student-port.ts",
+   "previous_sha256": "b2e8b307677cc5a0f9d1f2b93d05df5b8bb22dc76551e3960787f676aeaf6238",
+   "bytes": 8794,
+   "sha256": "dfe6e984abaa03d4cd5927137aaf536b25bdd358b989f8d582dc799a1bcf8b86"
+  },
+  {
+   "path": "apps/owner-web/ega-pages/verify.mjs",
+   "previous_sha256": "16334475eb5fc9fabefd307cf6d9d6505f8eeb643497c5e4e0a3d16fdda599f4",
+   "bytes": 8818,
+   "sha256": "f859f5880400215ab328e3d028d4df04f087fdea10998bc2a86f1ad9f2bd75f3"
+  },
+  {
+   "path": "apps/teacher-web/src/workspace.html",
+   "previous_sha256": "2c3f0ad67f44e429ac3528d12f4c324e08bd381a8698ec5a4772efe7317b8693",
+   "bytes": 15287,
+   "sha256": "57412c3faf9940e3529a425bd46c5301f2dce6432fb9da6e7ed426b90b882bee"
+  },
+  {
+   "path": "apps/teacher-web/src/workspace.mjs",
+   "previous_sha256": "0bb9a17e0058d003687148764b25b2bfae080c0b055a236d8655aec4fc9e930b",
+   "bytes": 46727,
+   "sha256": "5a76645a3c83790c9991f032b4225a2a29d895a1584cf7944a5c6fa0d99be09a"
+  },
+  {
+   "path": "runtime/cabinet-role.mjs",
+   "previous_sha256": "f6cff313a5e4c67343bd1d4364fcb5dae3cf6e520a502a012712e8d3c5f2044b",
+   "bytes": 1437,
+   "sha256": "b170568e12e517c71c621205baad7123c360ddebc849d42e94ff66c863cbf348"
+  },
+  {
+   "path": "runtime/owner-cabinet-read.mjs",
+   "previous_sha256": "8fd3f0e42f7f696d6ada65c6cfaa1b7fa08f76565920c516ebfcfe2846a37902",
+   "bytes": 10641,
+   "sha256": "8d5ef9a68a5a06a411c23c02c1ee2c5d408d6cfe0f5aca25d8de44608e529eac"
+  },
+  {
+   "path": "runtime/owner-staff.mjs",
+   "previous_sha256": "fd4cc1618a334c4097b60b0f30364d49f44164b90e4a57cbed353a0088bd0aa9",
+   "bytes": 10041,
+   "sha256": "fc4a49cd9d61954057b89940b99a54b4029f6253d0a59a254da79a05fa6baa62"
+  },
+  {
+   "path": "runtime/teacher-cabinet-api.mjs",
+   "previous_sha256": "f060dc930835b2fe82cc3eb2ee3e5de4edb0ecd6a90b2b0148b790fd6f95852f",
+   "bytes": 18868,
+   "sha256": "da46fdb4bafa1b810b577d3837a3b0b83a20219a8545c009748729bfb5259267"
+  },
+  {
+   "path": "runtime/teacher-staging-content.mjs",
+   "previous_sha256": "d9a422f1aa53ab64493fd2a1b9a8b439613852d3e774ad122c1b99ee4cf0167a",
+   "bytes": 46186,
+   "sha256": "d69ec8bf8736770b3dd36ddd19488f2e04040def0c48b9fa6f4685f50f2db511"
+  },
+  {
+   "path": "runtime/teacher-staging-dashboard.mjs",
+   "previous_sha256": "db9866f704b14a29a2a66e462f4902445ede34c74e8b3bc3a0a0d70489f0137a",
+   "bytes": 18138,
+   "sha256": "1d3ab9cc964cf0e6686ab35fbe1acfaa4f050c3fabfdb2b90ddbed53987501e2"
+  },
+  {
+   "path": "runtime/teacher-staging-delivery.mjs",
+   "previous_sha256": "fb77dc2b0f2cfc1b3f4971b52fc530f28459a364a17f357aba73c2b3e4685ef2",
+   "bytes": 6077,
+   "sha256": "33aae5deb5926b13bf6fb9bfdf958c3f90435363ad09cf644fdc9bd674bc6e73"
+  },
+  {
+   "path": "runtime/teacher-staging-store.mjs",
+   "previous_sha256": "52bf57e9f072710fc409effc539dfd69b2fd5ec55a9c8a599875ffd978d924a9",
+   "bytes": 45864,
+   "sha256": "dba9817f40ccc04c3d99c5e3e96f1d986301dbd9724d279e9622bd0779954839"
+  },
+  {
+   "path": "tests/cloudflare/owner-cabinet.test.mjs",
+   "previous_sha256": "d90d88fc444ecafe98fd9379f2d7a2b02feff21d08676e2744c0ebe69a1540e7",
+   "bytes": 10611,
+   "sha256": "d084da6860da12bd168b5bbf9287e4e28586e1885cad0be3d4452a840ea2f740"
+  },
+  {
+   "path": "tests/teacher-staging-pilot/data-path-native.test.mjs",
+   "previous_sha256": "d8ffc07a0292b9d43c0a2edd0e27241782c4de4ab4c12dbee0727cdeca3e0d05",
+   "bytes": 6448,
+   "sha256": "93a85f230812ed6f95ebd57e77fc0c155bbed1de829ae9e7a8e16f6ce4e3e845"
+  },
+  {
+   "path": "tests/teacher-staging-pilot/staff-browser.test.mjs",
+   "previous_sha256": "4c5e1b2525e8f6487927698b0618977e907a7315f7824ca88afc50081bb0a2bc",
+   "bytes": 38804,
+   "sha256": "72728486abf479ba84759fb4b2689d3bd06fbc5690f1d8cfd456c551e7c9ac9a"
+  }
+ ]
+}

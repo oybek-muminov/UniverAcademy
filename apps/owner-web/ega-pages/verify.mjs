@@ -27,7 +27,7 @@ const ok = await worker.fetch(new Request(origin+path,{headers:{authorization:'B
 assert.equal(ok.status,200); assert.deepEqual(await ok.json(),{data:{role:'owner'}}); assert.equal(ok.headers.get('cache-control'),'no-store');
 assert.equal(received.length,1); assert.equal(received[0].url,origin+path); assert.equal(received[0].headers.get('authorization'),'Bearer fixture');
 // The two Owner commands cross the same binding, with their method, body and key intact.
-for (const name of ['findStudent','assignTeacher','assignTest','addMember','removeMember','moveMember','deleteGroup','deleteTest','approveGroup']) {
+for (const name of ['findStudent','assignTeacher','assignTest','addMember','removeMember','moveMember','deleteGroup','deleteTest','approveGroup','createGroup','attachGroupTeacher','detachGroupTeacher','clearGroupSupervisor']) {
   const before = received.length;
   const posted = await worker.fetch(new Request(origin+commandPath(name),{method:'POST',headers:{authorization:'Bearer fixture',origin,'content-type':'application/json','idempotency-key':'k-'+name},body:'{"univeracademy_id":"0101000041"}'}),env,context);
   assert.equal(posted.status,200); assert.equal(received.length,before+1);
@@ -87,7 +87,6 @@ const refused = [
   [new Request(origin+path+'?person_id=x'),404],
   [new Request(origin+path,{headers:{origin:'https://untrusted.example'}}),403],
   [new Request(origin+commandPath('findStudent')),404],
-  [new Request(origin+commandPath('createGroup'),{method:'POST',headers:{authorization:'Bearer fixture',origin}}),404],
   [new Request(origin+commandPath('assignTeacher')+'?x=1',{method:'POST',headers:{authorization:'Bearer fixture',origin}}),404],
   [new Request(origin+'/api/v1/owner/pilot/teachers',{headers:{authorization:'Bearer fixture',origin}}),404],
   [new Request(ustoz+commandPath('assignTeacher'),{method:'POST',headers:{authorization:'Bearer fixture'}}),404],

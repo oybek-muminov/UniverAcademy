@@ -77,8 +77,9 @@ test('cabinet data paths bound queries and avoid fetching authored content for a
   // Driver-command ceilings also cover auth and transaction setup/commit. Compare bytes
   // separately so a single SELECT cannot silently reintroduce all rich question text.
   assert.ok(metrics.textPreview.queries<metrics.emptyStaff.queries);
-  // +1: the first teacher read per process checks whether the test archive table exists (then remembered).
-  assert.ok(metrics.emptyStaff.queries<=23);
+  // +2: the first teacher read per process checks whether the test archive and group-teachers tables
+  // exist (each then remembered per database, like the archive check).
+  assert.ok(metrics.emptyStaff.queries<=24);
   assert.ok(metrics.staffDashboard.queries<=26);
   assert.ok(metrics.studentDashboard.queries<=22);
   for(const action of ['save','submit']){

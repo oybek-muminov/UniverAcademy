@@ -13,10 +13,21 @@ import {planMatchingAppend} from '../packages/test-content/matching-append.mjs';
 import {normalizeMatchingQuestion} from '../packages/test-content/matching-question.mjs';
 import {validatePilotFormulas} from '../packages/test-content/validate-formula.mjs';
 import {validate} from './teacher-staging-contract.mjs';
+import {installed as groupTeachersInstalled,roleIn as groupRoleIn} from './group-teachers.mjs';
 
 export const uuid=id=>typeof id==='string' && /^[a-f0-9]{8}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{12}$/.test(id);
 export const needId=id=>{if(!uuid(id))fail('NOT_FOUND',404);return id;};
-export const groupView=row=>({id:row.id,name:row.name,status:row.status,subjectId:row.subject_id});
+export const groupView=row=>{
+  const view={id:row.id,name:row.name,status:row.status,subjectId:row.subject_id??null};
+  if(row.teachersForView){
+    view.teachers=row.teachersForView.map(({teacherId,subjectId,name,active,supervisor})=>
+      ({teacherId,subjectId,name:name??null,active:active===true,supervisor:supervisor===true}));
+    view.mySubjectId=row.actorSubjectId??null;
+    view.iAmSupervisor=row.actorIsSupervisor===true;
+    view.subjectId=row.actorSubjectId??(view.teachers.length===1?view.teachers[0].subjectId:null);
+  }
+  return view;
+};
 export const query=async(tx,sql,args=[])=> (await tx.client.query({text:sql,values:args})).rows;
 export const need=rows=>{if(!rows.length) fail('NOT_FOUND',404);return rows[0];};
 function context(){return {versions:{},demos:{},receipts:{},audit:[],pilot:{media:{}}};}
@@ -470,14 +481,15 @@ export async function assign(tx,actor,g,testId,startsAt,source=actor){
   const {s,t,title}=await ownedTest(tx,source,testId,true);
   if(source!==actor)t.teacherPersonId=actor.personId;
   if(t.wire.status!=='published')fail('TEST_NOT_PUBLISHED',409);
-  if(g.subject_id!==t.subjectId)fail('NOT_FOUND',404);
+  const subject=g.actorSubjectId??g.subject_id;
+  if(subject!==t.subjectId)fail('NOT_FOUND',404);
   const roster=await query(tx,`SELECT p.id,p.profile,m.epoch FROM ua_private.memberships m JOIN ua_private.people p ON p.id=m.person_id
     WHERE m.active AND m.affinity_group_id=$1 AND p.enabled AND 'student'=ANY(p.roles)
     AND p.profile->>'registration_complete'='true' ORDER BY p.id FOR SHARE OF m,p NOWAIT`,[g.id]);
   if(!roster.length)fail('EMPTY_GROUP',409);
   const saved=await query(tx,'SELECT id FROM ua_private.assignments WHERE group_id=$1 AND demo_id=$2',[g.id,t.wire.demo_id]);
   if(saved.length)fail('ASSIGNMENT_CONFLICT',409);
-  s.groups={[g.id]:{id:g.id,status:'active',teacherPersonId:actor.personId,subjectId:g.subject_id}};
+  s.groups={[g.id]:{id:g.id,status:'active',teacherPersonId:actor.personId,subjectId:subject}};
   s.memberships={};s.student={people:{},grants:{},assignments:{}};
   for(const p of roster){
     s.memberships[p.id]={active:true,epoch:Number(p.epoch),affinityGroupId:g.id};
@@ -509,16 +521,24 @@ export async function assignMatchingInTransaction(tx,actor,input,key,{unified=fa
   if(!await matchingAttemptSchemaReady(tx,{unified}))fail('MATCHING_SCHEMA_UNAVAILABLE',503,'db_connect');
   const {groupId,testId,expectedRevision,startsAt}=input;
   // Match the cabinet's lock order: group request, active group, then version.
-  const g=need(await query(tx,`SELECT id::text,subject_id FROM ua_cabinet.group_requests
-    WHERE id=$1 AND active_group_id=id AND teacher_id=$2 AND subject_id=ANY($3::text[]) FOR UPDATE`,
-    [groupId,actor.personId,actor.approvedSubjectIds]));
-  const group=need(await query(tx,"SELECT status FROM ua_private.groups WHERE id=$1 FOR UPDATE",[g.id]));
+  const request=need(await query(tx,`SELECT id::text,name,teacher_id,subject_id FROM ua_cabinet.group_requests
+    WHERE id=$1 AND active_group_id=id FOR UPDATE`,[groupId]));
+  const group=need(await query(tx,"SELECT status FROM ua_private.groups WHERE id=$1 FOR UPDATE",[request.id]));
   if(group.status!=='active')fail('GROUP_ARCHIVED',409);
-  need(await query(tx,`SELECT 1 FROM ua_private.staff_group_scope
-    WHERE person_id=$1 AND group_id=$2 AND revoked_at_ms IS NULL FOR SHARE`,[actor.personId,g.id]));
+  let actorSubjectId;
+  if(await groupTeachersInstalled(tx)){
+    const role=await groupRoleIn(tx,request.id,actor.personId);
+    if(!role)fail('NOT_FOUND',404);
+    actorSubjectId=role.subjectId;
+  }else{
+    if(request.teacher_id!==actor.personId||!actor.approvedSubjectIds.includes(request.subject_id))fail('NOT_FOUND',404);
+    need(await query(tx,`SELECT 1 FROM ua_private.staff_group_scope
+      WHERE person_id=$1 AND group_id=$2 AND revoked_at_ms IS NULL FOR SHARE`,[actor.personId,request.id]));
+    actorSubjectId=request.subject_id;
+  }
   const row=need(await query(tx,`SELECT v.id::text,v.demo_id::text,v.revision::text,v.status,v.published_snapshot,d.subject_id`+
     await ownerScope(tx)+' FOR UPDATE OF v',[testId,actor.personId,actor.approvedSubjectIds]));
-  if(row.subject_id!==g.subject_id)fail('NOT_FOUND',404);
+  if(row.subject_id!==actorSubjectId)fail('NOT_FOUND',404);
   if(row.status!=='published')fail('TEST_NOT_PUBLISHED',409);
   if(row.published_snapshot?.format!=='mixed-exam-publication-v1')fail('TEST_FORMAT_UNSUPPORTED',409);
   if(row.revision!==String(expectedRevision))fail('RESOURCE_REVISION_CONFLICT',409);
@@ -540,7 +560,7 @@ export async function assignMatchingInTransaction(tx,actor,input,key,{unified=fa
   const saved=await query(tx,`SELECT id::text,version_id::text,record->>'format' AS format,
     record#>'{published,revision}' AS revision,record#>'{admission,opensAt}' AS "opensAt",
     record#>'{admission,closesAt}' AS "closesAt",record#>>'{reviewGate,timezone}' AS timezone
-    FROM ua_private.assignments WHERE group_id=$1 AND demo_id=$2`,[g.id,row.demo_id]);
+    FROM ua_private.assignments WHERE group_id=$1 AND demo_id=$2`,[request.id,row.demo_id]);
   const view=(id,opensAt,closesAt,timezone)=>({format:MIXED_FORMAT,id,title:snapshot.title,groupId,testId,
     publicationRevision:expectedRevision,opensAt,closesAt,timezone});
   if(prior.length===1){
@@ -556,7 +576,7 @@ export async function assignMatchingInTransaction(tx,actor,input,key,{unified=fa
   const roster=await query(tx,`SELECT p.id::text FROM ua_private.memberships m JOIN ua_private.people p ON p.id=m.person_id
     WHERE m.active AND m.affinity_group_id=$1 AND p.enabled AND 'student'=ANY(p.roles)
     AND p.profile->'registration_complete'='true'::jsonb AND p.profile->>'active_group_id'=$1::uuid::text
-    ORDER BY p.id FOR SHARE OF m,p NOWAIT`,[g.id]);
+    ORDER BY p.id FOR SHARE OF m,p NOWAIT`,[request.id]);
   if(!roster.length)fail('EMPTY_GROUP',409);
   const ids=roster.map(p=>p.id);
   if(ids.some(id=>!canonicalId(id))||new Set(ids).size!==ids.length)unavailable('response_validation');
@@ -564,7 +584,7 @@ export async function assignMatchingInTransaction(tx,actor,input,key,{unified=fa
   const id=randomUUID(), opensAt=Date.parse(opens_at), closesAt=Date.parse(closes_at);
   const record={format:'mixed-assignment-v1',cancelled:false,
     published:{format:'mixed-publication-pointer-v1',demoId:row.demo_id,versionId:testId,revision:expectedRevision},
-    admission:{assignmentId:id,groupId:g.id,opensAt,closesAt},
+    admission:{assignmentId:id,groupId:request.id,opensAt,closesAt},
     reviewGate:{id:randomUUID(),status:'blocked',revision:0,barrier_revision:0,barrier_complete:false,
       eligible_unresolved_count:ids.length,active_count:0,recovery_ready_count:0,timezone,
       first_opened_at:null,opens_at:null,closes_at:null}};
@@ -575,7 +595,7 @@ export async function assignMatchingInTransaction(tx,actor,input,key,{unified=fa
       rows.some(r=>!ids.has(r[field])))unavailable('response_validation');
   };
   check(await query(tx,`INSERT INTO ua_private.assignments(id,group_id,demo_id,version_id,revision,record)
-    VALUES($1,$2,$3,$4,0,$5) RETURNING id::text`,[id,g.id,row.demo_id,testId,record]),'id',[id]);
+    VALUES($1,$2,$3,$4,0,$5) RETURNING id::text`,[id,request.id,row.demo_id,testId,record]),'id',[id]);
   check(await query(tx,`INSERT INTO ua_private.grants(person_id,assignment_id,rostered,grant_epoch)
     SELECT m.person_id,$1,true,m.epoch FROM ua_private.memberships m WHERE m.person_id=ANY($2::uuid[])
     RETURNING person_id::text`,[id,ids]),'person_id',ids);
