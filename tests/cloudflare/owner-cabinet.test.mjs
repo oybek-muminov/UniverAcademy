@@ -22,8 +22,12 @@ test('the Worker route admits the Owner only through its own entry point and onl
     [req(ustoz,'owner'),404], [req(ega,'teacher'),404], [req(ega,'admin'),404], [req(api,'student'),404],
     [req(ega,'owner',{method:'POST'}),404], [new Request(ega + path('owner') + '?person_id=x'),404], [new Request(ega + path('owner') + '#x'),404],
     [new Request('http://ega.example.com' + path('owner')),404], [req(ega,'owner',{method:'PUT'}),404], [req(ega,'owner',{method:'DELETE'}),404],
-    [new Request(ega + '/api/v1/owner/pilot/commands/createGroup',{method:'POST'}),404],
+    [new Request(ega + '/api/v1/owner/pilot/commands/unknownCommand',{method:'POST'}),404],
   ]) assert.equal(await status(await fetchNativeCabinet(request, env, 'owner')), expected, request.method + ' ' + request.url);
+  // The group-teacher Owner commands are admitted at this entry like the other Owner commands; with
+  // this fixture's incomplete Clerk config an admitted request stops at service configuration (503).
+  for (const name of ['createGroup','attachGroupTeacher','detachGroupTeacher','clearGroupSupervisor'])
+    assert.equal(await status(await fetchNativeCabinet(new Request(ega + '/api/v1/owner/pilot/commands/' + name,{method:'POST'}), env, 'owner')), 503, name);
   // Staff (Ustoz) entry point: never carries the Owner, not even on its own origin or the Owner origin.
   for (const request of [req(ustoz,'owner'), req(ega,'owner')]) assert.equal(await status(await fetchNativeCabinet(request, env, 'staff')), 404);
   // Without an Owner origin, or with the cabinet off, the Owner entry point does not exist.

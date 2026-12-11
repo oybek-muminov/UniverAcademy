@@ -848,7 +848,7 @@ const OWNER_PROFILE_INFO_SHA256 = 'e2965d1e6e5daf39ef9a46821151c3ae853445a5ce8a8
 applySourceTransition('owner-profile-info-overlay.json', OWNER_PROFILE_INFO_SHA256, 'ed972600841ac64f7e7c2d25c6490a8284ce9922', 'OWNER_PROFILE_INFO');
 const OWNER_GROUP_SUPERVISOR_SHA256 = '0dc43569232cf468b3ac89482aa5890eb1f4f42c3907fa79727a8f779fb0ea52';
 applySourceTransition('owner-group-supervisor-overlay.json', OWNER_GROUP_SUPERVISOR_SHA256, '1f76734e5a756ab260a1e3adcb263fb0b69b719d', 'OWNER_GROUP_SUPERVISOR');
-const GROUP_TEACHERS_SHA256 = '0838f3682253a6e2cb0b7c95859250504f2d3e0f6f0ccbafd402233cf642e119';
+const GROUP_TEACHERS_SHA256 = '66ad8c96bee2a20bb97bce57ef64d8b13dea97b2ac55288731da4ccb74c7cba4';
 applySourceTransition('group-teachers-overlay.json', GROUP_TEACHERS_SHA256, '5caae62e3611a4a0d4eadf85133fd73ea313c67b', 'GROUP_TEACHERS');
 for (const file of selected.values()) {
   const bytes = readTarget(file.path);

@@ -99,6 +99,12 @@
    "sha256": "dba9817f40ccc04c3d99c5e3e96f1d986301dbd9724d279e9622bd0779954839"
   },
   {
+   "path": "tests/cloudflare/owner-cabinet.test.mjs",
+   "previous_sha256": "d90d88fc444ecafe98fd9379f2d7a2b02feff21d08676e2744c0ebe69a1540e7",
+   "bytes": 10611,
+   "sha256": "d084da6860da12bd168b5bbf9287e4e28586e1885cad0be3d4452a840ea2f740"
+  },
+  {
    "path": "tests/teacher-staging-pilot/data-path-native.test.mjs",
    "previous_sha256": "d8ffc07a0292b9d43c0a2edd0e27241782c4de4ab4c12dbee0727cdeca3e0d05",
    "bytes": 6448,
