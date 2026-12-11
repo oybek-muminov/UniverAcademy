@@ -41,6 +41,16 @@ Har bir funksiya Egani tekshiradi, faqat tizimga kirgan Ega nomidan ishlaydi va 
 
 Avval `owner-staff` va `group-supervisor` o'rnatilgan bo'lishi shart.
 
+## Dry-run (yozmasdan tekshirish)
+
+Avval `001_dryrun.sql` ni yurgizing — u migratsiyani tranzaksiyada bajarib, oxirida `ROLLBACK` qiladi, bazada hech narsa qolmaydi:
+
+```sh
+psql "$OPERATOR_DSN" -X -v ON_ERROR_STOP=1 -f supabase/migrations/group-teachers/001_dryrun.sql
+```
+
+Oxirgi `SELECT` dagi `must_be_null` ustuni bo'sh (NULL) bo'lishi kerak — rollback ishlaganining isboti. Orada backfill soni va (a) boshqa ochiq scope'lar, (b) fani endi tasdiqlanmagan yaratuvchilar, (c) yangi qoidada tanib bo'lmaydigan nazoratchilar ro'yxati chiqadi; ular axborot uchun.
+
 ```sh
 psql "$OPERATOR_DSN" -X -v ON_ERROR_STOP=1 -f supabase/migrations/group-teachers/001_up.sql
 node --test tests/teacher-staging-pilot/group-teachers-native.test.mjs
