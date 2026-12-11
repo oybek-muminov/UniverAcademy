@@ -30,15 +30,15 @@ export async function readOwnerSnapshot(tx,actorId=null){
   const multiGroups=(await rows(tx,"SELECT to_regclass('ua_cabinet.group_teachers') IS NOT NULL AS ok"))[0].ok;
   const groupCreate=multiGroups&&(await rows(tx,`SELECT to_regprocedure('ua_cabinet.owner_create_group(uuid,text)') IS NOT NULL
     AND NOT (SELECT attnotnull FROM pg_attribute WHERE attrelid='ua_cabinet.group_requests'::regclass AND attname='teacher_id' AND NOT attisdropped) AS ok`))[0].ok;
-  const groupTeacherRows=(extra)=>`COALESCE(json_agg(json_build_object('teacherId',gt.teacher_id,'subjectId',gt.subject_id,
-      'name',${name},'active',(sc.revoked_at_ms IS NULL AND ta.approved AND ta.revoked_at_ms IS NULL),
-      'supervisor',(gs.teacher_id=gt.teacher_id)) ORDER BY gt.subject_id,gt.teacher_id),'[]'::json) AS teachers
+  const groupTeacherRows=(extra)=>`(SELECT COALESCE(json_agg(json_build_object('teacherId',gt.teacher_id,'subjectId',gt.subject_id,
+      'name',${name},'active',COALESCE(sc.revoked_at_ms IS NULL AND ta.approved AND ta.revoked_at_ms IS NULL,false),
+      'supervisor',COALESCE(gs.teacher_id=gt.teacher_id,false)) ORDER BY gt.subject_id,gt.teacher_id),'[]'::json)
     FROM ua_cabinet.group_teachers gt
     LEFT JOIN ua_private.people_registration p ON p.id=gt.teacher_id
     LEFT JOIN ua_private.staff_group_scope sc ON sc.person_id=gt.teacher_id AND sc.group_id=gt.group_id
     LEFT JOIN ua_private.teacher_subject_approvals ta ON ta.person_id=gt.teacher_id AND ta.subject_id=gt.subject_id
     LEFT JOIN ua_cabinet.group_supervisors gs ON gs.group_id=gt.group_id
-    WHERE gt.group_id=r.id`+extra;
+    WHERE gt.group_id=r.id) AS teachers`+extra;
   const groups=multiGroups
     ? await rows(tx,`SELECT r.id,r.name,
         CASE WHEN (SELECT count(*) FROM ua_cabinet.group_teachers gt WHERE gt.group_id=r.id)=1
