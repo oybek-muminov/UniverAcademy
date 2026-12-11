@@ -4,6 +4,7 @@ import {AttemptRows,decodeRatio} from '../supabase/functions/univeracademy-api/s
 import {candidateHalfUp2,studentPointsHalfUp1} from '../supabase/functions/univeracademy-api/student-wire.ts';
 import {expireForMembershipGuard} from '../supabase/functions/univeracademy-api/attempts.ts';
 import {query,groupView,archivedFilter} from './teacher-staging-content.mjs';
+import {installed,teachersOf} from './group-teachers.mjs';
 
 const profileNameSql="concat_ws(' ',nullif(p.profile->>'first_name',''),nullif(p.profile->>'last_name',''))";
 export function displayName(profile){return [profile.first_name,profile.last_name].filter(Boolean).join(' ');}
@@ -35,13 +36,21 @@ export async function dashboard(tx,actor,matchingDashboard=false,assignmentReady
   const base={role:actor.role,person_id:actor.personId,name:displayName(actor.profile)};
   if(actor.role==='owner'){
     // The Teachers the Owner has made: name, ID and approved subjects. Nothing about their groups or students.
+    // After group-teachers each (group,teacher) row counts, not only the group's creator.
+    const groupCount=await installed(tx)
+      ? `(SELECT count(DISTINCT gt.group_id)::int FROM ua_cabinet.group_teachers gt
+          JOIN ua_private.groups g ON g.id=gt.group_id AND g.status='active'
+          JOIN ua_private.staff_group_scope s ON s.person_id=gt.teacher_id AND s.group_id=gt.group_id AND s.revoked_at_ms IS NULL
+          JOIN ua_private.teacher_subject_approvals ta ON ta.person_id=gt.teacher_id AND ta.subject_id=gt.subject_id AND ta.approved AND ta.revoked_at_ms IS NULL
+          WHERE gt.teacher_id=p.id)`
+      : `(SELECT count(DISTINCT g.id)::int FROM ua_cabinet.group_requests r
+          JOIN ua_private.groups g ON g.id=r.active_group_id AND g.status='active'
+          JOIN ua_private.staff_group_scope s ON s.group_id=g.id AND s.person_id=p.id AND s.revoked_at_ms IS NULL
+          JOIN ua_private.teacher_subject_approvals ta ON ta.person_id=p.id AND ta.subject_id=r.subject_id AND ta.approved AND ta.revoked_at_ms IS NULL
+          WHERE r.teacher_id=p.id)`;
     const teachers=await query(tx,`SELECT p.id,${profileNameSql} AS name,p.univeracademy_id,
       ARRAY(SELECT subject_id FROM ua_private.teacher_subject_approvals WHERE person_id=p.id AND approved AND revoked_at_ms IS NULL ORDER BY subject_id) AS subjects,
-      (SELECT count(DISTINCT g.id)::int FROM ua_cabinet.group_requests r
-        JOIN ua_private.groups g ON g.id=r.active_group_id AND g.status='active'
-        JOIN ua_private.staff_group_scope s ON s.group_id=g.id AND s.person_id=p.id AND s.revoked_at_ms IS NULL
-        JOIN ua_private.teacher_subject_approvals ta ON ta.person_id=p.id AND ta.subject_id=r.subject_id AND ta.approved AND ta.revoked_at_ms IS NULL
-        WHERE r.teacher_id=p.id) AS "activeGroupCount"
+      ${groupCount} AS "activeGroupCount"
       FROM ua_private.people_registration p JOIN ua_private.staff_access a ON a.person_id=p.id AND a.approved
       WHERE p.enabled AND p.roles=ARRAY['teacher']::text[] ORDER BY lower(${profileNameSql}),p.id LIMIT 200`);
     const [overview]=await query(tx,`WITH visible_assignments AS (
@@ -81,20 +90,46 @@ export async function dashboard(tx,actor,matchingDashboard=false,assignmentReady
     return {...base,overview:counts,canAssignTeacher,appointmentHistory,accountRequestHistory,teachers:teachers.map(t=>({id:t.id,name:t.name,univeracademy_id:t.univeracademy_id,subjects:t.subjects,activeGroupCount:t.activeGroupCount}))};
   }
   if(actor.role==='admin'){
-    const gs=await query(tx,`SELECT r.id,r.name,r.subject_id,COALESCE(g.status,'pending') status,${profileNameSql} AS teacher_name FROM ua_cabinet.group_requests r
-      LEFT JOIN ua_private.groups g ON g.id=r.active_group_id JOIN ua_private.people p ON p.id=r.teacher_id
-      WHERE $1::boolean OR r.subject_id=ANY($2::text[]) ORDER BY r.created_at,r.id`,[actor.scope.all_groups,actor.scope.subject_ids]);
-    return {...base,groups:gs.map(g=>({...groupView(g),teacherName:g.teacher_name}))};
+    const multi=await installed(tx);
+    const gs=multi
+      ? await query(tx,`SELECT r.id,r.name,COALESCE(g.status,'pending') status FROM ua_cabinet.group_requests r
+          LEFT JOIN ua_private.groups g ON g.id=r.active_group_id
+          WHERE $1::boolean OR EXISTS(SELECT FROM ua_cabinet.group_teachers gt WHERE gt.group_id=r.id AND gt.subject_id=ANY($2::text[]))
+          ORDER BY r.created_at,r.id`,[actor.scope.all_groups,actor.scope.subject_ids])
+      : await query(tx,`SELECT r.id,r.name,r.subject_id,COALESCE(g.status,'pending') status,${profileNameSql} AS teacher_name FROM ua_cabinet.group_requests r
+          LEFT JOIN ua_private.groups g ON g.id=r.active_group_id JOIN ua_private.people p ON p.id=r.teacher_id
+          WHERE $1::boolean OR r.subject_id=ANY($2::text[]) ORDER BY r.created_at,r.id`,[actor.scope.all_groups,actor.scope.subject_ids]);
+    const groups=[];
+    for(const g of gs){
+      if(multi){
+        const teachers=await teachersOf(tx,g.id);
+        groups.push({...groupView({...g,teachersForView:teachers,actorSubjectId:null,actorIsSupervisor:false}),teacherName:teachers[0]?.name??null});
+      }else groups.push({...groupView(g),teacherName:g.teacher_name});
+    }
+    return {...base,groups};
   }
-  const teacher=actor.role==='teacher',person=actor.personId;
+  const teacher=actor.role==='teacher',person=actor.personId,multi=await installed(tx);
   // A teacher's own request to delete the account lives in the audit trail; nothing is deleted automatically.
   if(teacher)base.deletionRequested=actor.deletionRequested===true;
-  const everyGroup=teacher?await query(tx,`SELECT r.id,r.name,r.subject_id,g.status FROM ua_cabinet.group_requests r
-    JOIN ua_private.groups g ON g.id=r.active_group_id
-    JOIN ua_private.staff_group_scope s ON s.group_id=g.id AND s.person_id=r.teacher_id AND s.revoked_at_ms IS NULL
-    WHERE r.teacher_id=$1 AND r.subject_id=ANY($2::text[]) ORDER BY r.created_at,r.id`,[person,actor.approvedSubjectIds]):
-    await query(tx,`SELECT r.id,r.name,r.subject_id,g.status FROM ua_private.memberships m JOIN ua_private.groups g ON g.id=m.affinity_group_id
+  const everyGroup=teacher?(multi
+    ? await query(tx,`SELECT r.id,r.name,gt.subject_id,g.status FROM ua_cabinet.group_requests r
+        JOIN ua_private.groups g ON g.id=r.active_group_id
+        JOIN ua_cabinet.group_teachers gt ON gt.group_id=r.id AND gt.teacher_id=$1
+        JOIN ua_private.staff_group_scope s ON s.person_id=gt.teacher_id AND s.group_id=gt.group_id AND s.revoked_at_ms IS NULL
+        JOIN ua_private.teacher_subject_approvals ta ON ta.person_id=gt.teacher_id AND ta.subject_id=gt.subject_id AND ta.approved AND ta.revoked_at_ms IS NULL
+        ORDER BY r.created_at,r.id`,[person])
+    : await query(tx,`SELECT r.id,r.name,r.subject_id,g.status FROM ua_cabinet.group_requests r
+        JOIN ua_private.groups g ON g.id=r.active_group_id
+        JOIN ua_private.staff_group_scope s ON s.group_id=g.id AND s.person_id=r.teacher_id AND s.revoked_at_ms IS NULL
+        WHERE r.teacher_id=$1 AND r.subject_id=ANY($2::text[]) ORDER BY r.created_at,r.id`,[person,actor.approvedSubjectIds]))
+    : await query(tx,`SELECT r.id,r.name,r.subject_id,g.status FROM ua_private.memberships m JOIN ua_private.groups g ON g.id=m.affinity_group_id
     JOIN ua_cabinet.group_requests r ON r.active_group_id=g.id WHERE m.person_id=$1 AND m.active`,[person]);
+  // A teacher sees every subject teacher of each group, and their own subject and badge.
+  if(teacher&&multi)for(const g of everyGroup){
+    g.teachersForView=await teachersOf(tx,g.id);
+    g.actorSubjectId=g.subject_id;
+    g.actorIsSupervisor=g.teachersForView.some(t=>t.teacherId===person&&t.supervisor===true);
+  }
   // Archived groups leave the teacher's working lists; only their finished results stay readable.
   const groups=teacher?everyGroup.filter(g=>g.status==='active'):everyGroup;
   const archivedGroups=teacher?everyGroup.filter(g=>g.status!=='active').map(groupView):[];
@@ -122,7 +157,7 @@ export async function dashboard(tx,actor,matchingDashboard=false,assignmentReady
   if(teacher&&!everyGroup.length)return {...base,subjects,groups:[],archivedGroups:[],tests,assignments:[],results:[]};
   const ids=everyGroup.map(g=>g.id);
   await expireVisible(tx,person,ids,teacher);
-  const assignments=ids.length?await query(tx,`SELECT a.id,a.group_id "groupId",a.version_id "testId",d.title,
+  const assignments=ids.length?await query(tx,`SELECT a.id,a.group_id "groupId",a.version_id "testId",d.title,d.subject_id AS "subjectId",
     a.record#>'{admission,opensAt}' AS "opensAt",a.record#>'{admission,closesAt}' AS "closesAt",a.record#>>'{reviewGate,timezone}' AS timezone,
     a.record->'cancelled' AS cancelled,a.record->>'format' AS format,t.id "attemptId",t.body->>'status' AS status,
     COALESCE(CASE WHEN jsonb_typeof(a.record#>'{published,durationMs}')='number' THEN round((a.record#>>'{published,durationMs}')::numeric/1000) END,
@@ -134,18 +169,27 @@ export async function dashboard(tx,actor,matchingDashboard=false,assignmentReady
     JOIN ua_private.demos d ON d.id=a.demo_id LEFT JOIN ua_private.test_versions v ON v.id=a.version_id LEFT JOIN ua_private.grants gr ON gr.assignment_id=a.id AND gr.person_id=$2
     LEFT JOIN ua_private.memberships m ON m.person_id=gr.person_id LEFT JOIN ua_private.exam_series es ON es.person_id=$2 AND es.demo_id=a.demo_id
     LEFT JOIN ua_private.attempts t ON t.id=es.current_attempt_id AND t.assignment_id=a.id
-    WHERE a.group_id=ANY($1::uuid[]) AND ($3::boolean OR(gr.rostered AND m.active AND m.epoch=gr.grant_epoch)) ORDER BY a.id`,[ids,person,teacher]):[];
+    WHERE a.group_id=ANY($1::uuid[]) AND (NOT $3::boolean OR d.subject_id=ANY($4::text[]))
+      AND ($3::boolean OR(gr.rostered AND m.active AND m.epoch=gr.grant_epoch)) ORDER BY a.id`,[ids,person,teacher,actor.approvedSubjectIds]):[];
   const results=(await query(tx,`SELECT t.id "attemptId",a.id "assignmentId",a.group_id "groupId",d.title,${profileNameSql} AS student_name,r.exact_result
     FROM ua_private.ordinary_results r JOIN ua_private.attempts t ON t.id=r.attempt_id JOIN ua_private.assignments a ON a.id=t.assignment_id
     JOIN ua_private.demos d ON d.id=a.demo_id JOIN ua_private.people p ON p.id=t.person_id
-    WHERE (($3::boolean AND a.group_id=ANY($1::uuid[])) OR (NOT $3 AND t.person_id=$2)) ORDER BY t.id`,[ids,person,teacher])).map(({student_name,exact_result,...info})=>({
+    WHERE (($3::boolean AND a.group_id=ANY($1::uuid[]) AND d.subject_id=ANY($4::text[])) OR (NOT $3 AND t.person_id=$2)) ORDER BY t.id`,
+    [ids,person,teacher,actor.approvedSubjectIds])).map(({student_name,exact_result,...info})=>({
     ...info,studentName:student_name,earned:studentPointsHalfUp1(decodeRatio(exact_result.earned)),maximum:studentPointsHalfUp1(decodeRatio(exact_result.maximum)),
     percentage:candidateHalfUp2(decodeRatio(exact_result.percentage))}));
-  if(!teacher)return {...base,univeracademy_id:actor.cabinetId,group:groups.length?groupView(groups[0]):null,serverNow:tx.now,
-    assignments:assignments.filter(({format})=>!format||matchingDashboard&&format==='mixed-assignment-v1')
-      .map(({cancelled,format,durationSeconds,questionCount,...row})=>({...row,...(format?{format:'mixed-v1'}:{}),
-        ...positive('durationSeconds',durationSeconds),...positive('questionCount',questionCount),
-        status:studentAssignmentStatus(row,tx.now,row.status,cancelled)})),results};
+  if(!teacher){
+    // A student's card names the subject: the Owner's list when it exists, else the two known names.
+    const known=new Map([['physics','Fizika'],['math','Matematika'],['mathematics','Matematika']]);
+    if(assignments.some(a=>a.subjectId&&!known.has(a.subjectId)))
+      for(const s of await subjectCatalog(tx)??[])known.set(s.id,s.title);
+    return {...base,univeracademy_id:actor.cabinetId,group:groups.length?groupView(groups[0]):null,serverNow:tx.now,
+      assignments:assignments.filter(({format})=>!format||matchingDashboard&&format==='mixed-assignment-v1')
+        .map(({cancelled,format,durationSeconds,questionCount,subjectId,...row})=>({...row,...(format?{format:'mixed-v1'}:{}),
+          subjectId:subjectId??null,subjectName:subjectId?(known.get(subjectId)??subjectId):null,
+          ...positive('durationSeconds',durationSeconds),...positive('questionCount',questionCount),
+          status:studentAssignmentStatus(row,tx.now,row.status,cancelled)})),results};
+  }
   const members=await query(tx,`SELECT m.affinity_group_id,${profileNameSql} AS name,p.univeracademy_id FROM ua_private.people_registration p
     JOIN ua_private.memberships m ON m.person_id=p.id WHERE p.enabled AND m.active AND m.affinity_group_id=ANY($1::uuid[]) ORDER BY p.id`,[groups.map(g=>g.id)]);
   const rosters=new Map();

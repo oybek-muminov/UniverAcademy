@@ -20,8 +20,7 @@ const detailSql=`WITH target AS MATERIALIZED (
   SELECT t.*, CASE
     WHEN $2::bigint IS NOT NULL AND t.revision<>$2::bigint THEN 'STALE'
     WHEN t.teacher_name IS NULL THEN 'DATA_UNAVAILABLE'
-    WHEN (SELECT count(*) FROM ua_private.staff_group_scope s WHERE s.group_id=t.id AND s.revoked_at_ms IS NULL)<>1
-      OR NOT EXISTS(SELECT 1 FROM ua_private.staff_group_scope s WHERE s.group_id=t.id AND s.person_id=t.teacher_id AND s.revoked_at_ms IS NULL)
+    WHEN NOT EXISTS(SELECT 1 FROM ua_private.staff_group_scope s WHERE s.group_id=t.id AND s.person_id=t.teacher_id AND s.revoked_at_ms IS NULL)
       THEN 'GROUP_SCOPE_UNAVAILABLE'
     WHEN EXISTS(SELECT 1 FROM ua_private.attempts a JOIN ua_private.assignments x ON x.id=a.assignment_id
       WHERE x.group_id=t.id AND a.body->>'status'='in_progress'

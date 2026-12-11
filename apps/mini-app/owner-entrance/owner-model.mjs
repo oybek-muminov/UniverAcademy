@@ -32,8 +32,32 @@ export function cleanSnapshot(raw) {
   if (!raw || typeof raw !== 'object' || !Number.isSafeInteger(raw.serverNow)) throw new Error('snapshot');
   const teachers = list(raw.teachers, 5000).filter(t => t && uuid(t.id) && cabinet(t.cabinetId) && text(t.name) && digits(t.telegramId) &&
     typeof t.enabled === 'boolean' && Array.isArray(t.subjects) && t.subjects.every(subjectId) && time(t.since) && typeof t.deletionRequested === 'boolean');
-  const groups = list(raw.groups, 2000).filter(g => g && uuid(g.id) && text(g.name) && subjectId(g.subjectId) && uuid(g.teacherId) &&
-    ['active', 'archived', 'pending'].includes(g.status) && time(g.createdAt) && Array.isArray(g.teacherIds) && g.teacherIds.every(uuid));
+  // A group may have no subject and no teacher (an Owner-opened or a fully released group). The older server
+  // sends one teacherId/subjectId; that becomes a one-row list so the page works with both answers.
+  const groupTeacher = t => t && uuid(t.teacherId) && subjectId(t.subjectId) && (t.name === null || text(t.name)) &&
+    typeof t.active === 'boolean' && typeof t.supervisor === 'boolean';
+  const cleanGroup = g => {
+    if (!g || !uuid(g.id) || !text(g.name) || !['active', 'archived', 'pending'].includes(g.status) || !time(g.createdAt)) return null;
+    const hasList = Array.isArray(g.teachers);
+    const idsKnown = Array.isArray(g.teacherIds);
+    const rowIds = idsKnown ? g.teacherIds.filter(uuid) : [];
+    const teachers = hasList ? g.teachers.filter(groupTeacher) : [];
+    // An old answer that lists teacherIds is taken as it stands: a released creator (empty list)
+    // stays teacherless instead of being resurrected from the legacy teacherId field, while a
+    // listed teacher still becomes the one synthesized row.
+    if (!teachers.length && !hasList && (rowIds.length || !idsKnown) && uuid(g.teacherId) && subjectId(g.subjectId))
+      teachers.push({ teacherId: g.teacherId, subjectId: g.subjectId, name: null, active: true,
+        supervisor: uuid(g.supervisorId) ? g.supervisorId === g.teacherId : true });
+    const single = teachers.length === 1 ? teachers[0].subjectId : null;
+    return {
+      ...g, subjectId: subjectId(g.subjectId) ? g.subjectId : single,
+      teacherId: uuid(g.teacherId) ? g.teacherId : teachers[0]?.teacherId ?? null,
+      teacherIds: rowIds.length ? rowIds : teachers.map(t => t.teacherId), teachers,
+      // With the new answer a missing supervisorId means "no supervisor"; the old answer keeps the creator.
+      supervisorId: uuid(g.supervisorId) ? g.supervisorId : hasList || idsKnown && !rowIds.length ? null : uuid(g.teacherId) ? g.teacherId : null,
+    };
+  };
+  const groups = list(raw.groups, 2000).map(cleanGroup).filter(Boolean);
   const students = list(raw.students, 5000).filter(s => s && uuid(s.id) && (s.cabinetId === null || cabinet(s.cabinetId)) && (s.name === null || text(s.name)) &&
     digits(s.telegramId) && typeof s.enabled === 'boolean' && typeof s.registered === 'boolean' && (s.groupId === null || uuid(s.groupId)));
   const tests = list(raw.tests, 2000).filter(t => t && uuid(t.id) && text(t.title) && subjectId(t.subjectId) && (t.teacherId === null || uuid(t.teacherId)) &&
@@ -56,9 +80,8 @@ export function cleanSnapshot(raw) {
     defaultTestMinutes: Number.isSafeInteger(rs.defaultTestMinutes) && rs.defaultTestMinutes >= 1 && rs.defaultTestMinutes <= 1440 ? rs.defaultTestMinutes : null } : null;
   const rc = raw.channel, channel = rc && typeof rc === 'object' && /^@[A-Za-z][A-Za-z0-9_]{4,31}$/.test(rc.channel) && typeof rc.workerEnabled === 'boolean'
     ? { channel: rc.channel, workerEnabled: rc.workerEnabled } : null;
-  // A group's supervisor defaults to the teacher who opened it.
-  const supervised = g => ({ ...g, supervisorId: uuid(g.supervisorId) ? g.supervisorId : g.teacherId });
-  return { serverNow: raw.serverNow, subjects, staffCommands: raw.staffCommands === true, supervisorCommand: raw.supervisorCommand === true, settings, channel, entryTimes: raw.entryTimes === true, teachers: teachers.map(entry), groups: groups.map(supervised), students: students.map(entry), tests, assignments, results, live, history };
+  return { serverNow: raw.serverNow, subjects, staffCommands: raw.staffCommands === true, supervisorCommand: raw.supervisorCommand === true,
+    groupTeachers: raw.groupTeachers === true, groupCreate: raw.groupCreate === true, settings, channel, entryTimes: raw.entryTimes === true, teachers: teachers.map(entry), groups, students: students.map(entry), tests, assignments, results, live, history };
 }
 
 // One model object for the page: lookups plus derived figures.
@@ -66,7 +89,9 @@ export function buildModel(snap) {
   const byId = rows => new Map(rows.map(r => [r.id, r]));
   const T = byId(snap.teachers), G = byId(snap.groups), S = byId(snap.students), X = byId(snap.tests), A = byId(snap.assignments);
   listed = new Map((snap.subjects ?? []).map(s => [s.id, s.title]));
-  const ids = new Set([...(snap.subjects ?? []).map(s => s.id), ...snap.teachers.flatMap(t => t.subjects), ...snap.groups.map(g => g.subjectId), ...snap.tests.map(t => t.subjectId)]);
+  const ids = new Set([...(snap.subjects ?? []).map(s => s.id), ...snap.teachers.flatMap(t => t.subjects),
+    ...snap.groups.flatMap(g => [...(g.teachers ?? []).map(t => t.subjectId), g.subjectId]),
+    ...snap.tests.map(t => t.subjectId)].filter(Boolean));
   // Pilot fanlari doim bir xil rangda: fizika birinchi (ko'k), matematika ikkinchi; qolganlari alifbo bo'yicha.
   const order = id => ['physics', 'math', 'mathematics'].indexOf(id) >>> 0;
   const subjects = [...ids].sort((a, b) => order(a) - order(b) || a.localeCompare(b)).map((id, i, all) => ({ id, name: subjectName(id), hue: hueFor(i, all.slice(0, i).map((_, j) => hueFor(j))) }));

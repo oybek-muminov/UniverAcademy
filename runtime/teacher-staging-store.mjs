@@ -9,13 +9,15 @@ import {dashboard,expireVisible,displayName} from './teacher-staging-dashboard.m
 import {readOwnerGroups} from './owner-group-read.mjs';
 import {addSubject,subjectsInstalled} from './owner-subjects.mjs';
 import {openAssignmentIn,ownerStaffActions,ownerStaffCommand} from './owner-staff.mjs';
+import {installed,ownerCreateReady,teachersOf,roleIn,subjectTeacher,supervisorOf,subjectIdsOf,registerCreator} from './group-teachers.mjs';
 import {readOwnerSnapshot} from './owner-cabinet-read.mjs';
 import {readPlatformSettings} from './platform-settings.mjs';
 const hash=s=>createHash('sha256').update(s).digest('hex');
 const actions={teacher:new Set(['dashboard','previewText','availableStudents','createGroup','addMember','removeMember','createInvite','sendInvite','importTest','readDraft','updateDraft','appendMatching','removeMatching','publishMatching','assignMatching','previewTest','publishTest','assignTest','deleteGroup','deleteTest','readMedia','putMedia','requestAccountDeletion']),
  student:new Set(['dashboard','acceptInvite','startAttempt','saveAnswer','submitAttempt','resumeAttempt','readMedia']),admin:new Set(['dashboard','approveGroup']),owner:new Set(['dashboard','ownerGroups','ownerSnapshot','ownerQuestions','ownerTelegram','readMedia','findStudent','assignTeacher','addSubject',
   'assignTest','addMember','removeMember','moveMember','deleteGroup','deleteTest','approveGroup',
-  'setStudentAccess','releaseTeacher','removeTeacher','changeTeacherSubject','setGroupSupervisor','setPlatformSetting'])};
+  'setStudentAccess','releaseTeacher','removeTeacher','changeTeacherSubject','setGroupSupervisor','clearGroupSupervisor',
+  'attachGroupTeacher','detachGroupTeacher','createGroup','setPlatformSetting'])};
 // Owner commands carried out through the group's or test's own teacher; the receipt and history name the Owner.
 const ownerVia=new Set(['assignTest','addMember','removeMember','moveMember','deleteGroup','deleteTest','approveGroup']);
 // A new test whose file gives no duration takes the Owner's default (platform-settings), else the importer's own 30 minutes.
@@ -70,8 +72,8 @@ function subjectFor(actor,id){
 // A request and its canonical group share one ID. Only legacy rows can remain pending
 // across transactions. Never recreate a scope or change the status of an existing group.
 async function activatePending(tx,teacherId,subjectIds,activatedBy,groupId=null){
-  return query(tx,`WITH pending AS MATERIALIZED (
-      SELECT id,teacher_id FROM ua_cabinet.group_requests
+  const rows=await query(tx,`WITH pending AS MATERIALIZED (
+      SELECT id,teacher_id,subject_id FROM ua_cabinet.group_requests
       WHERE teacher_id=$1 AND subject_id=ANY($2::text[]) AND active_group_id IS NULL
         AND ($3::uuid IS NULL OR id=$3) ORDER BY id FOR UPDATE
     ), created AS (
@@ -83,13 +85,21 @@ async function activatePending(tx,teacherId,subjectIds,activatedBy,groupId=null)
     UPDATE ua_cabinet.group_requests r SET active_group_id=r.id,approved_by=$4
     FROM scoped s WHERE r.id=s.group_id RETURNING r.*,'active' AS status`,
     [teacherId,subjectIds,groupId,activatedBy]);
+  // A pending request has no group_teachers row yet: the first activation writes the creator in their
+  // own subject and makes them the first supervisor, exactly as a fresh group would.
+  for(const row of rows)await registerCreator(tx,row.id,row.teacher_id,row.subject_id);
+  return rows;
 }
 async function group(tx,id,actor,{requireActive=true,recoverPending=false}={}){
   const g=need(await query(tx,'SELECT * FROM ua_cabinet.group_requests WHERE id=$1 FOR UPDATE',[needId(id)]));
-  if(actor.role==='teacher'&&(g.teacher_id!==actor.personId||!actor.approvedSubjectIds.includes(g.subject_id)))fail('NOT_FOUND',404);
-  if(actor.role==='admin'&&!actor.scope.all_groups&&!actor.scope.subject_ids.includes(g.subject_id))fail('NOT_FOUND',404);
+  const multi=await installed(tx);
+  if(actor.role==='teacher'&&!multi&&(g.teacher_id!==actor.personId||!actor.approvedSubjectIds.includes(g.subject_id)))fail('NOT_FOUND',404);
+  if(actor.role==='admin'){
+    if(!actor.scope.all_groups&&!((g.active_group_id?await subjectIdsOf(tx,g.id):[g.subject_id]).some(s=>actor.scope.subject_ids.includes(s))))fail('NOT_FOUND',404);
+  }
   if(!g.active_group_id){
     if(recoverPending&&actor.role==='teacher'){
+      if(multi&&g.teacher_id!==actor.personId)fail('NOT_FOUND',404);
       const activated=need(await activatePending(tx,actor.personId,[g.subject_id],actor.personId,g.id));
       actor.scope.group_ids.push(g.id);
       return activated;
@@ -97,19 +107,32 @@ async function group(tx,id,actor,{requireActive=true,recoverPending=false}={}){
     if(requireActive)fail('GROUP_PENDING',409);
     return {...g,status:'pending'};
   }
-  if(actor.role==='teacher'&&!actor.scope.group_ids.includes(g.id)){
-    // An older client may have activated the same request while the owner was signing in.
-    need(await query(tx,`SELECT 1 FROM ua_private.staff_group_scope
-      WHERE person_id=$1 AND group_id=$2 AND revoked_at_ms IS NULL FOR SHARE`,[actor.personId,g.id]));
-    actor.scope.group_ids.push(g.id);
+  if(actor.role==='teacher'){
+    if(multi){
+      // The three-part rule is the only way in: row, open scope, approved subject.
+      const role=await roleIn(tx,g.id,actor.personId);
+      if(!role)fail('NOT_FOUND',404);
+      const {status}=need(await query(tx,'SELECT status FROM ua_private.groups WHERE id=$1 FOR UPDATE',[g.id]));
+      if(requireActive&&status!=='active')fail('GROUP_ARCHIVED',409);
+      return {...g,status,teachersForView:await teachersOf(tx,g.id),actorSubjectId:role.subjectId,actorIsSupervisor:role.supervisor};
+    }
+    if(!actor.scope.group_ids.includes(g.id)){
+      // An older client may have activated the same request while the owner was signing in.
+      need(await query(tx,`SELECT 1 FROM ua_private.staff_group_scope
+        WHERE person_id=$1 AND group_id=$2 AND revoked_at_ms IS NULL FOR SHARE`,[actor.personId,g.id]));
+      actor.scope.group_ids.push(g.id);
+    }
   }
   const {status}=need(await query(tx,'SELECT status FROM ua_private.groups WHERE id=$1 FOR UPDATE',[g.id]));
   if(requireActive&&status!=='active')fail('GROUP_ARCHIVED',409);
+  if(multi&&actor.role==='owner')
+    return {...g,status,teachersForView:await teachersOf(tx,g.id),actorSubjectId:null,actorIsSupervisor:false};
   return {...g,status};
 }
 const registeredStudent="p.enabled AND p.roles=ARRAY['student']::text[] AND p.profile->'registration_complete'='true'::jsonb";
 async function availableStudents(tx,actor,{groupId,after}){
-  await group(tx,groupId,actor);
+  const g=await group(tx,groupId,actor);
+  if(actor.role==='teacher')await requireSupervisor(tx,g,actor);
   if(after!=null&&(typeof after!=='string'||!/^[0-9]{10}$/.test(after)))fail('VALIDATION_ERROR',422);
   const rows=await query(tx,`SELECT concat_ws(' ',nullif(p.profile->>'first_name',''),nullif(p.profile->>'last_name','')) AS name,
       p.univeracademy_id
@@ -258,6 +281,8 @@ async function accept(tx,actor,{token},key){
     ON p.telegram_id=d.telegram_id AND p.id=$2 AND p.enabled WHERE d.invite_digest=$1`,[digest,actor.personId])).length)
     fail('INVALID_INVITE',404);
   const teacher=await actorFor(tx,{personId:i.created_by,role:'teacher'}),g=await group(tx,i.group_id,teacher);
+  // The inviter must still be the group's supervisor: a released or ordinary teacher's old link is dead.
+  await requireSupervisor(tx,g,teacher);
   if(!(await query(tx,'SELECT 1 FROM ua_cabinet.invites WHERE digest=$1 AND expires_at>clock_timestamp()',[digest])).length)fail('INVITE_EXPIRED',410);
   const prior=(await query(tx,'SELECT invite_digest FROM ua_cabinet.redemptions WHERE student_id=$1 AND command_key=$2',[actor.personId,key]))[0];
   if(prior && prior.invite_digest!==digest)fail('IDEMPOTENCY_CONFLICT',409);
@@ -286,9 +311,17 @@ async function media(tx,actor,action,input){
         FOR SHARE OF t,a,m,gr,g)`,[id,actor.personId]);
   return {bytes:need(rows).png,contentType:'image/png'};
 }
-async function authorizeResource(tx,actor,action,input){
+async function authorizeResource(tx,actor,action,input,{supervisor=true}={}){
   if(['approveGroup','addMember','removeMember','deleteGroup','createInvite','sendInvite','assignTest'].includes(action)){
     const g=await group(tx,input.groupId,actor,{requireActive:!['approveGroup','removeMember','deleteGroup'].includes(action),recoverPending:actor.role==='teacher'});
+    // Roster and invitations belong to the group's supervisor; a subject teacher still assigns tests.
+    if(supervisor&&actor.role==='teacher'&&['addMember','removeMember','createInvite','sendInvite'].includes(action))
+      await requireSupervisor(tx,g,actor);
+    // Deleting is the supervisor's act, and only while no other teacher still teaches the group.
+    if(action==='deleteGroup'&&actor.role==='teacher'&&await installed(tx)){
+      if((await teachersOf(tx,g.id)).length>1)fail('GROUP_HAS_OTHER_TEACHERS',409);
+      await requireSupervisor(tx,g,actor);
+    }
     return g;
   }
   if(action==='updateDraft'){
@@ -303,16 +336,18 @@ async function authorizeResource(tx,actor,action,input){
 async function effect(tx,actor,action,input,subjectId,g){
   switch(action){
     case 'createGroup':{
-      const id=randomUUID();
+      const id=randomUUID(),multi=await installed(tx);
+      // A teacher opens a group without choosing a subject: their one approved subject is the history.
+      const chosen=multi?subjectFor(actor,undefined):subjectFor(actor,input.subjectId);
       await query(tx,'INSERT INTO ua_cabinet.group_requests(id,teacher_id,subject_id,name) VALUES($1,$2,$3,$4)',
-        [id,actor.personId,subjectId,cleanText(input.name,100)]);
-      return groupView(need(await activatePending(tx,actor.personId,[subjectId],actor.personId,id)));
+        [id,actor.personId,chosen,cleanText(input.name,100)]);
+      return groupView(await decorate(tx,need(await activatePending(tx,actor.personId,[chosen],actor.personId,id)),actor));
     }
     case 'approveGroup':{
-      if(g.active_group_id)return groupView(g);
+      if(g.active_group_id)return groupView(await decorate(tx,g,actor));
       const owner=await actorFor(tx,{role:'teacher',personId:g.teacher_id});
       subjectFor(owner,g.subject_id);
-      return groupView(need(await activatePending(tx,g.teacher_id,[g.subject_id],actor.personId,g.id)));
+      return groupView(await decorate(tx,need(await activatePending(tx,g.teacher_id,[g.subject_id],actor.personId,g.id)),actor));
     }
     case 'addMember':{
       const student=await byCabinet(tx,input.univeracademy_id);if(!student)fail('NOT_FOUND',404);
@@ -377,7 +412,14 @@ async function assignTeacher(tx,actor,input,receiptKey,payload){
 }
 async function teacherOf(tx,sql,id){
   const {teacher_id}=need(await query(tx,sql,[needId(id)]));
+  if(teacher_id===null)fail('GROUP_WITHOUT_TEACHER',409);
   try{return await actorFor(tx,{personId:teacher_id,role:'teacher'});}catch{fail('TEACHER_UNAVAILABLE',409);}
+}
+// Mark a group answer with the list of subject teachers and the asking teacher's own role.
+async function decorate(tx,g,actor){
+  if(!await installed(tx))return g;
+  const role=actor.role==='teacher'?await roleIn(tx,g.id,actor.personId):null;
+  return {...g,teachersForView:await teachersOf(tx,g.id),actorSubjectId:role?.subjectId??null,actorIsSupervisor:role?.supervisor??false};
 }
 // A group's teacher acts for the Owner only while still holding the group (not released from it).
 async function groupTeacher(tx,id,{inGroup=true}={}){
@@ -385,6 +427,39 @@ async function groupTeacher(tx,id,{inGroup=true}={}){
   if(inGroup&&!(await query(tx,'SELECT 1 FROM ua_private.staff_group_scope WHERE person_id=$1 AND group_id=$2 AND revoked_at_ms IS NULL',[teacher.personId,id])).length)
     fail('GROUP_WITHOUT_TEACHER',409);
   return teacher;
+}
+async function teacherForId(tx,personId){
+  try{return await actorFor(tx,{personId,role:'teacher'});}catch{fail('TEACHER_UNAVAILABLE',409);}
+}
+// The group's teacher in one subject (the three-part rule), or a clear refusal.
+async function subjectTeacherOrFail(tx,groupId,subjectId){
+  if(!await installed(tx))return groupTeacher(tx,groupId);
+  const teacherId=await subjectTeacher(tx,groupId,subjectId);
+  if(!teacherId)fail('GROUP_WITHOUT_TEACHER',409);
+  return teacherForId(tx,teacherId);
+}
+// Roster actions: the supervisor, or the Owner on a group that has teachers but no supervisor.
+async function membersActorOrFail(tx,groupId,{owner=false,actor=null}={}){
+  if(!await installed(tx))return groupTeacher(tx,groupId);
+  const teachers=await teachersOf(tx,groupId);
+  if(!teachers.length)fail('GROUP_WITHOUT_TEACHER',409);
+  const supervisor=await supervisorOf(tx,groupId);
+  if(!supervisor){
+    if(!owner)fail('GROUP_WITHOUT_SUPERVISOR',409);
+    const pick=teachers.find(t=>t.active)??teachers[0];
+    return teacherForId(tx,pick.teacherId);
+  }
+  if(!owner&&supervisor!==actor.personId)fail('NOT_GROUP_SUPERVISOR',403);
+  return teacherForId(tx,supervisor);
+}
+// A teacher may manage the roster only as the group's current supervisor.
+async function requireSupervisor(tx,g,actor){
+  if(!await installed(tx))return;
+  const teachers=await teachersOf(tx,g.id);
+  if(!teachers.length)fail('GROUP_WITHOUT_TEACHER',409);
+  const supervisor=await supervisorOf(tx,g.id);
+  if(!supervisor)fail('GROUP_WITHOUT_SUPERVISOR',409);
+  if(supervisor!==actor.personId)fail('NOT_GROUP_SUPERVISOR',403);
 }
 // The database's delete rules recognise only the acting teacher, so a removal runs under that teacher's identity.
 const actAs=(tx,personId)=>query(tx,"SELECT set_config('ua.person_id',$1,true)",[personId]);
@@ -402,18 +477,25 @@ async function ownerAct(tx,owner,action,input,receiptKey,payload){
     const source=await group(tx,input.groupId,owner,{requireActive:false});
     // Owner rule: a student does not leave a group while it has an open test (teachers keep their own rule).
     if(await openAssignmentIn(tx,[source.id]))fail('GROUP_HAS_OPEN_TEST',409);
-    const to=await groupTeacher(tx,input.toGroupId);
-    const target=await authorizeResource(tx,to,'addMember',{groupId:input.toGroupId});
+    const to=await membersActorOrFail(tx,input.toGroupId,{owner:true,actor:owner});
+    const target=await authorizeResource(tx,to,'addMember',{groupId:input.toGroupId},{supervisor:false});
     await unenroll(tx,source,input.univeracademy_id);
     response={...await effect(tx,to,'addMember',input,null,target),fromGroupId:source.id};
   }else if(action==='assignTest'){
-    // Owner rule: any published test of the group's subject, from any author, goes to a group that has a teacher.
-    const teacher=await groupTeacher(tx,input.groupId);
-    const g=await authorizeResource(tx,teacher,action,input);
-    const {teacher_id}=need(await query(tx,'SELECT teacher_id FROM ua_cabinet.test_owners WHERE version_id=$1',[needId(input.testId)]));
-    const source={role:'teacher',personId:teacher_id,approvedSubjectIds:[g.subject_id]};
+    // Owner rule: any published test of a subject that has a teacher in the group, from any author.
+    const {teacher_id,subject_id}=need(await query(tx,`SELECT o.teacher_id,d.subject_id FROM ua_cabinet.test_owners o
+      JOIN ua_private.test_versions v ON v.id=o.version_id JOIN ua_private.demos d ON d.id=v.demo_id
+      WHERE o.version_id=$1`,[needId(input.testId)]));
+    const teacher=await subjectTeacherOrFail(tx,input.groupId,subject_id);
+    const g=await authorizeResource(tx,teacher,action,input,{supervisor:false});
+    const source={role:'teacher',personId:teacher_id,approvedSubjectIds:[subject_id]};
     await requireOwnedTest(tx,source,input.testId,{ordinaryOnly:true});
     response=await assign(tx,teacher,g,input.testId,input.startsAt,source);
+  }else if(action==='addMember'){
+    // Joining needs a teacher in the target group; the Owner may act when it has none as supervisor.
+    const teacher=await membersActorOrFail(tx,input.groupId,{owner:true,actor:owner});
+    const g=await authorizeResource(tx,teacher,action,input,{supervisor:false});
+    response=await effect(tx,teacher,action,input,null,g);
   }else if(action==='removeMember'){
     const g=await group(tx,input.groupId,owner,{requireActive:false});
     if(await openAssignmentIn(tx,[g.id]))fail('GROUP_HAS_OPEN_TEST',409);
@@ -427,20 +509,29 @@ async function ownerAct(tx,owner,action,input,receiptKey,payload){
     await actAs(tx,teacher.personId);
     response=await effect(tx,teacher,action,input,null,row);
     await actAs(tx,owner.personId);
-  }else{
-    // Deleting runs under the group's creator even after a release; the database's delete rule names that teacher.
-    const teacher=await groupTeacher(tx,input.groupId,{inGroup:action!=='deleteGroup'});
-    const g=action==='deleteGroup'?await group(tx,input.groupId,owner,{requireActive:false}):await authorizeResource(tx,teacher,action,input);
-    if(action==='deleteGroup'){
-      // The Owner removes only a group with no students and no open test.
-      const [busy]=await query(tx,`SELECT EXISTS(SELECT 1 FROM ua_private.memberships WHERE affinity_group_id=$1) AS members,
-        EXISTS(SELECT 1 FROM ua_private.assignments a WHERE a.group_id=$1 AND NOT COALESCE(a.record->'cancelled'='true'::jsonb,false)
-          AND jsonb_typeof(a.record#>'{admission,closesAt}')='number' AND (a.record#>>'{admission,closesAt}')::numeric>$2) AS open`,[g.id,tx.now]);
-      if(busy.members||busy.open)fail('GROUP_NOT_EMPTY',409);
+  }else if(action==='deleteGroup'){
+    const g=await group(tx,input.groupId,owner,{requireActive:false});
+    // The Owner removes only a group with no students and no open test.
+    const [busy]=await query(tx,`SELECT EXISTS(SELECT 1 FROM ua_private.memberships WHERE affinity_group_id=$1) AS members,
+      EXISTS(SELECT 1 FROM ua_private.assignments a WHERE a.group_id=$1 AND NOT COALESCE(a.record->'cancelled'='true'::jsonb,false)
+        AND jsonb_typeof(a.record#>'{admission,closesAt}')='number' AND (a.record#>>'{admission,closesAt}')::numeric>$2) AS open`,[g.id,tx.now]);
+    if(busy.members||busy.open)fail('GROUP_NOT_EMPTY',409);
+    const [creatorRow]=await query(tx,'SELECT teacher_id FROM ua_cabinet.group_requests WHERE id=$1',[g.id]);
+    const creator=creatorRow?.teacher_id??null;
+    const inGroup=creator!==null&&(await query(tx,'SELECT 1 FROM ua_private.staff_group_scope WHERE person_id=$1 AND group_id=$2 AND revoked_at_ms IS NULL',[creator,g.id])).length>0;
+    if(await installed(tx)&&!inGroup){
+      // No teacher holds the group: the guarded Owner function follows the same delete/archive rule.
+      const [row]=await query(tx,'SELECT ua_cabinet.owner_retire_teacherless_group($1,$2) AS outcome',[owner.personId,g.id]);
+      response={...groupView({...g,status:row.outcome==='deleted'?'deleted':'archived'}),outcome:row.outcome};
+    }else{
+      // Deleting runs under the group's creator; the database's delete rule names that teacher.
+      const teacher=await teacherForId(tx,creator);
       await actAs(tx,teacher.personId);
+      response=await effect(tx,teacher,action,input,null,g);
+      await actAs(tx,owner.personId);
     }
-    response=await effect(tx,teacher,action,input,null,g);
-    if(action==='deleteGroup')await actAs(tx,owner.personId);
+  }else{
+    fail('FORBIDDEN',403);
   }
   const {repeated:_,...stored}=response;
   await query(tx,'INSERT INTO ua_private.staff_receipts(actor_id,key,payload,response) VALUES($1,$2,$3,$4)',[owner.personId,receiptKey,payload,stored]);
@@ -537,7 +628,7 @@ export async function runStagingPilot(tx,identity,action,input={},key,mixedDraft
     }
     return prior.response;
   }
-  const subject=action==='createGroup'?subjectFor(actor,input.subjectId):importSubject;
+  const subject=action==='createGroup'?(await installed(tx)?null:subjectFor(actor,input.subjectId)):importSubject;
   const {repeated,...response}=await effect(tx,actor,action,input,subject,g);
   // A repeated deletion request changes nothing, so it leaves no second receipt or audit row.
   if(repeated)return response;

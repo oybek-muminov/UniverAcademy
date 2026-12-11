@@ -101,7 +101,7 @@ test('the teacher can use a new group immediately and the staff browser keeps ea
       const data = JSON.parse(options.body);
       switch (path.split('/').at(-1)) {
         case 'createGroup':
-          assert.deepEqual(data,{name:'8-A',subjectId:'physics'});
+          assert.deepEqual(data,{name:'8-A'});
           groups.push(newGroup);
           return located(success(newGroup),url);
         case 'addMember':

@@ -427,7 +427,7 @@ export default function StagingStudentPanel({port,person,onAuthLost,onJoined,ord
     const id = row.attemptId;
     if (id !== undefined && !resultByAttempt.has(id)) resultByAttempt.set(id, row);
   }
-  const facts = (exam:PilotDashboard['assignments'][number]) => [exam.questionCount && exam.questionCount+' savol',
+  const facts = (exam:PilotDashboard['assignments'][number]) => [exam.subjectName,exam.questionCount && exam.questionCount+' savol',
     exam.durationSeconds && Math.round(exam.durationSeconds/60)+' daqiqa'].filter(Boolean).join(' · ');
   const card = (key:string, title:string, meta:string, badge:ReactNode, body:ReactNode, tone:'new'|'done'|'wait') =>
     <article className="test-card" key={key}>

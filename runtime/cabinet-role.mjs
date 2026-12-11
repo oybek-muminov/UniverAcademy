@@ -9,6 +9,6 @@ export const ownerTelegramPath='/api/v1/owner/pilot/telegram';
 const ownerMedia=/^\/api\/v1\/owner\/pilot\/media\/[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/;
 export function cabinetRole(path,method) {
   if((path==='/api/v1/owner/pilot/dashboard'||path===ownerGroupReadPath||path===ownerSnapshotPath||path===ownerQuestionsPath||path===ownerTelegramPath||ownerMedia.test(path)) && (method==='GET'||method==='OPTIONS')) return 'owner';
-  if(/^\/api\/v1\/owner\/pilot\/commands\/(findStudent|assignTeacher|addSubject|assignTest|addMember|removeMember|moveMember|deleteGroup|deleteTest|approveGroup|setStudentAccess|releaseTeacher|removeTeacher|changeTeacherSubject|setGroupSupervisor|setPlatformSetting)$/.test(path) && (method==='POST'||method==='OPTIONS')) return 'owner';
+  if(/^\/api\/v1\/owner\/pilot\/commands\/(findStudent|assignTeacher|addSubject|assignTest|addMember|removeMember|moveMember|deleteGroup|deleteTest|approveGroup|setStudentAccess|releaseTeacher|removeTeacher|changeTeacherSubject|setGroupSupervisor|clearGroupSupervisor|attachGroupTeacher|detachGroupTeacher|createGroup|setPlatformSetting)$/.test(path) && (method==='POST'||method==='OPTIONS')) return 'owner';
   return /^\/api\/v1\/(teacher|admin|student)\/pilot\//.exec(path)?.[1];
 }

@@ -14,7 +14,7 @@ export type PilotResult = {attemptId?:string; title?:string; earned:string; maxi
 export type PilotDashboard = {
   role:'student'; person_id:string; univeracademy_id:string; name:string; group:{id:string;name:string;status:string}|null;
   serverNow?:number;
-  assignments:{id:string;title:string;attemptId:string|null;status:string;opensAt?:number;closesAt?:number;format?:typeof MATCHING_FORMAT;durationSeconds?:number;questionCount?:number}[]; results:PilotResult[];
+  assignments:{id:string;title:string;attemptId:string|null;status:string;subjectId?:string|null;subjectName?:string|null;opensAt?:number;closesAt?:number;format?:typeof MATCHING_FORMAT;durationSeconds?:number;questionCount?:number}[]; results:PilotResult[];
 };
 export type EntryGroupDashboard = {dashboard:PilotDashboard; receivedAt:number};
 export type PilotCommands = {
@@ -83,6 +83,8 @@ export function createStagingStudentPort(config: {
           typeof row.status !== 'string' || (row.format!==undefined&&(!matching||row.format!==MATCHING_FORMAT)) || ((row.opensAt !== undefined || row.status === 'scheduled') && !validTime(row.opensAt)) ||
           (row.closesAt !== undefined && (!validTime(row.closesAt) || (row.opensAt !== undefined && row.closesAt <= row.opensAt))) ||
           !(row.attemptId === null || typeof row.attemptId === 'string') ||
+          (row.subjectId !== undefined && row.subjectId !== null && typeof row.subjectId !== 'string') ||
+          (row.subjectName !== undefined && row.subjectName !== null && typeof row.subjectName !== 'string') ||
           [row.durationSeconds,row.questionCount].some(n => n !== undefined && !(Number.isSafeInteger(n) && n! > 0))) ||
           value.results.some(row => !row || typeof row.earned !== 'string' || typeof row.maximum !== 'string' || typeof row.percentage !== 'string' ||
           (row.title !== undefined && typeof row.title !== 'string') || (row.attemptId !== undefined && typeof row.attemptId !== 'string'))) throw invalid();

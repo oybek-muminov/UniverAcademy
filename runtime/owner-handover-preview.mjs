@@ -24,16 +24,20 @@ async function read(tx,sql,params){
 // Advisory only. No membership, test, scope, invitation, staff role or audit changes.
 export async function previewGroupTransfer(tx,personId,groupId,destinationId){
   assertContext(tx,personId,groupId,destinationId);
+  // Before group-teachers the creator must be the only scope holder; afterwards another holder is fine
+  // only when that teacher is attached to the group, so a stray scope row still blocks the transfer.
+  const [registry]=(await tx.client.query("SELECT to_regclass('ua_cabinet.group_teachers') IS NOT NULL AS installed",[])).rows;
+  const otherScope=registry?.installed===true
+    ? "EXISTS(SELECT 1 FROM ua_private.staff_group_scope sc WHERE sc.group_id=g.id AND sc.person_id<>g.teacher_id AND sc.revoked_at_ms IS NULL AND NOT EXISTS(SELECT 1 FROM ua_cabinet.group_teachers gt WHERE gt.group_id=g.id AND gt.teacher_id=sc.person_id))"
+    : "EXISTS(SELECT 1 FROM ua_private.staff_group_scope sc WHERE sc.group_id=g.id AND sc.person_id<>g.teacher_id AND sc.revoked_at_ms IS NULL)";
+  const creatorScope="EXISTS(SELECT 1 FROM ua_private.staff_group_scope sc WHERE sc.group_id=g.id AND sc.person_id=g.teacher_id AND sc.revoked_at_ms IS NULL)";
   const x=await read(tx,`WITH auth AS MATERIALIZED (${ownerCheck}), selected AS (
     SELECT r.id,r.name,r.subject_id,r.teacher_id,g.revision,g.status FROM ua_cabinet.group_requests r
     JOIN ua_private.groups g ON g.id=r.active_group_id WHERE r.id=$2 AND EXISTS(SELECT 1 FROM auth)
   ), proposal AS (
     SELECT g.id,g.name,g.subject_id AS "subjectId",g.teacher_id AS "sourceTeacherId",
       g.revision::text AS revision,g.status,
-      EXISTS(SELECT 1 FROM ua_private.staff_group_scope sc
-        WHERE sc.group_id=g.id AND sc.person_id=g.teacher_id AND sc.revoked_at_ms IS NULL)
-      AND NOT EXISTS(SELECT 1 FROM ua_private.staff_group_scope sc
-        WHERE sc.group_id=g.id AND sc.person_id<>g.teacher_id AND sc.revoked_at_ms IS NULL) AS "exactScope",
+      (${creatorScope} AND NOT ${otherScope}) AS "exactScope",
       (SELECT jsonb_build_object('id',p.id,'name',${teamName})
         FROM ua_private.people_registration p JOIN ua_private.staff_access s ON s.person_id=p.id
         WHERE p.id=$3 AND ${eligibleTeacher} AND ${noDeletion}

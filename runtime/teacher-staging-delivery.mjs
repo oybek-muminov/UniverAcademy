@@ -54,15 +54,24 @@ export function createStagingInviteDeliveryStore({pool}){
     claimInviteDelivery(){
       return transaction(async q=>{
         const claim=randomUUID();
+        // Once group-teachers is installed the inviter must be the current supervisor; a subject row alone
+        // is not enough. Before it, the creator/subject rule stays exactly as it was.
+        const [ready]=await q("SELECT to_regclass('ua_cabinet.group_teachers') IS NOT NULL AS installed");
+        const authority=ready.installed
+          ? `JOIN ua_cabinet.group_teachers gt ON gt.group_id=g.id AND gt.teacher_id=i.created_by
+             JOIN ua_cabinet.group_supervisors sup ON sup.group_id=g.id AND sup.teacher_id=i.created_by
+             JOIN ua_private.staff_group_scope sc ON sc.person_id=i.created_by AND sc.group_id=g.id AND sc.revoked_at_ms IS NULL
+             JOIN ua_private.teacher_subject_approvals s ON s.person_id=i.created_by AND s.subject_id=gt.subject_id AND s.approved AND s.revoked_at_ms IS NULL`
+          : `JOIN ua_cabinet.group_requests gr ON gr.active_group_id=g.id AND gr.teacher_id=i.created_by
+             JOIN ua_private.teacher_subject_approvals s ON s.person_id=i.created_by AND s.subject_id=gr.subject_id AND s.approved AND s.revoked_at_ms IS NULL
+             JOIN ua_private.staff_group_scope sc ON sc.person_id=i.created_by AND sc.group_id=g.id AND sc.revoked_at_ms IS NULL`;
         const [row]=await q(`WITH next AS (
           SELECT d.id FROM ua_cabinet.invite_delivery d JOIN ua_cabinet.invites i ON i.digest=d.invite_digest
           JOIN ua_private.people p ON p.id=i.recipient_id AND p.enabled AND 'student'=ANY(p.roles) AND p.telegram_id=d.telegram_id
           JOIN ua_cabinet.private_starts c ON c.telegram_id=p.telegram_id JOIN ua_private.groups g ON g.id=i.group_id AND g.status='active'
-          JOIN ua_cabinet.group_requests gr ON gr.active_group_id=g.id AND gr.teacher_id=i.created_by
           JOIN ua_private.people t ON t.id=i.created_by AND t.enabled AND 'teacher'=ANY(t.roles)
           JOIN ua_private.staff_access a ON a.person_id=t.id AND a.approved
-          JOIN ua_private.teacher_subject_approvals s ON s.person_id=t.id AND s.subject_id=gr.subject_id AND s.approved AND s.revoked_at_ms IS NULL
-          JOIN ua_private.staff_group_scope sc ON sc.person_id=t.id AND sc.group_id=g.id AND sc.revoked_at_ms IS NULL
+          ${authority}
           WHERE d.status IN ('queued','retry') AND d.available_at<=clock_timestamp() AND i.expires_at>clock_timestamp()
           ORDER BY d.available_at,d.id LIMIT 1 FOR UPDATE OF d SKIP LOCKED)
           UPDATE ua_cabinet.invite_delivery d SET status='claimed',claim_id=$1,claimed_at=clock_timestamp()

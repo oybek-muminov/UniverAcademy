@@ -26,7 +26,35 @@ export async function readOwnerSnapshot(tx,actorId=null){
     WHERE p.roles=ARRAY['teacher']::text[] ORDER BY p.id LIMIT $1`,[L.people]);
   // The supervisor list belongs to group-supervisor; without it the teacher who opened the group supervises it.
   const supervisors=(await rows(tx,"SELECT to_regclass('ua_cabinet.group_supervisors') IS NOT NULL AS ok"))[0].ok;
-  const groups=await rows(tx,`SELECT r.id,r.name,r.subject_id AS "subjectId",r.teacher_id AS "teacherId",COALESCE(g.status,'pending') AS status,
+  // group-teachers makes a group multi-subject; 002 (nullable creator) lets the Owner open a group with no teacher.
+  const multiGroups=(await rows(tx,"SELECT to_regclass('ua_cabinet.group_teachers') IS NOT NULL AS ok"))[0].ok;
+  const groupCreate=multiGroups&&(await rows(tx,`SELECT to_regprocedure('ua_cabinet.owner_create_group(uuid,text)') IS NOT NULL
+    AND NOT (SELECT attnotnull FROM pg_attribute WHERE attrelid='ua_cabinet.group_requests'::regclass AND attname='teacher_id' AND NOT attisdropped) AS ok`))[0].ok;
+  const groupTeacherRows=(extra)=>`COALESCE(json_agg(json_build_object('teacherId',gt.teacher_id,'subjectId',gt.subject_id,
+      'name',${name},'active',(sc.revoked_at_ms IS NULL AND ta.approved AND ta.revoked_at_ms IS NULL),
+      'supervisor',(gs.teacher_id=gt.teacher_id)) ORDER BY gt.subject_id,gt.teacher_id),'[]'::json) AS teachers
+    FROM ua_cabinet.group_teachers gt
+    LEFT JOIN ua_private.people_registration p ON p.id=gt.teacher_id
+    LEFT JOIN ua_private.staff_group_scope sc ON sc.person_id=gt.teacher_id AND sc.group_id=gt.group_id
+    LEFT JOIN ua_private.teacher_subject_approvals ta ON ta.person_id=gt.teacher_id AND ta.subject_id=gt.subject_id
+    LEFT JOIN ua_cabinet.group_supervisors gs ON gs.group_id=gt.group_id
+    WHERE gt.group_id=r.id`+extra;
+  const groups=multiGroups
+    ? await rows(tx,`SELECT r.id,r.name,
+        CASE WHEN (SELECT count(*) FROM ua_cabinet.group_teachers gt WHERE gt.group_id=r.id)=1
+          THEN (SELECT gt.subject_id FROM ua_cabinet.group_teachers gt WHERE gt.group_id=r.id) END AS "subjectId",
+        r.teacher_id AS "teacherId",COALESCE(g.status,'pending') AS status,
+        (SELECT gs.teacher_id FROM ua_cabinet.group_supervisors gs
+          JOIN ua_cabinet.group_teachers gt ON gt.group_id=gs.group_id AND gt.teacher_id=gs.teacher_id
+          JOIN ua_private.staff_group_scope sc ON sc.person_id=gt.teacher_id AND sc.group_id=gt.group_id AND sc.revoked_at_ms IS NULL
+          JOIN ua_private.teacher_subject_approvals ta ON ta.person_id=gt.teacher_id AND ta.subject_id=gt.subject_id AND ta.approved AND ta.revoked_at_ms IS NULL
+          WHERE gs.group_id=r.id) AS "supervisorId",
+        ${ms('r.created_at')} AS "createdAt",
+        ARRAY(SELECT gt.teacher_id FROM ua_cabinet.group_teachers gt WHERE gt.group_id=r.id ORDER BY gt.teacher_id) AS "teacherIds",
+        ${groupTeacherRows('')}
+      FROM ua_cabinet.group_requests r LEFT JOIN ua_private.groups g ON g.id=r.active_group_id
+      ORDER BY r.created_at,r.id LIMIT $1`,[L.groups])
+    : await rows(tx,`SELECT r.id,r.name,r.subject_id AS "subjectId",r.teacher_id AS "teacherId",COALESCE(g.status,'pending') AS status,
       ${supervisors?'COALESCE((SELECT s.teacher_id FROM ua_cabinet.group_supervisors s WHERE s.group_id=r.id),r.teacher_id)':'r.teacher_id'} AS "supervisorId",
       ${ms('r.created_at')} AS "createdAt",
       ARRAY(SELECT s.person_id FROM ua_private.staff_group_scope s WHERE s.group_id=r.active_group_id AND s.revoked_at_ms IS NULL ORDER BY s.person_id) AS "teacherIds"
@@ -78,6 +106,8 @@ export async function readOwnerSnapshot(tx,actorId=null){
     // Whether the owner-staff commands are installed (otherwise the page leaves their buttons out).
     staffCommands:(await rows(tx,"SELECT to_regprocedure('ua_cabinet.owner_remove_teacher(uuid,uuid)') IS NOT NULL AS ok"))[0].ok,
     supervisorCommand:supervisors,
+    groupTeachers:multiGroups,
+    groupCreate,
     // null: platform-settings is not installed (Settings stay read-only).
     settings:await readPlatformSettings((text,values)=>rows(tx,text,values)),
     teachers:teachers.map(t=>withEntries({...t,since:whole(t.since)})),
