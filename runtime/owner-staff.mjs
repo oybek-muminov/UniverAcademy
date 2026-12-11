@@ -1,5 +1,5 @@
 // Owner commands on people (supabase/migrations/owner-staff): stop/reopen a student, release a teacher from a group,
-// remove the teacher role, change a teacher's subject. The database functions guard who and what; the server owns the
+// remove the teacher role, change a teacher's subject, name a group's supervisor (group-supervisor). The database functions guard who and what; the server owns the
 // running-test and open-assignment rules, and records the receipt and history under the Owner.
 import {fail} from '../supabase/functions/univeracademy-api/fault.ts';
 
@@ -15,7 +15,8 @@ export async function openAssignmentIn(tx,groupIds){
 }
 const faults={ASSIGN_FORBIDDEN:['FORBIDDEN',403],ASSIGN_SUBJECT_INVALID:['VALIDATION_ERROR',422],STAFF_INPUT:['VALIDATION_ERROR',422],
   STAFF_TARGET_NOT_STUDENT:['TARGET_NOT_STUDENT',409],STAFF_TARGET_NOT_TEACHER:['TARGET_NOT_TEACHER',409],
-  STAFF_NOT_IN_GROUP:['TEACHER_NOT_IN_GROUP',409],STAFF_HAS_GROUPS:['TEACHER_HAS_GROUPS',409]};
+  STAFF_NOT_IN_GROUP:['TEACHER_NOT_IN_GROUP',409],STAFF_HAS_GROUPS:['TEACHER_HAS_GROUPS',409],
+  SUPERVISOR_GROUP_NOT_FOUND:['NOT_FOUND',404],SUPERVISOR_SUBJECT:['SUBJECT_MISMATCH',409],SUPERVISOR_UNCHANGED:['SUPERVISOR_UNCHANGED',409]};
 async function guarded(tx,sql,values){
   try{await rows(tx,sql,values);}
   catch(error){
@@ -25,7 +26,7 @@ async function guarded(tx,sql,values){
     throw error;
   }
 }
-export const ownerStaffActions=new Set(['setStudentAccess','releaseTeacher','removeTeacher','changeTeacherSubject']);
+export const ownerStaffActions=new Set(['setStudentAccess','releaseTeacher','removeTeacher','changeTeacherSubject','setGroupSupervisor']);
 export async function ownerStaffCommand(tx,owner,action,input,receiptKey,payload){
   const prior=(await rows(tx,'SELECT payload,response FROM ua_private.staff_receipts WHERE actor_id=$1 AND key=$2',[owner.personId,receiptKey]))[0];
   if(prior){if(prior.payload!==payload)fail('IDEMPOTENCY_CONFLICT',409);return prior.response;}
@@ -55,6 +56,12 @@ export async function ownerStaffCommand(tx,owner,action,input,receiptKey,payload
     if(await openAssignmentIn(tx,groups))fail('TEACHER_HAS_OPEN_TEST',409);
     await guarded(tx,'SELECT ua_cabinet.owner_remove_teacher($1,$2)',[owner.personId,target]);
     response={id:target,role:'student',releasedGroups:groups.length};
+  }else if(action==='setGroupSupervisor'){
+    // A badge only (group-supervisor): no access changes, so no running-test rule applies.
+    const groupId=needUuid(input.groupId);
+    target=needUuid(input.teacherId);
+    await guarded(tx,'SELECT ua_cabinet.owner_set_group_supervisor($1,$2,$3)',[owner.personId,groupId,target]);
+    response={id:target,groupId};
   }else{
     target=needUuid(input.teacherId);
     const subjectId=input.subjectId;

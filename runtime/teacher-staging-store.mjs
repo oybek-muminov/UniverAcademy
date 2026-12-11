@@ -14,7 +14,7 @@ const hash=s=>createHash('sha256').update(s).digest('hex');
 const actions={teacher:new Set(['dashboard','previewText','availableStudents','createGroup','addMember','removeMember','createInvite','sendInvite','importTest','readDraft','updateDraft','appendMatching','removeMatching','publishMatching','assignMatching','previewTest','publishTest','assignTest','deleteGroup','deleteTest','readMedia','putMedia','requestAccountDeletion']),
  student:new Set(['dashboard','acceptInvite','startAttempt','saveAnswer','submitAttempt','resumeAttempt','readMedia']),admin:new Set(['dashboard','approveGroup']),owner:new Set(['dashboard','ownerGroups','ownerSnapshot','ownerQuestions','ownerTelegram','readMedia','findStudent','assignTeacher','addSubject',
   'assignTest','addMember','removeMember','moveMember','deleteGroup','deleteTest','approveGroup',
-  'setStudentAccess','releaseTeacher','removeTeacher','changeTeacherSubject'])};
+  'setStudentAccess','releaseTeacher','removeTeacher','changeTeacherSubject','setGroupSupervisor'])};
 // Owner commands carried out through the group's or test's own teacher; the receipt and history name the Owner.
 const ownerVia=new Set(['assignTest','addMember','removeMember','moveMember','deleteGroup','deleteTest','approveGroup']);
 const attemptActions=new Set(['startAttempt','saveAnswer','submitAttempt','resumeAttempt']);

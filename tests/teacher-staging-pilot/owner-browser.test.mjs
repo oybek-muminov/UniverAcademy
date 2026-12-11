@@ -546,3 +546,33 @@ test('a profile shows the Telegram username asked on opening and the first and l
   assert.match(s.host.textContent, /Ro‘yxatdan o‘tgan \(birinchi kirish\)1-dekabr 2026/);
   assert.match(s.host.textContent, /Oxirgi kirish9-dekabr 2026/);
 });
+
+test('a group shows its supervisor; the Owner changes it to another teacher of the subject after a confirmation', async t => {
+  const p = pilot(), sent = [];
+  const other = { ...p.teacher, id: id(), cabinetId: '0807896717', name: 'Nodir Karimov' };
+  const maths = { ...p.teacher, id: id(), cabinetId: '0807896718', name: 'Matematik Ustoz', subjects: ['math'] };
+  p.snapshot.teachers.push(other, maths); p.snapshot.supervisorCommand = true;
+  const s = setup(t, { answer: server({ data: p.snapshot, commands: { setGroupSupervisor: body => { sent.push(body); return { id: body.teacherId, groupId: body.groupId }; } } }) });
+  await openPage(s, '#guruh-' + p.group.id, /Nazoratchini almashtirish/);
+  // No supervisorId in the snapshot: the teacher who opened the group.
+  assert.match(s.host.textContent, new RegExp('🏅 ' + p.teacher.name)); assert.match(s.host.textContent, /Guruhni ochgan/);
+  press(s, 'Nazoratchini almashtirish');
+  await s.until(() => s.host.querySelector('.sheet'));
+  const sheet = s.host.querySelector('.sheet').textContent;
+  assert.match(sheet, /Nodir Karimov/); assert.doesNotMatch(sheet, /Matematik Ustoz/); assert.doesNotMatch(sheet, new RegExp(p.teacher.name + '\\s*ID'));
+  inSheet(s, 'Tanlash');
+  assert.match(s.host.querySelector('.sheet').textContent, new RegExp(p.teacher.name + ' → Nodir Karimov'));
+  inSheet(s, 'Tasdiqlash');
+  await s.until(() => sent.length === 1);
+  assert.deepEqual(sent[0], { groupId: p.group.id, teacherId: other.id });
+});
+test('a named supervisor shows on the group and the teacher; without the list installed there is no change button', async t => {
+  const p = pilot();
+  const other = { ...p.teacher, id: id(), cabinetId: '0807896717', name: 'Nodir Karimov' };
+  p.snapshot.teachers.push(other); p.group.supervisorId = other.id;
+  const s = setup(t, { answer: server({ data: p.snapshot }) });
+  await openPage(s, '#guruh-' + p.group.id, /Ega tayinlagan/);
+  assert.match(s.host.textContent, /🏅 Nodir Karimov/);
+  assert(!buttons(s).some(b => b.textContent === 'Nazoratchini almashtirish'));
+  go(s, '#ustoz-' + other.id); await s.until(() => new RegExp('🏅 ' + p.group.name).test(s.host.textContent));
+});

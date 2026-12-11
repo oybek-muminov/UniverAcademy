@@ -1,0 +1,102 @@
+{
+  "format_version": 1,
+  "base_commit": "1f76734e5a756ab260a1e3adcb263fb0b69b719d",
+  "files": [
+    {
+      "path": "apps/mini-app/owner-entrance/owner-model.mjs",
+      "previous_sha256": "962e4fe9bd69ac6762a7a04b5e5ecb9720f3cea92845f7f3a1aa6f3e889f5b22",
+      "bytes": 9295,
+      "sha256": "b5ea1251431c7b0384793980baf2f530e8f72b236aa0a64898ed586e00cc2f63"
+    },
+    {
+      "path": "apps/mini-app/owner-entrance/owner-transport.mjs",
+      "previous_sha256": "97a14c73f906cbf1e4f00cde648e7f10c48b0cd188f452fed153f19bc8ca5b7b",
+      "bytes": 7485,
+      "sha256": "63a7e6d0a16511f83f6f701d9b2ba7bcd18aa8aa8904ae2b9807aff2e615e5d9"
+    },
+    {
+      "path": "apps/mini-app/owner-entrance/owner-workspace.mjs",
+      "previous_sha256": "d409e3d4f95d62fb5147d9209b735edf02bccd59d384a19617433a3ed70b77c0",
+      "bytes": 75603,
+      "sha256": "91cba36d3d7eac75907d7522fbcdd096597db6843d267e23af3d6e714d300240"
+    },
+    {
+      "path": "runtime/cabinet-role.mjs",
+      "previous_sha256": "8f6660c086f6f3215d6aa2b46ec509d2f45f43de2fa9f3efa511b85181239b4e",
+      "bytes": 1347,
+      "sha256": "737a4a2d5474d530892f78f3bc9d2f703e55a87ee63ec6880ac0f2034a7ddf79"
+    },
+    {
+      "path": "runtime/owner-cabinet-read.mjs",
+      "previous_sha256": "e571233fd14c7d218b57ec4e5ce00fe2ba56c1cd1a975cbf74dfba2861e55d22",
+      "bytes": 7857,
+      "sha256": "b62e15d7313c40a7b7fe2565b2b954cb0973edc3ac4c4e3411c2bfacee66f78a"
+    },
+    {
+      "path": "runtime/owner-staff.mjs",
+      "previous_sha256": "cdeef148582abc364783a7f01aa54672f259726c29d7d832b62a0290b2d7f856",
+      "bytes": 5264,
+      "sha256": "4c9b8d3fb047a2b2ddc14ae548a45b6ed16e71b0a5d2dbc6b5b97d857c8bd854"
+    },
+    {
+      "path": "runtime/teacher-cabinet-api.mjs",
+      "previous_sha256": "934aca8e2c20ad32333030a7128406d8005c82866884bbf7f1e871987131f8ea",
+      "bytes": 18516,
+      "sha256": "107027dec089d4f4ba44fcb9669ca31de58f7aef7a93fd945b55f5d629c7ab66"
+    },
+    {
+      "path": "runtime/teacher-staging-store.mjs",
+      "previous_sha256": "ee505e2da544b69546b87085cbdb79b8bfeaf22588d0d34ea3e4e817b9531c6d",
+      "bytes": 39451,
+      "sha256": "50acda161be5cc29df40d145a31a82fffd8602a940785731c51713dcd6f3253e"
+    },
+    {
+      "path": "supabase/migrations/group-supervisor/001_down.sql",
+      "previous_sha256": null,
+      "bytes": 1540,
+      "sha256": "8e60f1b09a502443a273dbbf7779076c1906cd4d2b47ae2549960ccd7d4da582"
+    },
+    {
+      "path": "supabase/migrations/group-supervisor/001_up.sql",
+      "previous_sha256": null,
+      "bytes": 4254,
+      "sha256": "79f5963218e7d590eca43eefe1e1508e3601c687ac7b5ce16f63f633fb4acc28"
+    },
+    {
+      "path": "supabase/migrations/group-supervisor/README.md",
+      "previous_sha256": null,
+      "bytes": 1269,
+      "sha256": "1a3ebc13327326f7ae0f258602903f4648cc3b145a9c464a27cba1a0fd394ca9"
+    },
+    {
+      "path": "tests/teacher-staging-pilot/group-supervisor-native.test.mjs",
+      "previous_sha256": null,
+      "bytes": 7323,
+      "sha256": "f2deb587674bdcef4a3737bf9f6411e408369a7afdeb1ceee0bbf32018e9409f"
+    },
+    {
+      "path": "tests/teacher-staging-pilot/owner-browser.test.mjs",
+      "previous_sha256": "62432dfbdcc679fd9ffc72b778565a6ca95aeb50ca43cc191bd0a7be7448fd06",
+      "bytes": 41192,
+      "sha256": "2e04104efffe5b8fe3046243a0ef8fd1edaadeebed9e79948ff1f3f990147015"
+    },
+    {
+      "path": "tests/teacher-staging-pilot/owner-snapshot-native.test.mjs",
+      "previous_sha256": "5d1b7e9ca3e5dcb66a2093bbba68d09fa0b426519c13e505b1166398001872f0",
+      "bytes": 7044,
+      "sha256": "02427e5d900c75618073430acfd23e5994a0e24b49fa7a501ffb3922503aaee8"
+    },
+    {
+      "path": "tests/teacher-staging-pilot/owner-staff-http.test.mjs",
+      "previous_sha256": "0e78542f6e2cc6f1a1d7cd995667b3f7b442edfe01775d3731643e329f72e755",
+      "bytes": 13242,
+      "sha256": "c9be27679fccbf2c6e063d710badab2c2438a6352cd1b312f976d7e71eda6c8a"
+    },
+    {
+      "path": "tools/generate-account-deletion-pins.mjs",
+      "previous_sha256": "68bb7258bbcc19c9030c34084a1781c17fa409ee6cb10fa94aa844425d1a8445",
+      "bytes": 9717,
+      "sha256": "1bd7040305629378d433c144d584ec5f94801ede4ad606ead453cf36555f9d62"
+    }
+  ]
+}

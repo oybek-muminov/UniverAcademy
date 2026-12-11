@@ -83,7 +83,7 @@ test('Owner snapshot reads the whole pilot through the restricted role and write
     const s=await good(request());
     assert.equal((await admin.query('SELECT count(*)::int n FROM ua_private.staff_audit')).rows[0].n,audits,'a read writes no audit');
     const g=s.groups.find(x=>x.id===group.id);
-    assert.deepEqual({...g,createdAt:typeof g.createdAt},{id:group.id,name:'11-A',subjectId:'physics',teacherId:source.id,status:'active',createdAt:'number',teacherIds:[source.id]});
+    assert.deepEqual({...g,createdAt:typeof g.createdAt},{id:group.id,name:'11-A',subjectId:'physics',teacherId:source.id,status:'active',supervisorId:source.id,createdAt:'number',teacherIds:[source.id]});
     assert.equal(s.students.find(x=>x.id===pupil.id).groupId,group.id);
     assert.equal(s.students.find(x=>x.id===free.id).groupId,null);
     const tst=s.tests.find(x=>x.id===draft.id);

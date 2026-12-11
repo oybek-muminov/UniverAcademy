@@ -51,7 +51,9 @@ export function cleanSnapshot(raw) {
   // Sign-in times are optional numbers; anything else becomes unknown.
   const entry = p => ({ ...p, firstEntryAt: Number.isSafeInteger(p.firstEntryAt) && p.firstEntryAt > 0 ? p.firstEntryAt : null,
     lastEntryAt: Number.isSafeInteger(p.lastEntryAt) && p.lastEntryAt > 0 ? p.lastEntryAt : null });
-  return { serverNow: raw.serverNow, subjects, staffCommands: raw.staffCommands === true, entryTimes: raw.entryTimes === true, teachers: teachers.map(entry), groups, students: students.map(entry), tests, assignments, results, live, history };
+  // A group's supervisor defaults to the teacher who opened it.
+  const supervised = g => ({ ...g, supervisorId: uuid(g.supervisorId) ? g.supervisorId : g.teacherId });
+  return { serverNow: raw.serverNow, subjects, staffCommands: raw.staffCommands === true, supervisorCommand: raw.supervisorCommand === true, entryTimes: raw.entryTimes === true, teachers: teachers.map(entry), groups: groups.map(supervised), students: students.map(entry), tests, assignments, results, live, history };
 }
 
 // One model object for the page: lookups plus derived figures.

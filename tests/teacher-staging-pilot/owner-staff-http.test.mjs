@@ -22,7 +22,7 @@ async function code(reply, status, expected) {
   assert.equal(r.status, status, JSON.stringify(body)); assert.equal(body.error?.code, expected);
 }
 
-test('over HTTP the Owner stops a student, releases and removes teachers and changes a subject, within the open-test rules', async t => {
+test('over HTTP the Owner stops a student, releases and removes teachers, changes a subject and a group supervisor, within the open-test rules', async t => {
   const cluster = await createCluster(), db = cluster.admin;
   let pool;
   t.after(async () => { try { await pool?.end(); } finally { await cluster.close(); } });
@@ -126,6 +126,29 @@ test('over HTTP the Owner stops a student, releases and removes teachers and cha
   assert.equal((await good(ega.call('questions?testId=' + fromB.id))).questions.length, 1);
   const given = await good(ega.command('assignTest', { groupId: busy.id, testId: fromB.id }));
   assert.ok((await good(ta.dashboard())).assignments.some(x => x.id === given.id), 'the group’s teacher sees it');
+
+  // Group supervisor: by default the teacher who opened the group; the Owner may name another teacher of the subject.
+  const c = await provisionStaff(db, 'Ustoz C', 'teacher'), tc = routes(api, 'teacher', await clerk.sign(c.subject));
+  const plain = await good(ega.call('snapshot'));
+  assert.equal(plain.supervisorCommand, false);
+  assert.equal(plain.groups.find(g => g.id === busy.id).supervisorId, a.id);
+  await code(ega.command('setGroupSupervisor', { groupId: busy.id, teacherId: c.id }), 503, 'STAFF_COMMANDS_UNAVAILABLE');
+  await asOperator('group-supervisor/001_up.sql');
+  await rejected(ega.command('setGroupSupervisor', { groupId: busy.id }), 422);
+  await code(ega.command('setGroupSupervisor', { groupId: busy.id, teacherId: a.id }), 409, 'SUPERVISOR_UNCHANGED');
+  await code(ega.command('setGroupSupervisor', { groupId: busy.id, teacherId: b.id }), 409, 'TARGET_NOT_TEACHER');
+  // A badge only: allowed during an open test, and C still does not see the group.
+  await good(ega.command('setGroupSupervisor', { groupId: busy.id, teacherId: c.id }));
+  const supervised = await good(ega.call('snapshot'));
+  assert.equal(supervised.supervisorCommand, true);
+  assert.equal(supervised.groups.find(g => g.id === busy.id).supervisorId, c.id);
+  assert.deepEqual(supervised.groups.find(g => g.id === busy.id).teacherIds, [a.id]);
+  assert.ok(supervised.history.some(h => h.action === 'setGroupSupervisor' && h.targetId === c.id));
+  assert.deepEqual((await good(tc.dashboard())).groups, []);
+  // An empty group with a named supervisor can still be deleted.
+  const spare = await good(tc.command('createGroup', { name: 'Zaxira', subjectId: 'physics' }));
+  await good(ega.command('setGroupSupervisor', { groupId: spare.id, teacherId: a.id }));
+  assert.equal((await good(ega.command('deleteGroup', { groupId: spare.id }))).outcome, 'deleted');
 
   // Profiles: the Telegram username (asked live) and, once installed, the first and last sign-in times.
   assert.deepEqual(await good(ega.call('telegram?personId=' + ali.id)), { telegramId: '712300081', username: 'ali_k' });

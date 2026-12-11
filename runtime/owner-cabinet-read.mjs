@@ -23,7 +23,10 @@ export async function readOwnerSnapshot(tx,actorId=null){
       EXISTS(SELECT 1 FROM ua_private.staff_audit e WHERE e.action='requestAccountDeletion' AND e.actor_id=p.id AND e.target_id=p.id) AS "deletionRequested"
     FROM ua_private.people_registration p JOIN ua_private.staff_access a ON a.person_id=p.id AND a.approved
     WHERE p.roles=ARRAY['teacher']::text[] ORDER BY p.id LIMIT $1`,[L.people]);
+  // The supervisor list belongs to group-supervisor; without it the teacher who opened the group supervises it.
+  const supervisors=(await rows(tx,"SELECT to_regclass('ua_cabinet.group_supervisors') IS NOT NULL AS ok"))[0].ok;
   const groups=await rows(tx,`SELECT r.id,r.name,r.subject_id AS "subjectId",r.teacher_id AS "teacherId",COALESCE(g.status,'pending') AS status,
+      ${supervisors?'COALESCE((SELECT s.teacher_id FROM ua_cabinet.group_supervisors s WHERE s.group_id=r.id),r.teacher_id)':'r.teacher_id'} AS "supervisorId",
       ${ms('r.created_at')} AS "createdAt",
       ARRAY(SELECT s.person_id FROM ua_private.staff_group_scope s WHERE s.group_id=r.active_group_id AND s.revoked_at_ms IS NULL ORDER BY s.person_id) AS "teacherIds"
     FROM ua_cabinet.group_requests r LEFT JOIN ua_private.groups g ON g.id=r.active_group_id
@@ -73,6 +76,7 @@ export async function readOwnerSnapshot(tx,actorId=null){
     subjects:await subjectCatalog(tx),
     // Whether the owner-staff commands are installed (otherwise the page leaves their buttons out).
     staffCommands:(await rows(tx,"SELECT to_regprocedure('ua_cabinet.owner_remove_teacher(uuid,uuid)') IS NOT NULL AS ok"))[0].ok,
+    supervisorCommand:supervisors,
     teachers:teachers.map(t=>withEntries({...t,since:whole(t.since)})),
     groups:groups.map(g=>({...g,createdAt:whole(g.createdAt)})),
     students:students.map(withEntries),
