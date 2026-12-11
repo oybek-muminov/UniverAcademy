@@ -1,5 +1,5 @@
 // Owner commands on people (supabase/migrations/owner-staff): stop/reopen a student, release a teacher from a group,
-// remove the teacher role, change a teacher's subject, name a group's supervisor (group-supervisor). The database functions guard who and what; the server owns the
+// remove the teacher role, change a teacher's subject, name a group's supervisor (group-supervisor), change a platform setting. The database functions guard who and what; the server owns the
 // running-test and open-assignment rules, and records the receipt and history under the Owner.
 import {fail} from '../supabase/functions/univeracademy-api/fault.ts';
 
@@ -16,7 +16,7 @@ export async function openAssignmentIn(tx,groupIds){
 const faults={ASSIGN_FORBIDDEN:['FORBIDDEN',403],ASSIGN_SUBJECT_INVALID:['VALIDATION_ERROR',422],STAFF_INPUT:['VALIDATION_ERROR',422],
   STAFF_TARGET_NOT_STUDENT:['TARGET_NOT_STUDENT',409],STAFF_TARGET_NOT_TEACHER:['TARGET_NOT_TEACHER',409],
   STAFF_NOT_IN_GROUP:['TEACHER_NOT_IN_GROUP',409],STAFF_HAS_GROUPS:['TEACHER_HAS_GROUPS',409],
-  SUPERVISOR_GROUP_NOT_FOUND:['NOT_FOUND',404],SUPERVISOR_SUBJECT:['SUBJECT_MISMATCH',409],SUPERVISOR_UNCHANGED:['SUPERVISOR_UNCHANGED',409]};
+  SUPERVISOR_GROUP_NOT_FOUND:['NOT_FOUND',404],SUPERVISOR_SUBJECT:['SUBJECT_MISMATCH',409],SUPERVISOR_UNCHANGED:['SUPERVISOR_UNCHANGED',409],SETTING_INVALID:['VALIDATION_ERROR',422]};
 async function guarded(tx,sql,values){
   try{await rows(tx,sql,values);}
   catch(error){
@@ -26,7 +26,7 @@ async function guarded(tx,sql,values){
     throw error;
   }
 }
-export const ownerStaffActions=new Set(['setStudentAccess','releaseTeacher','removeTeacher','changeTeacherSubject','setGroupSupervisor']);
+export const ownerStaffActions=new Set(['setStudentAccess','releaseTeacher','removeTeacher','changeTeacherSubject','setGroupSupervisor','setPlatformSetting']);
 export async function ownerStaffCommand(tx,owner,action,input,receiptKey,payload){
   const prior=(await rows(tx,'SELECT payload,response FROM ua_private.staff_receipts WHERE actor_id=$1 AND key=$2',[owner.personId,receiptKey]))[0];
   if(prior){if(prior.payload!==payload)fail('IDEMPOTENCY_CONFLICT',409);return prior.response;}
@@ -62,6 +62,18 @@ export async function ownerStaffCommand(tx,owner,action,input,receiptKey,payload
     target=needUuid(input.teacherId);
     await guarded(tx,'SELECT ua_cabinet.owner_set_group_supervisor($1,$2,$3)',[owner.personId,groupId,target]);
     response={id:target,groupId};
+  }else if(action==='setPlatformSetting'){
+    // platform-settings: the channel switch or the default test minutes; the history names the Owner.
+    const key={channelGate:'channel_gate',defaultTestMinutes:'default_test_minutes'}[input.key];
+    if(!key||(key==='channel_gate'?typeof input.value!=='boolean':!(Number.isSafeInteger(input.value)&&input.value>=1&&input.value<=1440)))fail('VALIDATION_ERROR',422);
+    try{await rows(tx,'SELECT ua_cabinet.owner_set_platform_setting($1,$2,$3::jsonb)',[owner.personId,key,JSON.stringify(input.value)]);}
+    catch(error){
+      if(error?.code==='42883')fail('SETTINGS_UNAVAILABLE',503);
+      const fault=faults[String(error?.message??'').trim()];if(fault)fail(fault[0],fault[1]);
+      throw error;
+    }
+    target=owner.personId;
+    response={key:input.key,value:input.value};
   }else{
     target=needUuid(input.teacherId);
     const subjectId=input.subjectId;

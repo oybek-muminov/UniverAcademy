@@ -1,4 +1,4 @@
-import { readChannelGate, checkChannelMembership } from '../../../runtime/channel-membership.mjs';
+import { readChannelGate, readChannelSwitch, checkChannelMembership } from '../../../runtime/channel-membership.mjs';
 import { staffCabinetNavigation } from './staff-cabinet-navigation.mjs';
 import { CHANNEL_CHECK_DATA } from './worker.mjs';
 
@@ -7,7 +7,11 @@ import { CHANNEL_CHECK_DATA } from './worker.mjs';
 // Telegram xatosi, sozlama yo'qligi yoki xodim bo'lsa — hamisha null.
 export async function channelBlock(env, telegramUserId) {
   try {
-    const gate = readChannelGate(env);
+    if (!readChannelGate(env, true)) return null;
+    // The Owner's switch (cabinet Settings) through the API; no answer keeps the Worker setting.
+    const directory = env.TELEGRAM_PILOT_DIRECTORY;
+    const gate = readChannelGate(env, typeof directory?.readChannelSwitch === 'function'
+      ? await readChannelSwitch(() => directory.readChannelSwitch({ telegramUserId })) : undefined);
     if (!gate) return null;
     const status = await checkChannelMembership({ token: env.TELEGRAM_BOT_TOKEN, channel: gate.channel, userId: telegramUserId });
     if (status !== 'not_member') return null;

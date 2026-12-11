@@ -83,6 +83,23 @@ for (const [label, gate] of [['o‘chiq', {}], ['kanal nomi xato', { ...gateEnv,
     assert.equal(button(body).text, 'Kabinet'); assert.equal(telegram.getChatMember.length, 0);
   });
 
+// ---- Ega kabinetidagi yoq/o'chir (API orqali) Cloudflare qiymatidan ustun ----
+const withSwitch = (base, readChannelSwitch) => ({ ...base, TELEGRAM_PILOT_DIRECTORY: { readChannelSwitch, readStaffCabinet: async () => null } });
+test('Ega o‘chirgan: kanal so‘ralmaydi', async () => {
+  telegram.reply = 'left';
+  const body = await (await worker.fetch(post(start()), withSwitch(env(), async () => false))).json();
+  assert.equal(button(body).text, 'Kabinet'); assert.equal(telegram.getChatMember.length, 0);
+});
+test('Ega yoqgan, Cloudflare’da o‘chiq: kirish to‘xtaydi', async () => {
+  telegram.reply = 'left'; const seen = [];
+  const body = await (await worker.fetch(post(start()), withSwitch(env({ gate: { ...gateEnv, UA_CHANNEL_GATE_ENABLED: 'false' } }), async input => (seen.push(input), true)))).json();
+  assert.deepEqual(body, prompt); assert.deepEqual(seen, [{ telegramUserId: 42 }]);
+});
+test('Ega qiymati o‘qilmasa: Cloudflare qiymati ishlaydi', async () => {
+  telegram.reply = 'left';
+  assert.deepEqual(await (await worker.fetch(post(start()), withSwitch(env(), async () => { throw Error('down'); }))).json(), prompt);
+});
+
 // ---- "Tekshirish" tugmasi ----
 test('Tekshirish: hali a‘zo emas — ogohlantirish oynasi, kabinet berilmaydi', async () => {
   telegram.reply = 'left';

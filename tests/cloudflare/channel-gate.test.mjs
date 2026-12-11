@@ -21,14 +21,14 @@ const telegramReply=status=>Response.json({ok:true,result:{status}});
 const down=()=>new Response('bad gateway',{status:502});
 
 // ---- 1) qaror mantiqi: har holat alohida ----
-async function decide({reply='left',linked=true,staff=false,env=gateEnv,token=`123456:${'A'.repeat(30)}`,raw}={}){
+async function decide({reply='left',linked=true,staff=false,env=gateEnv,token=`123456:${'A'.repeat(30)}`,raw,readSwitch}={}){
  const calls=[];
  const result=await channelGateBlocks({
   request:new Request(api+'/x',{method:'POST',body:JSON.stringify({init_data:raw??await signed(token)})}),env,
   bindings:{botToken:token,sessionPolicy:testPolicy},now:()=>clock,
   fetcher:async(url,init)=>{calls.push(JSON.parse(init.body));if(reply==='throw')throw Error('network');return typeof reply==='function'?reply():telegramReply(reply);},
   isLinked:async()=>{if(linked==='throw')throw Error('db');return linked;},
-  isStaff:async()=>{if(staff==='throw')throw Error('db');return staff;}});
+  isStaff:async()=>{if(staff==='throw')throw Error('db');return staff;},readSwitch});
  return {result,calls};
 }
 test('a‘zo emas + kabineti bor + xodim emas -> to‘xtatiladi',async()=>{
@@ -46,6 +46,23 @@ test('Telegram "kanal topilmadi" desa (bot admin emas) -> kiritiladi',async()=>
  assert.equal((await decide({reply:()=>Response.json({ok:false,error_code:400,description:'Bad Request: chat not found'},{status:400})})).result,null));
 for(const [label,env] of [['o‘chiq',{}],['false',{...gateEnv,UA_CHANNEL_GATE_ENABLED:'false'}],['kanal nomi xato',{...gateEnv,UA_REQUIRED_CHANNEL:'x'}],['havola xato',{...gateEnv,UA_REQUIRED_CHANNEL_URL:'http://t.me/x'}]])
  test('tekshiruv '+label+' -> hech kim to‘xtatilmaydi, Telegram so‘ralmaydi',async()=>{const {result,calls}=await decide({env});assert.equal(result,null);assert.equal(calls.length,0);});
+// Ega kabinetidagi yoq/o'chir (platform-settings) Cloudflare qiymatidan ustun; javob bo'lmasa Cloudflare qiymati.
+const offEnv={...gateEnv,UA_CHANNEL_GATE_ENABLED:'false'};
+test('Ega o‘chirgan -> hech kim to‘xtatilmaydi, Telegram so‘ralmaydi',async()=>{
+ const {result,calls}=await decide({readSwitch:async()=>false});assert.equal(result,null);assert.equal(calls.length,0);
+});
+test('Ega yoqgan, Cloudflare’da o‘chiq -> to‘xtatiladi',async()=>{
+ const seen=[];const {result}=await decide({env:offEnv,readSwitch:async id=>(seen.push(id),true)});
+ assert.equal(result.url,'https://t.me/PhysicsHubUZ');assert.deepEqual(seen,[4000000123]);
+});
+for(const [label,readSwitch] of [['yozilmagan',async()=>null],['baza xatosi',async()=>{throw Error('db');}]])
+ test('Ega qiymati '+label+' -> Cloudflare qiymati',async()=>{
+  assert.ok((await decide({readSwitch})).result);
+  assert.equal((await decide({env:offEnv,readSwitch})).result,null);
+ });
+test('kanal yozilmagan -> Ega yoqgan bo‘lsa ham hech kim to‘xtatilmaydi',async()=>{
+ const {result,calls}=await decide({env:{UA_CHANNEL_GATE_ENABLED:'true'},readSwitch:async()=>true});assert.equal(result,null);assert.equal(calls.length,0);
+});
 test('imzosi noto‘g‘ri ma‘lumot -> to‘xtatilmaydi (odatiy resume o‘z xatosini beradi)',async()=>{
  const {result,calls}=await decide({raw:'auth_date=1&hash=bad'});assert.equal(result,null);assert.equal(calls.length,0);
 });

@@ -576,3 +576,37 @@ test('a named supervisor shows on the group and the teacher; without the list in
   assert(!buttons(s).some(b => b.textContent === 'Nazoratchini almashtirish'));
   go(s, '#ustoz-' + other.id); await s.until(() => new RegExp('🏅 ' + p.group.name).test(s.host.textContent));
 });
+test('Settings: the default test minutes and the channel switch change after a confirmation', async t => {
+  const p = pilot(), sent = [];
+  p.snapshot.settings = { channelGate: null, defaultTestMinutes: null };
+  p.snapshot.channel = { channel: '@PhysicsHubUZ', url: 'https://t.me/PhysicsHubUZ', workerEnabled: true };
+  const s = setup(t, { answer: server({ data: p.snapshot, commands: { setPlatformSetting: body => { sent.push(body); return body; } } }) });
+  await openPage(s, '#sozlamalar', /30 daqiqa/);
+  assert.match(s.host.textContent, /@PhysicsHubUZ/); assert.match(s.host.textContent, /Yoqilgan/);
+  press(s, 'O‘zgartirish');
+  await s.until(() => s.host.querySelector('.sheet input'));
+  const input = s.host.querySelector('.sheet input');
+  input.value = '0'; inSheet(s, 'Davom etish');
+  assert.match(s.host.querySelector('.sheet').textContent, /1 dan 1440 gacha/);
+  input.value = '90'; inSheet(s, 'Davom etish');
+  assert.match(s.host.querySelector('.sheet').textContent, /30 → 90 daqiqa/);
+  inSheet(s, 'Tasdiqlash');
+  await s.until(() => sent.length === 1);
+  await openPage(s, '#sozlamalar', /O‘chirish/);
+  press(s, 'O‘chirish');
+  await s.until(() => s.host.querySelector('.sheet'));
+  inSheet(s, 'Tasdiqlash');
+  await s.until(() => sent.length === 2);
+  assert.deepEqual(sent, [{ key: 'defaultTestMinutes', value: 90 }, { key: 'channelGate', value: false }]);
+});
+test('Settings stay read-only until the settings list is installed, and say when no channel is set', async t => {
+  const p = pilot();
+  const s = setup(t, { answer: server({ data: p.snapshot }) });
+  await openPage(s, '#sozlamalar', /keyingi bosqichda/);
+  assert(!buttons(s).some(b => ['O‘zgartirish', 'Yoqish', 'O‘chirish'].includes(b.textContent)));
+  p.snapshot.settings = { channelGate: true, defaultTestMinutes: 45 }; p.snapshot.channel = null;
+  const s2 = setup(t, { answer: server({ data: p.snapshot }) });
+  await openPage(s2, '#sozlamalar', /45 daqiqa/);
+  assert.match(s2.host.textContent, /Kanal sozlanmagan/);
+  assert(!buttons(s2).some(b => ['Yoqish', 'O‘chirish'].includes(b.textContent)));
+});

@@ -51,9 +51,14 @@ export function cleanSnapshot(raw) {
   // Sign-in times are optional numbers; anything else becomes unknown.
   const entry = p => ({ ...p, firstEntryAt: Number.isSafeInteger(p.firstEntryAt) && p.firstEntryAt > 0 ? p.firstEntryAt : null,
     lastEntryAt: Number.isSafeInteger(p.lastEntryAt) && p.lastEntryAt > 0 ? p.lastEntryAt : null });
+  // null: platform-settings not installed. Each value is optional (null = the server's own default).
+  const rs = raw.settings, settings = rs && typeof rs === 'object' ? { channelGate: typeof rs.channelGate === 'boolean' ? rs.channelGate : null,
+    defaultTestMinutes: Number.isSafeInteger(rs.defaultTestMinutes) && rs.defaultTestMinutes >= 1 && rs.defaultTestMinutes <= 1440 ? rs.defaultTestMinutes : null } : null;
+  const rc = raw.channel, channel = rc && typeof rc === 'object' && /^@[A-Za-z][A-Za-z0-9_]{4,31}$/.test(rc.channel) && typeof rc.workerEnabled === 'boolean'
+    ? { channel: rc.channel, workerEnabled: rc.workerEnabled } : null;
   // A group's supervisor defaults to the teacher who opened it.
   const supervised = g => ({ ...g, supervisorId: uuid(g.supervisorId) ? g.supervisorId : g.teacherId });
-  return { serverNow: raw.serverNow, subjects, staffCommands: raw.staffCommands === true, supervisorCommand: raw.supervisorCommand === true, entryTimes: raw.entryTimes === true, teachers: teachers.map(entry), groups: groups.map(supervised), students: students.map(entry), tests, assignments, results, live, history };
+  return { serverNow: raw.serverNow, subjects, staffCommands: raw.staffCommands === true, supervisorCommand: raw.supervisorCommand === true, settings, channel, entryTimes: raw.entryTimes === true, teachers: teachers.map(entry), groups: groups.map(supervised), students: students.map(entry), tests, assignments, results, live, history };
 }
 
 // One model object for the page: lookups plus derived figures.

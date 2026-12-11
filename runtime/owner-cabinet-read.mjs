@@ -1,4 +1,5 @@
 import {subjectCatalog} from './owner-subjects.mjs';
+import {readPlatformSettings} from './platform-settings.mjs';
 import {decodeRatio} from '../supabase/functions/univeracademy-api/storage/attempt-rows.ts';
 import {candidateHalfUp2} from '../supabase/functions/univeracademy-api/student-wire.ts';
 import {archivedFilter} from './teacher-staging-content.mjs';
@@ -77,6 +78,8 @@ export async function readOwnerSnapshot(tx,actorId=null){
     // Whether the owner-staff commands are installed (otherwise the page leaves their buttons out).
     staffCommands:(await rows(tx,"SELECT to_regprocedure('ua_cabinet.owner_remove_teacher(uuid,uuid)') IS NOT NULL AS ok"))[0].ok,
     supervisorCommand:supervisors,
+    // null: platform-settings is not installed (Settings stay read-only).
+    settings:await readPlatformSettings((text,values)=>rows(tx,text,values)),
     teachers:teachers.map(t=>withEntries({...t,since:whole(t.since)})),
     groups:groups.map(g=>({...g,createdAt:whole(g.createdAt)})),
     students:students.map(withEntries),

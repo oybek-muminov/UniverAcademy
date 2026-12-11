@@ -5,50 +5,110 @@
     {
       "path": "apps/mini-app/owner-entrance/owner-model.mjs",
       "previous_sha256": "962e4fe9bd69ac6762a7a04b5e5ecb9720f3cea92845f7f3a1aa6f3e889f5b22",
-      "bytes": 9295,
-      "sha256": "b5ea1251431c7b0384793980baf2f530e8f72b236aa0a64898ed586e00cc2f63"
+      "bytes": 9962,
+      "sha256": "918d886819181f5741608b3f976d445a49b36930976b0e77e1ab671f813949c3"
     },
     {
       "path": "apps/mini-app/owner-entrance/owner-transport.mjs",
       "previous_sha256": "97a14c73f906cbf1e4f00cde648e7f10c48b0cd188f452fed153f19bc8ca5b7b",
-      "bytes": 7485,
-      "sha256": "63a7e6d0a16511f83f6f701d9b2ba7bcd18aa8aa8904ae2b9807aff2e615e5d9"
+      "bytes": 7611,
+      "sha256": "054bee0eee79ac342c0116fa848cd23c5a83190106f66fc273a72a38c63caa1a"
     },
     {
       "path": "apps/mini-app/owner-entrance/owner-workspace.mjs",
       "previous_sha256": "d409e3d4f95d62fb5147d9209b735edf02bccd59d384a19617433a3ed70b77c0",
-      "bytes": 75603,
-      "sha256": "91cba36d3d7eac75907d7522fbcdd096597db6843d267e23af3d6e714d300240"
+      "bytes": 79022,
+      "sha256": "3987fac54672c63526d67a60fc6f86d37b733945c6cc938f5b04b3bebc1056bb"
+    },
+    {
+      "path": "apps/telegram-bot/src/channel-gate.mjs",
+      "previous_sha256": null,
+      "bytes": 1571,
+      "sha256": "e667488773ad811a9f0e0134c75abdd150842221224db1bdf8cd6466db117b3a"
+    },
+    {
+      "path": "apps/telegram-bot/tests/channel-gate.test.mjs",
+      "previous_sha256": null,
+      "bytes": 11417,
+      "sha256": "a8e05552e0805860d90745aaa529a9d00244b9e36ca789d85bf8da58d58e29e8"
     },
     {
       "path": "runtime/cabinet-role.mjs",
       "previous_sha256": "8f6660c086f6f3215d6aa2b46ec509d2f45f43de2fa9f3efa511b85181239b4e",
-      "bytes": 1347,
-      "sha256": "737a4a2d5474d530892f78f3bc9d2f703e55a87ee63ec6880ac0f2034a7ddf79"
+      "bytes": 1366,
+      "sha256": "f6cff313a5e4c67343bd1d4364fcb5dae3cf6e520a502a012712e8d3c5f2044b"
+    },
+    {
+      "path": "runtime/channel-gate-api.mjs",
+      "previous_sha256": null,
+      "bytes": 1906,
+      "sha256": "3aa7e14f6106625a8ce74baf710f7ef6482c71f2bc4f21715a4f896b3772709a"
+    },
+    {
+      "path": "runtime/channel-membership.mjs",
+      "previous_sha256": null,
+      "bytes": 3505,
+      "sha256": "56321200dac65594a13a6988a5d1508db30faae408170ca7652d460d263117ab"
+    },
+    {
+      "path": "runtime/cloudflare-cabinet-composition.mjs",
+      "previous_sha256": "1f13bb9c04ad99e2080523ad63e64a59c9fd29a0912aafdc89dfba7066c7be5d",
+      "bytes": 1967,
+      "sha256": "c43c533be46d58bde49ad510c0cf0c16fd4daf14e6a83b6cc395cf95edc8c614"
+    },
+    {
+      "path": "runtime/cloudflare-entry.mjs",
+      "previous_sha256": "493dc98ba600b644c0c5c5af89a1ec6fe95f74ae6bbefdcbe52f8c9d180c4dd6",
+      "bytes": 14922,
+      "sha256": "8df7370e8da1181ba6a2ccd5af5335cbb06ab395b3f58cdc4dfbb41308de6103"
+    },
+    {
+      "path": "runtime/cloudflare-worker.mjs",
+      "previous_sha256": "132d6498d7f829773efef6ee0c6bc3dd0d28191052d19a9d108a236e0b53ff43",
+      "bytes": 2379,
+      "sha256": "260f27b6dac05ebee9a14a3311a5b2cb940df2f76702e93f57b539da42c0bde2"
     },
     {
       "path": "runtime/owner-cabinet-read.mjs",
       "previous_sha256": "e571233fd14c7d218b57ec4e5ce00fe2ba56c1cd1a975cbf74dfba2861e55d22",
-      "bytes": 7857,
-      "sha256": "b62e15d7313c40a7b7fe2565b2b954cb0973edc3ac4c4e3411c2bfacee66f78a"
+      "bytes": 8072,
+      "sha256": "8fd3f0e42f7f696d6ada65c6cfaa1b7fa08f76565920c516ebfcfe2846a37902"
     },
     {
       "path": "runtime/owner-staff.mjs",
       "previous_sha256": "cdeef148582abc364783a7f01aa54672f259726c29d7d832b62a0290b2d7f856",
-      "bytes": 5264,
-      "sha256": "4c9b8d3fb047a2b2ddc14ae548a45b6ed16e71b0a5d2dbc6b5b97d857c8bd854"
+      "bytes": 6180,
+      "sha256": "fd4cc1618a334c4097b60b0f30364d49f44164b90e4a57cbed353a0088bd0aa9"
+    },
+    {
+      "path": "runtime/platform-settings.mjs",
+      "previous_sha256": null,
+      "bytes": 715,
+      "sha256": "8f0a1df11cae02d6e69efd66b892df2c83258040d70c38eb45df55bf01695ebc"
+    },
+    {
+      "path": "runtime/staging-private-start.mjs",
+      "previous_sha256": "d04c04a4bd285f65cc836b04a3b3064769cae67d9b270a84e6a9b1c5e05ccb0d",
+      "bytes": 1539,
+      "sha256": "215ef4911ef2d4da14f4a27304b9f5cf15472fb4657e82fe9439bede9755ed19"
     },
     {
       "path": "runtime/teacher-cabinet-api.mjs",
       "previous_sha256": "934aca8e2c20ad32333030a7128406d8005c82866884bbf7f1e871987131f8ea",
-      "bytes": 18516,
-      "sha256": "107027dec089d4f4ba44fcb9669ca31de58f7aef7a93fd945b55f5d629c7ab66"
+      "bytes": 18789,
+      "sha256": "f060dc930835b2fe82cc3eb2ee3e5de4edb0ecd6a90b2b0148b790fd6f95852f"
+    },
+    {
+      "path": "runtime/teacher-staging-delivery.mjs",
+      "previous_sha256": "42d54752cc8f4cf8597872664e879b564e10a42720c46dbde99b5e2911e43355",
+      "bytes": 5194,
+      "sha256": "fb77dc2b0f2cfc1b3f4971b52fc530f28459a364a17f357aba73c2b3e4685ef2"
     },
     {
       "path": "runtime/teacher-staging-store.mjs",
       "previous_sha256": "ee505e2da544b69546b87085cbdb79b8bfeaf22588d0d34ea3e4e817b9531c6d",
-      "bytes": 39451,
-      "sha256": "50acda161be5cc29df40d145a31a82fffd8602a940785731c51713dcd6f3253e"
+      "bytes": 40120,
+      "sha256": "52bf57e9f072710fc409effc539dfd69b2fd5ec55a9c8a599875ffd978d924a9"
     },
     {
       "path": "supabase/migrations/group-supervisor/001_down.sql",
@@ -69,6 +129,30 @@
       "sha256": "1a3ebc13327326f7ae0f258602903f4648cc3b145a9c464a27cba1a0fd394ca9"
     },
     {
+      "path": "supabase/migrations/platform-settings/001_down.sql",
+      "previous_sha256": null,
+      "bytes": 1573,
+      "sha256": "425ed58d99a01cb5603b43fd517cb36a65f8f247873d48df9a520454993c07eb"
+    },
+    {
+      "path": "supabase/migrations/platform-settings/001_up.sql",
+      "previous_sha256": null,
+      "bytes": 3899,
+      "sha256": "3cd42589427e924c704d99c52983f99884557a8d3a0ce333d9b10b8c1d157e9c"
+    },
+    {
+      "path": "supabase/migrations/platform-settings/README.md",
+      "previous_sha256": null,
+      "bytes": 1598,
+      "sha256": "9487eb8f0a04438fb65df663f80713b30cfc51f443fdbc1123344611951efcba"
+    },
+    {
+      "path": "tests/cloudflare/channel-gate.test.mjs",
+      "previous_sha256": null,
+      "bytes": 10448,
+      "sha256": "13c201e98d40d03e465d6b463b8e0764a23d8c04e0ace6e855d4bb9abfcb5428"
+    },
+    {
       "path": "tests/teacher-staging-pilot/group-supervisor-native.test.mjs",
       "previous_sha256": null,
       "bytes": 7323,
@@ -77,8 +161,8 @@
     {
       "path": "tests/teacher-staging-pilot/owner-browser.test.mjs",
       "previous_sha256": "62432dfbdcc679fd9ffc72b778565a6ca95aeb50ca43cc191bd0a7be7448fd06",
-      "bytes": 41192,
-      "sha256": "2e04104efffe5b8fe3046243a0ef8fd1edaadeebed9e79948ff1f3f990147015"
+      "bytes": 43306,
+      "sha256": "4240c8fe4b8734da7a263d44502051e2dd7bfc55516d3029e998716bdeeb8d20"
     },
     {
       "path": "tests/teacher-staging-pilot/owner-snapshot-native.test.mjs",
@@ -89,8 +173,14 @@
     {
       "path": "tests/teacher-staging-pilot/owner-staff-http.test.mjs",
       "previous_sha256": "0e78542f6e2cc6f1a1d7cd995667b3f7b442edfe01775d3731643e329f72e755",
-      "bytes": 13242,
-      "sha256": "c9be27679fccbf2c6e063d710badab2c2438a6352cd1b312f976d7e71eda6c8a"
+      "bytes": 15392,
+      "sha256": "a44ce4f84cfba856dee98efdb6ac7b5350b053639302a541e9bd9a30626e3a82"
+    },
+    {
+      "path": "tests/teacher-staging-pilot/platform-settings-native.test.mjs",
+      "previous_sha256": null,
+      "bytes": 6022,
+      "sha256": "01ebd9a5295c88cc573fffb01d8dce413c64be3d57752144e9765f7729a65bc7"
     },
     {
       "path": "tools/generate-account-deletion-pins.mjs",

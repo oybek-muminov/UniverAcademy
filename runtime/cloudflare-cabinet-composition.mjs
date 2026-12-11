@@ -3,11 +3,13 @@ import { privatePng } from '../packages/test-content/worker-private-image.mjs';
 import { createCabinetApi } from './teacher-cabinet-api.mjs';
 import { createWorkerCabinetHandler } from './cloudflare-cabinet.mjs';
 import { createTelegramUsernameLookup } from './owner-telegram-profile.mjs';
-
+import { readChannelGate } from './channel-membership.mjs';
 import {assignMatchingInTransaction,publishMatchingInTransaction} from './teacher-staging-content.mjs';
 import {runMixedStagingAttempt} from './teacher-mixed-attempts.mjs';
 import {matchingAttemptSchemaReady} from './teacher-matching-schema.mjs';
 import {fail} from '../supabase/functions/univeracademy-api/fault.ts';
+
+const channelInfo=env=>{const g=readChannelGate(env,true);return g?{channel:g.channel,url:g.url,workerEnabled:readChannelGate(env)!==null}:null;};
 
 function unifiedExamOptions(env){
   if(Object.getOwnPropertyDescriptor(env??{},'UA_UNIFIED_EDITOR_AUTHORING')?.value!=='true'||
@@ -25,5 +27,5 @@ function unifiedExamOptions(env){
 // Only the factory is shared. Each fetch owns its database and Clerk resources.
 export const cabinet = createWorkerCabinetHandler({
   createApi: (options,env) => createCabinetApi({...options,...matchingAppendPilot(env),...unifiedExamOptions(env),
-    telegramUsername:createTelegramUsernameLookup(env?.UA_TELEGRAM_BOT_TOKEN)}, privatePng),
+    telegramUsername:createTelegramUsernameLookup(env?.UA_TELEGRAM_BOT_TOKEN),channelGate:channelInfo(env)}, privatePng),
 });
