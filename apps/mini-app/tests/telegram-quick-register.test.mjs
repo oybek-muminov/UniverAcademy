@@ -7,15 +7,19 @@ import {createTelegramRegisterClient,readTelegramNamePrefill} from '../src/teleg
 import {StudentFailure} from '../src/transport.ts';
 
 const profile=(complete,names={})=>({person:'p1',firstName:names.first??'',lastName:names.last??'',displayId:'0000000001',registrationComplete:complete});
-function setup({register,ticket=async()=>'jwt',linked=false,entry,readProfile,resumeError,renew,recoveryReturn}={}){
+function setup({register,ticket=async()=>'jwt',linked=false,entry,readProfile,resumeError,renew,recoveryReturn,serverLogout,clerkSignOut,closeTelegram,freshToken,identity}={}){
   const calls=[],registered=[];let person=null,complete=!!resumeError,names={};
   const runtime=createQuickRegisterRuntime({
     readLaunch:()=>'signed-launch',
     recoveryReturn,
     register:async input=>{calls.push('register');return register?register(input):{status:'ticket',ticket:'tkt'};},
     ...(renew?{renew:async input=>{calls.push('renew');assert.deepEqual(input,{init_data:'signed-launch'});return renew(input);}}:{}),
+    ...(clerkSignOut?{signOutClerk:clerkSignOut}:{}),
+    ...(closeTelegram?{closeTelegram}:{}),
+    ...(freshToken?{freshToken}:{}),
+    ...(identity?{identity}:{}),
     signInWithTicket:async t=>{calls.push('ticket:'+t);return ticket(t);},
-    connect:(method,signal,raw)=>{calls.push(method);assert.equal(raw,'signed-launch');return{auth:{person:()=>person,clear(){person=null;},logout:async()=>{},
+    connect:(method,signal,raw)=>{calls.push(method);assert.equal(raw,'signed-launch');return{auth:{person:()=>person,clear(){person=null;},logout:async()=>{calls.push('server-logout');if(serverLogout)await serverLogout();},
       login:async proof=>{
         if(method==='telegram_resume'){if(resumeError)throw resumeError;if(!linked)throw new StudentFailure('conflict','TELEGRAM_LINK_REQUIRED');complete=true;return person='p1';}
         if(entry)await entry(proof);assert.equal(proof,'jwt');linked=true;return person='p1';}},
@@ -169,6 +173,38 @@ test('active-session staff: renewal ticket goes to the browser handoff, never a 
   await h.runtime.resume();
   assert.deepEqual(h.calls,['telegram_resume','renew']);
   const s=h.runtime.snapshot();assert.equal(s.phase,'staff');assert.equal(s.cabinet,'teacher');assert.equal(s.staffTicket,'handoff-1');assert.equal(s.flow,null);
+});
+test('logout: server session, Clerk sign-out and app close run in order even when the server hangs',async()=>{
+  const order=[];
+  const h=setup({linked:true,serverLogout:async()=>{order.push('server');await new Promise(r=>setTimeout(r,6000));},
+    clerkSignOut:async()=>{order.push('clerk');},closeTelegram:()=>{order.push('close');return true;}});
+  await h.runtime.resume();
+  assert.equal(h.runtime.snapshot().phase,'ready');
+  await h.runtime.logout();
+  assert.deepEqual(order,['server','clerk','close']);
+});
+test('logout outside Telegram keeps the reopen message and still signs out of Clerk',async()=>{
+  let clerkOut=false;
+  const h=setup({linked:true,serverLogout:async()=>{throw Error('offline');},clerkSignOut:async()=>{clerkOut=true;}});
+  await h.runtime.resume();
+  await h.runtime.logout();
+  assert.ok(clerkOut);
+  const s=h.runtime.snapshot();assert.equal(s.phase,'blocked');assert.match(s.notice,/\/start/);
+});
+test('renew replay with an active Clerk session enters atomically instead of failing',async()=>{
+  const h=setup({resumeError:ended(),renew:async()=>{throw new StudentFailure('conflict','INIT_DATA_REPLAY');},
+    identity:()=>({userId:'u1',sessionId:'s1'}),freshToken:async()=>'jwt'});
+  await h.runtime.resume();
+  assert.deepEqual(h.calls,['telegram_resume','renew','telegram_atomic']);
+  assert.equal(h.runtime.snapshot().phase,'ready');
+});
+test('ticket sign-in never uses the navigating plain signOut form',async()=>{
+  const entry=await readFile(new URL('../src/telegram-quick-register-entry.tsx',import.meta.url),'utf8');
+  assert.match(entry,/clerk\.signOut\(\s*\(\)\s*=>\s*\{\s*\}\)/);
+  assert.doesNotMatch(entry,/clerk\.signOut\(\s*\)/);
+  const teacher=await readFile(new URL('../teacher-entrance/entry.mjs',import.meta.url),'utf8');
+  assert.match(teacher,/clerk\.signOut\(\s*\(\)\s*=>\s*\{\s*\}\)/);
+  assert.doesNotMatch(teacher,/clerk\.signOut\(\s*\)/);
 });
 test('a server refusal ends on the old screen; any other failure keeps its own code and message',async()=>{
   for(const [failure,phase,code,notice] of [

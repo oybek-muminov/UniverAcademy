@@ -27,8 +27,11 @@ function clerkFailure(error:unknown,step:string):Error{
 }
 // signIn.create({strategy:'ticket'}) + setActive, deliberately not the ticket() shortcut
 // (clerk/javascript#8219). Each step reports its own code on failure.
+// The no-op callback matters: a plain signOut() navigates to the configured
+// after-sign-out URL, reloading this page with the same initData — which then
+// dies on INIT_DATA_REPLAY at renewal. The callback form signs out in place.
 export async function signInWithTicket(clerk:Clerk,ticket:string):Promise<string>{
-  try{if(clerk.session)await clerk.signOut();}catch(error){throw clerkFailure(error,'SIGN_OUT');}
+  try{if(clerk.session)await clerk.signOut(()=>{});}catch(error){throw clerkFailure(error,'SIGN_OUT');}
   const signIn=clerk.client?.signIn;
   if(!signIn)throw coded('CLERK_NOT_READY');
   let attempt;try{attempt=await signIn.create({strategy:'ticket',ticket});}catch(error){throw clerkFailure(error,'TICKET');}
@@ -56,6 +59,9 @@ export function QuickTelegramEntry({config,scope,recoveryReturn=false}:{config:C
       register:input=>client.register(input),
       ...(config.telegramSilentRenew?{renew:(input:{init_data:string})=>client.renew(input)}:{}),
       signInWithTicket:ticket=>signInWithTicket(latest.current.clerk,ticket),
+      signOutClerk:async()=>{const c=latest.current.clerk;if(c.session)await c.signOut(()=>{});},
+      closeTelegram:()=>{const bridge=readTelegramBridge(latest.current.scope);if(typeof bridge?.close==='function'){bridge.close();return true;}return false;},
+      freshToken:async()=>{try{const s=latest.current.clerk.session;return s?.status==='active'&&!s.currentTask?await s.getToken({skipCache:true}):null;}catch{return null;}},
       connect:(loginMethod,loginSignal,atomicInitData)=>createProductionOwnerConnection({mode:'production',baseUrl:config.apiBaseUrl,contractSha256:config.contractSha256},fetch,{loginMethod,loginSignal,atomicInitData,stagingPilotEnabled:config.stagingPilotEnabled}),
     });
   });
