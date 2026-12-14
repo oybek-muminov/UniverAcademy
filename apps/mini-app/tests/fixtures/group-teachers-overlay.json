@@ -57,16 +57,22 @@
    "sha256": "dfe6e984abaa03d4cd5927137aaf536b25bdd358b989f8d582dc799a1bcf8b86"
   },
   {
+   "path": "apps/mini-app/src/telegram-bridge.ts",
+   "previous_sha256": "54948c94fe2ddf7c70e721653f5b9eaa2c1a19d50f338d374870e9a7f7d56970",
+   "bytes": 1640,
+   "sha256": "a2fdee02f3cf3315d7ba786c58e7adf7855ac0477a88c502b19e19888926e3d7"
+  },
+  {
    "path": "apps/mini-app/src/telegram-quick-register-entry.tsx",
    "previous_sha256": "0157468ec0efdaaad26ee883dcad4854ba7e0a435528485fd24f95bbe1b1572a",
-   "bytes": 8872,
-   "sha256": "7fd9768d8b2ffbc96fe8c3e134be188b09f80da708abfb95e08503ea91af59b4"
+   "bytes": 9548,
+   "sha256": "3b16c6581167c1af80d9f1d09b76e9c2a74e17a5f526089ac395a8d8bc25b0fb"
   },
   {
    "path": "apps/mini-app/teacher-entrance/entry.mjs",
    "previous_sha256": "3e62d953da5bd6617f1d8bdc1f3a09ab4a702be4cbef8c514cefddd6d59dcf30",
-   "bytes": 10041,
-   "sha256": "d8d9b67aa1770d2c8eee28df81718f16856a1570f9acb620e924b2b9bd417bdd"
+   "bytes": 10049,
+   "sha256": "6a45f54a3e0c32df74bd65e3bf7343e267a1ef4a2d23176fea2b0e3a1391cb56"
   },
   {
    "path": "apps/mini-app/teacher-entrance/staff-route.mjs",
@@ -77,8 +83,8 @@
   {
    "path": "apps/mini-app/tests/telegram-quick-register.test.mjs",
    "previous_sha256": "e125cb4c8370e13f07101f418a63fee45cd7a5f000acf4b393074ef26ba305c3",
-   "bytes": 20795,
-   "sha256": "388d1554c5b3ad9bf54df2826cd2b22b9f85db72ec2de5aae0ff574a3f615972"
+   "bytes": 22995,
+   "sha256": "71e99e2d1cb83da656656a3bef0c39dd577a773d1979f52406d8afde2e417b7d"
   },
   {
    "path": "apps/owner-web/ega-pages/verify.mjs",

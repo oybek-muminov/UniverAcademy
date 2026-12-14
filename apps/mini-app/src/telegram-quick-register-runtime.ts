@@ -39,6 +39,12 @@ export function createQuickRegisterRuntime(options:{
   renew?(input:{init_data:string}):Promise<TelegramRenewResult>;
   /** Signs in with the one-time ticket and returns a fresh Clerk token. */
   signInWithTicket(ticket:string):Promise<string>;
+  /** Clerk sign-out without page navigation (callback form); used by logout. */
+  signOutClerk?():Promise<void>;
+  /** Closes the Mini App surface; true when a Telegram close was performed. */
+  closeTelegram?():boolean;
+  /** Fresh token for the already-active Clerk session (replay guard). */
+  freshToken?():Promise<string|null>;
   recoveryReturn?: boolean;
   identity?():Identity|null;
   connect(method:'telegram_resume'|'telegram_atomic'|'telegram_recover',signal:AbortSignal,raw:string):Connection;
@@ -99,7 +105,7 @@ export function createQuickRegisterRuntime(options:{
    * open and let the cabinet ask, exactly like a fresh registration does. */
   async function keepEstablished(n:number):Promise<boolean>{
     if(!connection?.auth.person())return false;
-    const flow=new StudentFlow(connection.port,undefined,undefined,'clerk');
+    const flow=new StudentFlow(connection.port,undefined,undefined,'clerk');flow.viaTelegram=true;
     try{await flow.enter();check(n);if(!flow.snapshot().failure){set({phase:'ready',flow,notice:'',errorCode:''});return true;}}catch{/* fall through */}
     return false;
   }
@@ -119,6 +125,15 @@ export function createQuickRegisterRuntime(options:{
       // The atomic entry has already used this launch: never send the student to a recovery that needs it again.
       if(established&&await keepEstablished(n))return;
       if(disposed||n!==epoch)return;
+      // The launch was already spent on a renewal (e.g. the page reloaded during
+      // sign-in): if Clerk now holds an active session, enter atomically with
+      // its fresh token instead of failing on the replay.
+      if(describeFailure(error).code==='INIT_DATA_REPLAY'&&options.freshToken&&options.identity?.()){
+        try{
+          const token=await options.freshToken();check(n);
+          if(token){await open('telegram_atomic',token,n);return;}
+        }catch{ if(disposed||n!==epoch)return; }
+      }
       connection?.auth.clear();connection=null;
       const {code}=describeFailure(error);
       if(!established&&code==='TELEGRAM_LINK_REQUIRED')set({phase:'name',notice:'',errorCode:'',flow:null});
@@ -200,7 +215,14 @@ export function createQuickRegisterRuntime(options:{
         clearMatching:()=>{if(connection===target&&target.auth.person()===personId){target.auth.clearMatching(personId);clear();}}};
     },
     reset(){clear();},
-    async logout(){const pending=connection?.auth.logout();clear();try{await pending;}catch{/* cannot claim remote acknowledgement */}},
+    async logout(){
+      const pending=connection?.auth.logout();clear();
+      // Server logout first, but never block the rest on it: even offline the
+      // Clerk sign-out and the app close must happen.
+      if(pending){try{await Promise.race([pending,new Promise(r=>setTimeout(r,5000))]);}catch{/* cannot claim remote acknowledgement */}pending.catch(()=>{});}
+      try{await options.signOutClerk?.();}catch{/* still close below */}
+      try{options.closeTelegram?.();}catch{/* outside Telegram the reopen message stays */}
+    },
     dispose(){clear();disposed=true;listeners.clear();},
   };
 }

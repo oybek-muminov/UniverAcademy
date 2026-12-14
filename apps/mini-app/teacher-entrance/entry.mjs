@@ -69,7 +69,7 @@ function EmailCodeEntrance() {
     ticketTried.current = true;
     void (async () => {
       try {
-        if (clerk.session) await clerk.signOut();
+        if (clerk.session) await clerk.signOut(() => {});
         const attempt = await signIn.create({ strategy: 'ticket', ticket });
         if (attempt?.status !== 'complete' || !attempt.createdSessionId) throw new Error('ticket not accepted');
         await clerk.setActive({ session: attempt.createdSessionId });
