@@ -2,7 +2,7 @@ import { randomBytes, randomUUID } from 'node:crypto';
 import { readFile } from 'node:fs/promises';
 import { createServer } from 'node:http';
 import { pathToFileURL } from 'node:url';
-import { parseTeacherTestText } from './teacher-pilot-text-import.mjs';
+import { parseTeacherTestTextAny } from './teacher-pilot-text-import.mjs';
 import { imageLimits, privatePng } from './teacher-local-ui/private-image.mjs';
 import { validStudentDirectorySearch } from './teacher-student-directory.mjs';
 import { createTeacherPilot } from './teacher-pilot-domain.mjs';
@@ -27,7 +27,7 @@ const staticRoutes = new Map([
   ['/teacher/', '../apps/teacher-web/local-pilot/index.html'],
   ['/student/', '../apps/mini-app/local-teacher-pilot/index.html'],
 ]);
-for (const file of ['teacher.mjs', 'rich-editor.mjs', 'visual-formula.mjs', 'draft-autosave.mjs', 'typed-editor-fields.mjs', 'styles.css', 'sample.json', 'sample.txt']) {
+for (const file of ['teacher.mjs', 'rich-editor.mjs', 'visual-formula.mjs', 'draft-autosave.mjs', 'typed-editor-fields.mjs', 'styles.css', 'sample.json', 'sample.txt', 'sample-v2.txt']) {
   staticRoutes.set('/teacher/' + file, '../apps/teacher-web/local-pilot/' + file);
 }
 for (const file of ['assessment-layout.mjs', 'matching-question.mjs', 'written-question.mjs']) {
@@ -171,7 +171,10 @@ export function createTeacherPilotServer(options = {}) {
       }
       if (req.method === 'POST' && operation === 'import-preview') {
         if (role !== 'teacher') throw fault(403, 'FORBIDDEN');
-        return json(res, 200, { data: parseTeacherTestText((await jsonBody(req)).text) });
+        return json(res, 200, { data: parseTeacherTestTextAny((await jsonBody(req)).text, {
+          defaultSeconds: 1800,
+          allowWritten: process.env.UA_UNIFIED_EDITOR_AUTHORING === 'true' && process.env.UA_UNIFIED_EXAMS_ENABLED === 'true',
+        }) });
       }
       if (req.method === 'GET' && operation === 'dashboard') {
         return json(res, 200, { data: await pilot.read(session.actor) });

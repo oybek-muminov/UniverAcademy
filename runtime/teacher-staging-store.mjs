@@ -2,12 +2,12 @@ import {matchingAttemptSchemaReady} from './teacher-matching-schema.mjs';
 import { studentDirectoryPageSize } from './teacher-student-directory.mjs';
 import {createHash,randomBytes,randomUUID} from 'node:crypto';
 import {fail} from '../supabase/functions/univeracademy-api/fault.ts';
-import {parseTeacherTestText} from './teacher-pilot-text-import.mjs';
+import {parseTeacherTestTextAny} from './teacher-pilot-text-import.mjs';
 import {cleanText,editableDraft,requireEditable} from './teacher-pilot-import.mjs';
 import {query,need,needId,groupView,createDraft,saveDraft,publish,assign,preview,ownedTest,ownerTestView,requireOwnedTest,archivedFilter,runMixedDraftTransport,runMixedDraftImport,runMixedDraftAppend,runMixedDraftRemove} from './teacher-staging-content.mjs';
 import {dashboard,expireVisible,displayName} from './teacher-staging-dashboard.mjs';
 import {readOwnerGroups} from './owner-group-read.mjs';
-import {addSubject,subjectsInstalled} from './owner-subjects.mjs';
+import {addSubject,subjectCatalog,subjectsInstalled} from './owner-subjects.mjs';
 import {openAssignmentIn,ownerStaffActions,ownerStaffCommand} from './owner-staff.mjs';
 import {installed,ownerCreateReady,teachersOf,roleIn,subjectTeacher,supervisorOf,subjectIdsOf,registerCreator} from './group-teachers.mjs';
 import {readOwnerSnapshot} from './owner-cabinet-read.mjs';
@@ -567,7 +567,15 @@ export async function runStagingPilot(tx,identity,action,input={},key,mixedDraft
     if(actor.role==='teacher')await activatePending(tx,actor.personId,actor.approvedSubjectIds,actor.personId);
     return dashboard(tx,actor,matchingDashboard,actor.role==='teacher'&&assignmentReady===true&&await matchingAttemptSchemaReady(tx,{unified:unifiedAuthoring}));
   }
-  if(action==='previewText')return parseTeacherTestText(input.text);
+  if(action==='previewText'){
+    const wantedId=typeof input.subjectId==='string'&&input.subjectId?input.subjectId
+      :(actor.approvedSubjectIds?.length===1?actor.approvedSubjectIds[0]:null);
+    const catalog=wantedId?await subjectCatalog(tx):null;
+    const subjectName=wantedId?(catalog?.find(s=>s.id===wantedId)?.title??wantedId):null;
+    const settings=await readPlatformSettings((text,values)=>query(tx,text,values));
+    const defaultSeconds=settings?.defaultTestMinutes?settings.defaultTestMinutes*60:1800;
+    return parseTeacherTestTextAny(input.text,{subjectName,defaultSeconds,allowWritten:unifiedAuthoring===true});
+  }
   if(action==='ownerGroups')return readOwnerGroups(tx,input);
   if(action==='ownerSnapshot')return readOwnerSnapshot(tx,actor.personId);
   if(action==='ownerQuestions'){

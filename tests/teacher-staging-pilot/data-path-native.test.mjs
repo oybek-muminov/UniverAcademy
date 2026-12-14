@@ -72,7 +72,7 @@ test('cabinet data paths bound queries and avoid fetching authored content for a
   assert.equal(results.results[0].percentage,'2.50');
   const text=await readFile(new URL('../../apps/teacher-web/local-pilot/sample.txt',import.meta.url),'utf8');
   const preview=()=>teacher.call('import-preview','POST',JSON.stringify({text}),{'content-type':'application/json'});
-  assert.ok((await sample('textPreview',preview)).questions.length>0);
+  assert.ok((await sample('textPreview',preview)).file.questions.length>0);
   if(process.env.UA_REPORT_CABINET_METRICS==='1')t.diagnostic('local pg data '+JSON.stringify(metrics));
   // Driver-command ceilings also cover auth and transaction setup/commit. Compare bytes
   // separately so a single SELECT cannot silently reintroduce all rich question text.

@@ -6,8 +6,12 @@ import { writeDraftQuestion } from '../supabase/functions/univeracademy-api/staf
 import { validate } from './teacher-staging-contract.mjs';
 import { normalizeFileDuration } from '../packages/test-content/duration.mjs';
 import { validatePilotFormulas } from '../packages/test-content/validate-formula.mjs';
+import { splitTextBlocks } from '../packages/test-content/text-import-v2.mjs';
 
-const blocks = markdown => [{ type: 'text', markdown }];
+// Plain-text questions get the same $...$ formula splitting as TXT imports;
+// unmatched dollars stay literal text (formula blocks are KaTeX-checked by
+// validatePilotFormulas in buildDraft).
+const blocks = markdown => splitTextBlocks(markdown).blocks;
 export function cleanText(value, maximum, code = 'VALIDATION_ERROR') {
   if (typeof value !== 'string' || !value.trim() || [...value].length > maximum ||
       /[\x00-\x08\x0b\x0c\x0e-\x1f]/u.test(value)) fail(code, 422);

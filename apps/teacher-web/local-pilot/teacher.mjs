@@ -19,6 +19,7 @@ const messages = {
   NOT_FOUND: 'Yozuv topilmadi. Tanlangan guruh, test yoki UniverAcademy ID raqamini tekshiring.',
   FORBIDDEN: 'Bu amal uchun ruxsat yo‘q.',
   INVALID_TEST_FILE: 'Test fayli namuna formatiga mos kelmadi.',
+  INVALID_TEXT_IMPORT: 'Test fayli tekshiruvdan o‘tmadi. Fayldagi qatorni ko‘rib, tuzatib qayta yuklang.',
   IDEMPOTENCY_CONFLICT: 'Amal tasdiqlanmadi. Kabinetni yangilang va tanlovni tekshiring.',
   DEMO_SESSION_REQUIRED: 'Mahalliy sessiya tugagan. Kabinetni yangilang.',
 };

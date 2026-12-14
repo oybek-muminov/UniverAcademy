@@ -19,6 +19,8 @@ const messages = {
   EMPTY_GROUP: 'Avval guruhga kamida bitta o‘quvchi qo‘shing.',
   NOT_FOUND: 'Guruh, test yoki o‘quvchining 10 xonali ID raqamini tekshiring.',
   FILE_TOO_LARGE: 'Fayl hajmi ruxsat etilgan chegaradan oshdi.',
+  INVALID_TEST_FILE: 'Test fayli tekshiruvdan o‘tmadi. Faylni namunadagi shaklda yozing.',
+  INVALID_TEXT_IMPORT: 'Test fayli tekshiruvdan o‘tmadi. Fayldagi qatorni ko‘rib, tuzatib qayta yuklang.',
 };
 const fail = (message = 'Kabinetdan ma’lumot olib bo‘lmadi.', info = {}) => Object.assign(new Error(message), info);
 export const uuid = value => typeof value === 'string' && /^[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}$/i.test(value);

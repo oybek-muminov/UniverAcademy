@@ -338,14 +338,14 @@ test('TXT preview reports the source line to its teacher and only a valid previe
   assert.equal(doubleKey.response.status,422);
   assert.match(doubleKey.payload.error.message,/bitta to‘g‘ri javob/);
   const legacy = 'Nomi: Oldingi fayl\n1. Tezlik birligi?\nA) m/s\nB) s\nC) m\nD) N\nJavob: A';
-  assert.deepEqual(success(await teacher.preview(legacy)).questions[0], {
+  assert.deepEqual(success(await teacher.preview(legacy)).file.questions[0], {
     text: 'Tezlik birligi?', options: ['m/s', 's', 'm', 'N'], correctIndex: 0,
   });
   assert.equal((await teacher.preview(legacy.replace('D) N\n', ''))).response.status, 422);
-  const parsed = success(await teacher.preview('\uFEFF' + sample.replaceAll('\n','\r\n')));
+  const parsed = success(await teacher.preview('\uFEFF' + sample.replaceAll('\n','\r\n'))).file;
   assert.equal(parsed.title, 'Kinematika — qisqa sinov');
   assert.equal(parsed.duration_seconds,1800);
-  assert.equal(success(await teacher.preview(sample.replace('Vaqt (soat): 0,5','Vaqt (soniya): 301'))).duration_seconds,301);
+  assert.equal(success(await teacher.preview(sample.replace('Vaqt (soat): 0,5','Vaqt (soniya): 301'))).file.duration_seconds,301);
   assert.equal((await teacher.preview(sample.replace('0,5','24,1'))).response.status,422);
   assert.deepEqual(parsed.questions.map(q => q.options[q.correctIndex]), ['5 m/s','Tezlik']);
   assert.deepEqual(await teacher.dashboard(),initial);
