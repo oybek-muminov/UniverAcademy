@@ -1,0 +1,44 @@
+Fizika: namunaviy test
+
+Fan: Fizika
+Vaqt: 15 daqiqa
+Ko‘rsatma: Har bir savolga uning turiga mos javob bering.
+
+I. 4 variantli savollar
+
+1. Jism 60 metr yo‘lni 12 sekundda bosib o‘tdi. Uning o‘rtacha tezligi qancha?
+A) 4 m/s
+B) 5 m/s
+C) 6 m/s
+D) 12 m/s
+
+2. 2 kg massali jismga 3 m/s² tezlanish beradigan natijaviy kuch qancha? Nyuton qonuni: $F = ma$.
+A) 1 N
+B) 5 N
+C) 6 N
+D) 9 N
+
+II. Moslashtirish bloki (3–5)
+
+Umumiy shart: Har bir kattalikni SI birligiga moslang.
+A) Paskal (Pa)
+B) Joul (J)
+C) Nyuton (N)
+3. Kuch
+4. Bosim
+5. Energiya
+
+III. Yozma javobli savol
+
+6. Jism tinch holatdan 2 m/s² o‘zgarmas tezlanish bilan harakat boshladi.
+6(a). 5 sekunddan keyingi tezligini m/s hisobida yozing.
+6(b). Shu vaqt ichida bosib o‘tgan yo‘lini metr hisobida yozing.
+
+Javoblar kaliti
+1: B
+2: C
+3: C
+4: A
+5: B
+6(a): 10 m/s
+6(b): 25 m

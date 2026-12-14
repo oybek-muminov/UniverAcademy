@@ -1,5 +1,6 @@
 import template from '../../teacher-web/src/workspace.html?raw';
 import sampleText from '../../teacher-web/local-pilot/sample.txt?url&no-inline';
+import sampleV2 from '../../teacher-web/local-pilot/sample-v2.txt?url&no-inline';
 import sampleJson from '../../teacher-web/local-pilot/sample.json?url&no-inline';
 import { groupStatusLabel, mountTeacherWorkspace } from '../../teacher-web/src/workspace.mjs';
 import { mountTeacherEditor, showStudentView } from '../../teacher-web/local-pilot/rich-editor.mjs';
@@ -34,7 +35,7 @@ export function teacherView(host, port, first, lifecycle) {
     if (drafts.hasAny() && doc.defaultView.confirm('Brauzerda serverga yuborilmagan test nusxalari bor.\n\nOK — ularni o‘chirib chiqish (umumiy kompyuter uchun).\nBekor qilish — saqlab chiqish.')) drafts.wipe();
     return lifecycle.signout();
   }
-  for (const [ext, url] of [['txt',sampleText], ['json',sampleJson]]) host.querySelector('a[href="./sample.' + ext + '"]').href = url;
+  for (const [href, url] of [['./sample-v2.txt',sampleV2], ['./sample.txt',sampleText], ['./sample.json',sampleJson]]) host.querySelector('a[href="' + href + '"]').href = url;
   host.querySelector('.skip').onclick = event => {event.preventDefault(); host.querySelector('#main').focus();};
   const loading = new Map();
   function privateBlocks(container, blocks, previewSignal) {

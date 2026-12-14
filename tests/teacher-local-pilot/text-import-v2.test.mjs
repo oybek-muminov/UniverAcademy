@@ -1,0 +1,106 @@
+import assert from 'node:assert/strict';
+import { readFile } from 'node:fs/promises';
+import test from 'node:test';
+import { parseTestTextV2 } from '../../packages/test-content/text-import-v2.mjs';
+import { parseTeacherTestTextAny } from '../../runtime/teacher-pilot-text-import.mjs';
+import { validateMixedDraftRows } from '../../packages/test-content/mixed-draft-preview.mjs';
+import { validatePilotFormulas } from '../../packages/test-content/validate-formula.mjs';
+import { validate } from '../../runtime/teacher-staging-contract.mjs';
+
+const sample = () => readFile(new URL('../../apps/teacher-web/local-pilot/sample-v2.txt', import.meta.url), 'utf8');
+const opts = { subjectName: 'Fizika', defaultSeconds: 5400, allowWritten: true };
+const formulaOk = block => { try { validatePilotFormulas([{ prompt_blocks: [block], options: [], explanation_blocks: [] }]); return true; } catch { return false; } };
+const throwsLine = (fn, pattern) => assert.throws(fn, e => e.code === 'INVALID_TEXT_IMPORT' && pattern.test(e.detail));
+
+test('owner template parses to a mixed draft: 6 numbers, 7 score slots, formula blocks', async () => {
+  const r = parseTestTextV2(await sample(), opts);
+  assert.equal(r.kind, 'mixed');
+  assert.equal(r.draft.duration_seconds, 900);
+  assert.equal(r.preview.questionCount, 6);
+  assert.equal(r.preview.scoreSlots, 7);
+  const rows = validateMixedDraftRows(r.draft.rows, {
+    individualEnabled: false, allowWritten: true,
+    validateOrdinary: q => validate('QuestionWrite', { ...q, expected_revision: 0 }),
+    validateBlock: b => ['text', 'formula'].includes(b.type),
+    validateFormula: formulaOk, ownsAsset: () => true,
+  });
+  assert.equal(rows.length, 4);
+  const second = r.draft.rows[1].record;
+  assert.deepEqual(second.prompt_blocks.map(b => b.type), ['text', 'formula', 'text']);
+  const written = r.draft.rows.at(-1).record;
+  assert.deepEqual(written.parts.map(p => [p.fields[0].mode, p.fields[0].unit, p.fields[0].accepted]),
+    [['number', 'm/s', ['10']], ['number', 'm', ['25']]]);
+  assert.match(r.preview.questions.find(q => q.text.includes('Nyuton qonuni')).answer, /^C\) 6 N$/);
+});
+
+test('Word-flavoured variant (BOM, CRLF, bold marks) parses to the same result', async () => {
+  const word = '\uFEFF' + (await sample()).replace(/\r?\n/g, '\r\n').replace('3. Kuch', '3. **Kuch**');
+  const a = parseTestTextV2(await sample(), opts);
+  const b = parseTestTextV2(word, opts);
+  assert.deepEqual(b.preview.questions, a.preview.questions);
+  assert.equal(b.preview.questionCount, a.preview.questionCount);
+});
+
+test('ordinary-only v2 file stays on the classic import path', () => {
+  const text = ['Sinov', 'Fan: Fizika', 'Vaqt: 1,5 soat', '', '1. Birinchi savol matni', 'A) bir', 'B) ikki', 'C) uch', 'D) to‘rt', '', 'Javoblar kaliti', '1: C'].join('\n');
+  const r = parseTestTextV2(text, opts);
+  assert.equal(r.kind, 'ordinary');
+  assert.equal(r.file.duration_seconds, 5400);
+  assert.deepEqual(r.file.questions, [{ text: 'Birinchi savol matni', options: ['bir', 'ikki', 'uch', 'to‘rt'], correctIndex: 2 }]);
+});
+
+test('errors name the line: key problems, numbering, option counts, formula, subject', async () => {
+  const base = await sample();
+  throwsLine(() => parseTestTextV2(base.replace('5: B\n', ''), opts), /Kalitda yetishmayapti: 5/);
+  throwsLine(() => parseTestTextV2(base + '\n9: A', opts), /ortiqcha/);
+  throwsLine(() => parseTestTextV2(base.replace('1: B', '1: E'), opts), /varianti yo‘q/);
+  throwsLine(() => parseTestTextV2(base.replace('\n2. 2 kg', '\n9. 2 kg'), opts), /Savol raqami 2 bo‘lishi kerak edi/);
+  throwsLine(() => parseTestTextV2(base.replace('D) 9 N\n', ''), opts), /ta variant bor, 4 ta bo‘lishi kerak/);
+  throwsLine(() => parseTestTextV2(base.replace('D) 12 m/s', 'D) 12 m/s\nE) ortiqcha'), opts), /ta variant bor, 4 ta bo‘lishi kerak/);
+  throwsLine(() => parseTestTextV2(base.replace('$F = ma$', '$\\frac{1}$'), opts), /Formula o‘qilmadi/);
+  throwsLine(() => parseTestTextV2(base.replace('Fan: Fizika', 'Fan: Kimyo'), opts), /faylda «Kimyo» yozilgan, siz «Fizika»/);
+  throwsLine(() => parseTestTextV2(base.replace('6(b).', '6(i).'), opts), /ketma-ketligida/);
+  const many = ['T', '', 'II. Moslashtirish', '', 'Umumiy shart: X', ...'ABCDEFGHIJKLMNOPQRSTUVWXYZ'.split('').map(l => `${l}) variant`), 'A) ortiqcha', '1. Band', '', 'Javoblar kaliti', '1: A'].join('\n');
+  throwsLine(() => parseTestTextV2(many, opts), /26 tadan oshmasligi/);
+});
+
+test('duration: missing Vaqt falls back to the supplied default, never 300s', async () => {
+  const noTime = (await sample()).replace('Vaqt: 15 daqiqa\n', '');
+  const r = parseTestTextV2(noTime, opts);
+  assert.equal(r.draft.duration_seconds, 5400);
+  assert.equal(r.preview.durationDefaulted, true);
+  assert.match(r.preview.warnings[0], /standart 90 daqiqa/);
+  assert.equal(parseTestTextV2(noTime, { ...opts, defaultSeconds: 1800 }).draft.duration_seconds, 1800);
+});
+
+test('written questions require the unified gate at preview time', async () => {
+  const text = await sample();
+  throwsLine(() => parseTestTextV2(text, { ...opts, allowWritten: false }),
+    /Yozma javobli savollar hozir bu kabinetda yoqilmagan/);
+});
+
+test('legacy sample.txt and sample.json still parse through the wrapper', async () => {
+  const txt = await readFile(new URL('../../apps/teacher-web/local-pilot/sample.txt', import.meta.url), 'utf8');
+  const legacy = parseTeacherTestTextAny(txt, { defaultSeconds: 5400 });
+  assert.equal(legacy.kind, 'ordinary');
+  assert.ok(legacy.preview.questionCount >= 1);
+  const json = await readFile(new URL('../../apps/teacher-web/local-pilot/sample.json', import.meta.url), 'utf8');
+  const fromJson = parseTeacherTestTextAny(json, { defaultSeconds: 5400 });
+  assert.equal(fromJson.kind, 'ordinary');
+  assert.ok(fromJson.preview.questionCount >= 1);
+  assert.match(fromJson.preview.questions[0].answer, /^[A-D]\) /);
+});
+
+test('legacy fixes: multiline stems, spaceless markers, daqiqa time, clear count errors', () => {
+  const text = ['Nomi: Eski format', 'Vaqt: 40 daqiqa', '', '1. Birinchi qator',
+    'ikkinchi qator ham shu savolga tegishli', '-bir', '-ikki', '*uch', '-to‘rt', '',
+    '2. Ikkinchi savol', 'A) a', 'B) b', 'C) c', 'D) d', 'Javob: B'].join('\n');
+  const file = parseTeacherTestTextAny(text, { defaultSeconds: 5400 }).file;
+  assert.equal(file.duration_seconds, 2400);
+  assert.equal(file.questions[0].text, 'Birinchi qator ikkinchi qator ham shu savolga tegishli');
+  assert.equal(file.questions[0].correctIndex, 2);
+  assert.throws(() => parseTeacherTestTextAny(text.replace('Javob: B', 'E) ortiqcha\nJavob: B'), {}),
+    e => /2-savolda 5 ta variant bor/.test(e.detail ?? e.message));
+  const noTime = parseTeacherTestTextAny(text.replace('2. Ikkinchi savol', '2. Ikkinchi savol').replace('Vaqt: 40 daqiqa\n', '').replace('E) ortiqcha\n', ''), { defaultSeconds: 5400 });
+  assert.equal(noTime.file.duration_seconds, 5400, 'absent Vaqt resolves to the supplied default, not 300');
+});

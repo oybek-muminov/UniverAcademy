@@ -209,6 +209,7 @@ export function mountTeacherWorkspace(root, options) {
   let disposed = false;
   let dashboard;
   let preview;
+  let previewKind = null;
   let fileVersion = 0;
   let editingId = null, savedSelection = 0;
   let activeTab = 'new', assignmentContext = '';
@@ -290,7 +291,7 @@ export function mountTeacherWorkspace(root, options) {
     if (disposed || writing || !dashboard) return;
     writing = true;
     el('main').setAttribute('aria-busy', 'true');
-    if (dashboard.subjects && action === 'importTest') {
+    if (dashboard.subjects && action === 'importTest' && !(input?.format === matchingFormat && !unifiedEditor)) {
       const subjectId = el('test-subject').value;
       if (!subjectId) {
         el('main').removeAttribute('aria-busy'); writing = false;
@@ -649,16 +650,27 @@ export function mountTeacherWorkspace(root, options) {
     }
     return value;
   }
-  function drawPreview(test) {
+  function drawPreview(display) {
     const box = el('preview');
-    box.textContent = test.title + ' · ' + test.questions.length + ' ta savol';
+    box.replaceChildren();
+    const minutes = Math.round((display.durationSeconds ?? 0) / 60);
+    box.append(node('p', `${display.title} · ${display.subjectName ? display.subjectName + ' · ' : ''}${minutes} daqiqa · ${display.questionCount} ta savol · ${display.scoreSlots} ball katagi`));
+    for (const warning of display.warnings ?? []) box.append(node('p', warning));
+    const list = node('ol');
+    const kindLabel = kind => kind === 'moslashtirish' ? 'Moslashtirish' : kind === 'yozma' ? 'Yozma' : '4 variantli';
+    for (const q of display.questions ?? []) {
+      const label = q.label ? `${q.number}(${q.label})` : String(q.number);
+      list.append(node('li', `${label}. ${kindLabel(q.kind)}: ${q.text} — ${q.answer}`));
+    }
+    box.append(list);
     el('view-file').disabled = false;
     box.hidden = false;
-    el('edit-file').disabled = false;
+    el('edit-file').disabled = previewKind === 'mixed' && !unifiedEditor;
     el('save-draft').disabled = false;
   }
   function resetPreview() {
     preview = undefined;
+    previewKind = null;
     el('preview').replaceChildren();
     el('preview').hidden = true;
     el('view-file').disabled = true;
@@ -677,22 +689,21 @@ export function mountTeacherWorkspace(root, options) {
       let source;
       try { source = new TextDecoder('utf-8', { fatal: true }).decode(await file.arrayBuffer()); }
       catch { throw Error('Faylni UTF-8 kodlashda saqlang va qayta tanlang.'); }
-      let test;
-      if (/\.txt$/i.test(file.name)) test = await request('import-preview', { text: source });
-      else if (/\.json$/i.test(file.name)) {
-        try { test = JSON.parse(source); } catch { throw Error('JSON tuzilishida xato bor. Faylni namuna bilan solishtiring.'); }
-      } else throw Error('TXT yoki JSON faylni tanlang. Namunani shu sahifadan olishingiz mumkin.');
+      if (!/\.(txt|json)$/i.test(file.name)) throw Error('TXT yoki JSON faylni tanlang. Namunani shu sahifadan olishingiz mumkin.');
+      const subjectId = el('test-subject')?.value || undefined;
+      const test = await request('import-preview', { text: source, ...(subjectId ? { subjectId } : {}) });
       if (disposed || version !== fileVersion) return;
-      preview = filePreview(test);
-      drawPreview(preview);
-      notice('Fayl o‘qildi. ' + preview.questions.length + ' ta savolni tekshirishingiz mumkin.');
+      previewKind = test.kind === 'mixed' ? 'mixed' : 'ordinary';
+      preview = previewKind === 'mixed' ? test.draft : test.file;
+      drawPreview(test.preview);
+      notice('Fayl o‘qildi. ' + test.preview.questionCount + ' ta savolni tekshirishingiz mumkin.');
     } catch (error) { if (version === fileVersion) notice('', error.message); }
   };
   el('test-form').onsubmit = event => {
     event.preventDefault();
     if (!preview) return;
     const version = fileVersion;
-    command('importTest', preview, 'Test qoralamasi saqlandi.', data => {
+    command('importTest', previewKind === 'mixed' ? { format: matchingFormat, draft: preview } : preview, 'Test qoralamasi saqlandi.', data => {
       if (fileVersion === version) {
         el('test-file').value = '';
         el('test-file-name').textContent = 'Fayl tanlanmagan';
@@ -799,7 +810,12 @@ export function mountTeacherWorkspace(root, options) {
       }
     });
   };
-  el('view-file').onclick = () => { if (preview) void modal.open(el('view-file'), () => preview); };
+  el('view-file').onclick = () => {
+    if (!preview) return;
+    if (previewKind === 'mixed') void modal.open(el('view-file'), () => mixedStudentPreview(
+      { format: matchingFormat, id: 'file-preview', revision: 0, draft: preview }, 'file-preview'));
+    else void modal.open(el('view-file'), () => preview);
+  };
 
   function createEditor() {
     return mountTeacherEditor(el('question-editor'), {

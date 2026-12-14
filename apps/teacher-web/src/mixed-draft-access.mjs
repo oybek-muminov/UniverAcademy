@@ -23,7 +23,7 @@ function checked(packet, expectedId) {
     !Array.isArray(draft?.rows) || !draft.rows.length ||
     !Array.isArray(draft.instructions_blocks) ||
     draft.grading_config?.individual_enabled !== false ||
-    !draft.rows.some(row => row.record?.type === 'matching')) return undefined;
+    !draft.rows.some(row => row.record?.type === 'matching' || row.record?.type === 'written')) return undefined;
   return draft;
 }
 
@@ -35,6 +35,10 @@ export function mixedStudentPreview(packet, expectedId) {
       prompt_blocks: blocks(q.group.prompt_blocks),
       choices: q.group.choices.map(choice => ({ id: choice.id, label: choice.label, blocks: blocks(choice.blocks) })),
       items: q.group.items.map(item => ({ prompt_blocks: blocks(item.prompt_blocks) })) };
+    if (q.type === 'written') return { type: 'written',
+      prompt_blocks: blocks(q.prompt_blocks),
+      parts: q.parts.map(part => ({ label: part.label, prompt_blocks: blocks(part.prompt_blocks),
+        fields: part.fields.map(field => ({ mode: field.mode, unit: field.unit })) })) };
     if (Object.hasOwn(q, 'type') || !Array.isArray(q.options) || q.options.length !== 4)
       throw Error('Savol turi qo‘llanmaydi.');
     return { prompt_blocks: blocks(q.prompt_blocks), options: q.options.map(option => ({ blocks: blocks(option.blocks) })) };
