@@ -46,7 +46,7 @@ test('only eligible teachers receive a single private notice and its own receipt
     const noticeAt=Date.UTC(2026,11,11,9,5);
     const results = await Promise.all([sendTeacherNotice(store,firstSend,()=>noticeAt),sendTeacherNotice(store,firstSend,()=>noticeAt)]);
     assert.deepEqual(results.sort(),[false,true]);
-    assert.deepEqual(sent,[{method:'sendMessage',body:{chat_id:firstChat,text:teacherNoticeText([{id:'physics',title:null}],noticeAt),reply_markup:{inline_keyboard:[[{text:'Ustoz kabinetini ochish',url:'https://ustoz.univeracademy.uz/'}]]}}}]);
+    assert.deepEqual(sent,[{method:'sendMessage',body:{chat_id:firstChat,text:teacherNoticeText([{id:'physics',title:null}],noticeAt),reply_markup:{inline_keyboard:[[{text:'Ustoz kabinetini ochish',web_app:{url:'https://mini.univeracademy.uz/open-staff/teacher'}}]]}}}]);
     const row = await state(first);
     assert.equal(row.state,'sent');
     assert.equal(row.delete_after.getTime()-row.sent_at.getTime(),86400000);

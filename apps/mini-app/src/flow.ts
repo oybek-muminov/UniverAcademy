@@ -52,6 +52,9 @@ export class StudentFlow {
   now: () => number;
   journal: ReturnType<typeof createOperationJournal>;
   signInMethod: SignInMethod;
+  /** True when the session came from a Telegram launch (ticket/atomic/resume):
+   * user-facing auth texts must never mention Google/email for these students. */
+  viaTelegram = false;
   state: State;
   listeners = new Set<() => void>();
   startKey: string | null = null;
@@ -70,7 +73,7 @@ export class StudentFlow {
   }
   fail(error: unknown) {
     const failure = asFailure(error);
-    this.patch({ failure, notice: failureMessage(failure, this.signInMethod), retryAt: failure.retryAfterMs === null ? 0 : this.now() + failure.retryAfterMs });
+    this.patch({ failure, notice: failureMessage(failure, this.viaTelegram ? 'telegram' : this.signInMethod), retryAt: failure.retryAfterMs === null ? 0 : this.now() + failure.retryAfterMs });
     if (failure.kind === 'auth' || failure.kind === 'forbidden' || failure.kind === 'missing') {
       // Conceal protected content after current auth/scope is lost. Keys remain scoped.
       this.patch({ attempt: null, draft: null, result: null, history: [], exams: [], exam: null, needsRead: true,

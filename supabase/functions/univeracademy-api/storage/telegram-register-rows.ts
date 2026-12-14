@@ -6,8 +6,10 @@ import {proofHash} from '../student-state.ts';
 
 export type StaffCabinet='owner'|'admin'|'teacher';
 /** What a silent renewal may do for this Telegram ID. Decided only from rows.
- * session_ended: the latest app session was logged out/revoked, or is still running
- * (so the Clerk side refused it) — only a natural 24 h expiry is renewed silently.
+ * session_ended: kept for identity-side refusals; family state (logged out,
+ * superseded by a newer login, still running, or expired) no longer blocks a
+ * renewal — the signed Telegram launch itself is the credential (owner
+ * decision 2026-12-14, variant 1 without a migration).
  * replayed: this Telegram launch was already used for a renewal. */
 export type RenewTarget={kind:'none'}|{kind:'disabled'}|{kind:'no_identity'}|{kind:'session_ended'}|{kind:'replayed'}|{kind:'clerk';userId:string;staff:StaffCabinet|null};
 /** A renewal is recorded in the existing replay table under its own derived digest
@@ -56,8 +58,11 @@ export class TelegramRegisterRows{
   }
   /** Silent renewal. Same gates and order as the Telegram resume (Clerk advisory ->
    * Telegram advisory -> Clerk mapping lock -> people lock) and the same identity
-   * answers. Eligible only when the latest Clerk app session simply expired; then the
-   * launch is recorded once (committed) so one init_data yields at most one ticket. */
+   * answers. For students the launch is recorded once (committed) so one
+   * init_data yields at most one ticket. Family state (self-logout,
+   * superseded by a newer login, still running, or naturally expired) does not
+   * block renewal; hard gates remain enabled account, enabled Clerk identity,
+   * active Clerk user and the tg external-id match in the caller. */
   renewTarget(telegramUserId:number,replayDigest:string):Promise<RenewTarget>{
     const done=(value:RenewTarget,commit=false)=>({value,commit});
     return this.transact<RenewTarget>(async c=>{
@@ -98,19 +103,12 @@ export class TelegramRegisterRows{
       if(!person.rows[0].enabled)return done({kind:'disabled'});
       if(person.rows[0].telegram_id!==String(telegramUserId))unavailable();
       const roles=person.rows[0].roles as unknown[],staff=staffOrder.find(role=>roles.includes(role))??null;
-      // Staff never get a ticket, so nothing is recorded for them.
+      // Staff renewals record no replay: the init_data_replays insert policy is
+      // student-only, and the minted ticket itself is single-use and short-lived
+      // behind the shared 5-per-10-minutes limit.
       if(staff)return done({kind:'clerk',userId:subject,staff});
       const clock=await q(c,'ua_register_renew_clock','SELECT floor(extract(epoch FROM clock_timestamp())*1000)::text AS now_ms');
       const now=Number(clock.rows[0]?.now_ms);if(!Number.isSafeInteger(now)||now<=0)unavailable();
-      // Families carry no creation time; with one fixed TTL the newest session has the latest expiry.
-      // If the TTL is ever shortened, an older revoked session may sort first: renewal is then
-      // refused (the safe direction) until the new sessions outlive it.
-      const latest=await q(c,'ua_register_renew_family',"SELECT expires_at_ms::text,revoked_at_ms::text FROM ua_private.student_families WHERE person_id=$1 AND auth_provider='clerk' ORDER BY expires_at_ms DESC LIMIT 1",[personId]);
-      if(latest.rows.length>1)unavailable();
-      const family=latest.rows[0],expires=Number(family?.expires_at_ms);
-      if(family&&!Number.isSafeInteger(expires))unavailable();
-      // Logged out or revoked (by the student, staff or a security rule): never renewed silently.
-      if(!family||family.revoked_at_ms!==null||expires>now)return done({kind:'session_ended'});
       await setTrustedPhase(c,'exchange');
       const digest=await renewReplayDigest(replayDigest);
       const used=await q(c,'ua_register_renew_replay','INSERT INTO ua_private.init_data_replays(digest,person_id,consumed_at_ms) VALUES($1,$2,$3) ON CONFLICT(digest) DO NOTHING RETURNING digest',[digest,personId,now]);

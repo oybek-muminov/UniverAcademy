@@ -12,7 +12,7 @@ test('a Telegram receipt must identify the linked private chat and message',asyn
     let saved;
     const store = {claimSend:async()=>({claim:'a',chatId:50}),finishSend:async(key,status)=>{assert.equal(key,'a');saved=status;}};
     await sendTeacherNotice(store,async(method,body)=>{
-      assert.deepEqual([method,body],['sendMessage',{chat_id:50,text:'UniverAcademy’da sizga o‘qituvchi huquqi berildi.\nVaqti: 11-dekabr 2026, 14:05',reply_markup:{inline_keyboard:[[{text:'Ustoz kabinetini ochish',url:'https://ustoz.univeracademy.uz/'}]]}}]);
+      assert.deepEqual([method,body],['sendMessage',{chat_id:50,text:'UniverAcademy’da sizga o‘qituvchi huquqi berildi.\nVaqti: 11-dekabr 2026, 14:05',reply_markup:{inline_keyboard:[[{text:'Ustoz kabinetini ochish',web_app:{url:'https://mini.univeracademy.uz/open-staff/teacher'}}]]}}]);
       return {kind:'ok',result};
     },()=>Date.UTC(2026,11,11,9,5));
     assert.deepEqual(saved,{status:'unconfirmed'});

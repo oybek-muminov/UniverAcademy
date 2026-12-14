@@ -82,6 +82,7 @@ const transitions = [
   readPinned(manifests+'owner-subject-tests-overlay.json', /const OWNER_SUBJECT_TESTS_SHA256 = '([a-f0-9]{64})';/),
   readPinned(manifests+'owner-profile-info-overlay.json', /const OWNER_PROFILE_INFO_SHA256 = '([a-f0-9]{64})';/),
   readPinned(manifests+'owner-group-supervisor-overlay.json', /const OWNER_GROUP_SUPERVISOR_SHA256 = '([a-f0-9]{64})';/),
+  readPinned(manifests+'telegram-reentry-overlay.json', /const TELEGRAM_REENTRY_SHA256 = '([a-f0-9]{64})';/),
 ].map(release => new Map(release.files.map(file => [file.path,file])));
 const previousFiles = new Map(previous.files.map(file => [file.path, file]));
 const rows = [];

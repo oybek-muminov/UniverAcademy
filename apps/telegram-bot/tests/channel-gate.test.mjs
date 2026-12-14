@@ -66,7 +66,7 @@ for (const reply of ['left', 'kicked', 'restricted-out'])
 test('xodim (ustoz) kanalda bo‘lmasa ham to‘xtatilmaydi', async () => {
   telegram.reply = 'left';
   const body = await (await worker.fetch(post(start()), env({ staff: 'teacher' }))).json();
-  assert.equal(button(body).url, 'https://ustoz.univeracademy.uz/');
+  assert.equal(button(body).web_app.url, CABINET + 'open-staff/teacher');
   assert.ok(!JSON.stringify(body).includes('channel_check'));
 });
 for (const reply of ['down', 'api-error', 'throw'])
@@ -127,7 +127,7 @@ test('Tekshirish: yopilgan hisobga hech narsa ochilmaydi', async () => {
 });
 test('Tekshirish: xodimga ustoz kabineti tugmasi', async () => {
   telegram.reply = 'left';
-  assert.equal(button(await (await worker.fetch(post(press()), env({ staff: 'admin' }))).json()).url, 'https://ustoz.univeracademy.uz/admin');
+  assert.equal(button(await (await worker.fetch(post(press()), env({ staff: 'admin' }))).json()).web_app.url, CABINET + 'open-staff/admin');
 });
 test('boshqa yoki noto‘g‘ri tugma/chat e‘tiborsiz qoldiriladi', async () => {
   for (const update of [press(42, { data: 'other' }), press(42, { message: { message_id: 3, chat: { id: 99, type: 'private' } } }),

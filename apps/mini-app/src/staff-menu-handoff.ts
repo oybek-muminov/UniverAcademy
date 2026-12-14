@@ -1,8 +1,13 @@
-import { hasTelegramLaunchContext } from './telegram-bridge.ts';
-import { autoOpenStaffBrowser, openStaffBrowser, staffCabinets } from './staff-cabinets.ts';
+import { hasTelegramLaunchContext, readTelegramBridge } from './telegram-bridge.ts';
+import { autoOpenStaffBrowser, openStaffBrowser, staffBrowserUrl, staffCabinets } from './staff-cabinets.ts';
 import type { StaffRole } from './staff-cabinets.ts';
+import { createTelegramRegisterClient } from './telegram-register-client.ts';
+import { readProductionConfig } from './production-runtime.ts';
 
-// The public bot menu links only to a sign-in page. It does not need React, Clerk or a Mini App session.
+// The public bot menu links only to a sign-in page. It does not need React or a
+// Mini App session, but it does need one renewal call: the signed Telegram
+// launch mints the one-time ticket the browser entrance consumes, so a
+// Telegram-only teacher lands inside the cabinet without entering an email.
 export function mountStaffHandoff(element: HTMLElement, role: StaffRole) {
   const {title, url} = staffCabinets[role];
   if (!hasTelegramLaunchContext(window)) {
@@ -14,6 +19,7 @@ export function mountStaffHandoff(element: HTMLElement, role: StaffRole) {
   const status = element.querySelector('[role="status"]')!;
   heading.textContent = title;
 
+  let ticket: string | null = null;
   const link = document.createElement('a');
   link.className = 'primary cabinet-browser-button';
   link.href = url;
@@ -21,13 +27,27 @@ export function mountStaffHandoff(element: HTMLElement, role: StaffRole) {
   link.rel = 'noopener noreferrer external';
   link.referrerPolicy = 'no-referrer';
   link.textContent = 'Brauzerda ochish';
-  link.onclick = event => { if (openStaffBrowser(role, window)) event.preventDefault(); };
+  link.onclick = event => { if (openStaffBrowser(role, window, ticket)) event.preventDefault(); };
 
   status.replaceWith(link);
-  if (autoOpenStaffBrowser(role, window) === 'opened') {
-    const note = document.createElement('p');
-    note.setAttribute('role', 'status');
-    note.textContent = 'Kabinet brauzerda ochilmoqda. Ochilmasa, tugmani bosing.';
-    link.after(note);
-  }
+  void (async () => {
+    try {
+      if (import.meta.env.VITE_TELEGRAM_SILENT_RENEW === 'true') {
+        const initData = readTelegramBridge(window)?.initData;
+        if (initData) {
+          const config = readProductionConfig(import.meta.env, location.origin);
+          const client = createTelegramRegisterClient({baseUrl: config.apiBaseUrl, transport: request => fetch(request)});
+          const result = await client.renew({init_data: initData});
+          if (result.status === 'staff') ticket = result.ticket ?? null;
+        }
+      }
+    } catch { /* the bare browser link stays as the fallback */ }
+    link.href = staffBrowserUrl(role, ticket);
+    if (autoOpenStaffBrowser(role, window, ticket) === 'opened') {
+      const note = document.createElement('p');
+      note.setAttribute('role', 'status');
+      note.textContent = 'Kabinet brauzerda ochilmoqda. Ochilmasa, tugmani bosing.';
+      link.after(note);
+    }
+  })();
 }

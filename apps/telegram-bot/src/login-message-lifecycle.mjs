@@ -83,7 +83,7 @@ export class LoginMessageLifecycle {
       : browser ? { chat_id: s.chatId, text: BROWSER_LOGIN_TEXT, reply_markup: browserLoginKeyboard(browser) }
       : staff ? { chat_id: s.chatId,
       text: 'Ustoz kabinetini ochish uchun tugmani bosing. Tugma yo‘qolsa, /start yuboring.',
-      reply_markup: { inline_keyboard: [[{ text: 'Ustoz kabinetini ochish', url: staff.browser }]] } } : { chat_id: s.chatId,
+      reply_markup: { inline_keyboard: [[{ text: 'Ustoz kabinetini ochish', web_app: { url: urls.cabinet + staff.handoff } }]] } } : { chat_id: s.chatId,
       text: 'Kirish yoki ro‘yxatdan o‘tish uchun tugmani bosing. Tugma yo‘qolsa, /start yuboring.',
       reply_markup: { inline_keyboard: [[{ text: 'Kirish / Ro‘yxatdan o‘tish', web_app: { url: urls.signIn } }]] } });
     const now = this.now();

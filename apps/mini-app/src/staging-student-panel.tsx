@@ -161,7 +161,7 @@ export default function StagingStudentPanel({port,person,onAuthLost,onJoined,ord
     if (failure.code === 'ADMISSION_CLOSED') setStartIntent(null);
     setNotice(messages[failure.code] ?? (attemptRef.current && isTransient(failure.kind)
       ? 'Aloqa muammosi: oxirgi amal tasdiqlanmadi. Qayta urinib ko‘ring; aloqa tiklanganda saqlangan javoblar o‘zi tekshiriladi.'
-      : failureMessage(failure,'clerk')));
+      : failureMessage(failure,'telegram')));
   }
   async function run(operation:()=>Promise<unknown>, keepNotice = false) {
     if (lock.current) return;
@@ -234,7 +234,7 @@ export default function StagingStudentPanel({port,person,onAuthLost,onJoined,ord
       setAttempt(null);setConfirm(false);setNeedsRead(false);setSyncDue(false);
       setResult({...data.result,title:title??attemptTitle});
       try {await refresh(undefined,true);}
-      catch(error){if(!isTransient(asFailure(error).kind))throw error;setNotice('Natija saqlandi. Ro`yxatni keyinroq yangilang.');}
+      catch(error){if(!isTransient(asFailure(error).kind))throw error;setNotice('Natija saqlandi. Ro‘yxatni keyinroq yangilang.');}
       return;
     }
     if (!Array.isArray(data.questions) || !data.questions.length || !Array.isArray(data.answers)) {
@@ -465,16 +465,16 @@ export default function StagingStudentPanel({port,person,onAuthLost,onJoined,ord
           <button className="secondary" disabled={busy} onClick={()=>setResult(result)}>Natijani ko‘rish</button></>,'done');
         return card(exam.id,exam.title,facts(exam),<span className="badge">Yakunlangan</span>,<p className="card-note">Test yakunlangan.</p>,'done');
       })}
-      {dashboard.results.filter(row => row.attemptId === undefined || !assignedAttempts.has(row.attemptId)).map(row=>
-        card(row.attemptId ?? row.title ?? '',row.title ?? 'Guruh testi','',<strong className="card-score">{Math.round(Number(row.percentage)||0)}%</strong>,
+      {dashboard.results.filter(row => row.attemptId === undefined || !assignedAttempts.has(row.attemptId)).map((row,i)=>
+        card(row.attemptId ?? row.title ?? `result-${i}`,row.title ?? 'Guruh testi','',<strong className="card-score">{Math.round(Number(row.percentage)||0)}%</strong>,
           <button className="secondary" disabled={busy} onClick={()=>setResult(row)}>Natijani ko‘rish</button>,'done'))}</>}
     </section>
     {startIntent && dashboard && <div className="exam-modal"><div role="dialog" aria-modal="true" aria-labelledby="start-title">
       <h2 id="start-title">Testni boshlaysizmi?</h2>
       <p>Boshlashingiz bilan vaqt ketadi va uni to‘xtatib bo‘lmaydi.</p>
       <dl className="start-facts"><div><dt>Test nomi</dt><dd>{startIntent.title}</dd></div>
-        {startIntent.questionCount && <div><dt>Savollar soni</dt><dd>{startIntent.questionCount} ta</dd></div>}
-        {startIntent.durationSeconds && <div><dt>Beriladigan vaqt</dt><dd>{Math.round(startIntent.durationSeconds/60)} daqiqa</dd></div>}</dl>
+        {startIntent.questionCount ? <div><dt>Savollar soni</dt><dd>{startIntent.questionCount} ta</dd></div> : null}
+        {startIntent.durationSeconds ? <div><dt>Beriladigan vaqt</dt><dd>{Math.round(startIntent.durationSeconds/60)} daqiqa</dd></div> : null}</dl>
       <div className="exam-modal-actions"><button className="secondary" disabled={busy} onClick={()=>setStartIntent(null)}>Ortga qaytish</button>
         <button className="primary" autoFocus disabled={busy} onClick={()=>void run(async()=>adopt(await (startIntent.format===MATCHING_FORMAT
           ?matchingCommand('startAttempt',{assignmentId:startIntent.id}):command('startAttempt',{assignmentId:startIntent.id})),startIntent.title))}>Boshlash</button></div>

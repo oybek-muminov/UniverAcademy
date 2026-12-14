@@ -50,8 +50,9 @@ test('quick registration, its read-only checks and silent renewal under the rest
    assert.ok(calls>=10,'every cabinet read still checks the Clerk session');}
   // Silent renewal (2026-11-28): the app session ended; the same Clerk user signs in again
   // with a new Clerk session and fresh Telegram data. The atomic entry must reopen the SAME cabinet.
-  // The first app session is still running (only the Clerk side could refuse it): no silent renewal.
-  assert.deepEqual(await rows.renewTarget(tg,digest()),{kind:'session_ended'});
+  // The first app session is still running: renewal is allowed anyway (variant 1,
+  // owner decision 2026-12-14) — the signed launch itself is the credential.
+  assert.deepEqual(await rows.renewTarget(tg,digest()),{kind:'clerk',userId:'user_Fresh',staff:null});
   assert.deepEqual(await rows.renewTarget(tg+5,digest()),{kind:'none'});
   {const again=await new TelegramClerkEntryRows({pool,botToken:botKey,deps}).enter(fresh('user_Fresh','sess_Second'),await signed());
    assert.equal(again.profile.person_id,session.profile.person_id,'renewal reopens the same cabinet');
@@ -72,18 +73,19 @@ test('quick registration, its read-only checks and silent renewal under the rest
    const renewed=await new TelegramClerkEntryRows({pool,botToken:botKey,deps}).enter(fresh('user_Fresh','sess_Third'),raw);
    assert.equal(renewed.profile.person_id,session.profile.person_id,'same init_data reopens the same cabinet after the refused resume');
    await assert.rejects(new TelegramClerkEntryRows({pool,botToken:botKey,deps}).enter(fresh('user_Fresh','sess_Fourth'),raw),e=>e?.code==='INIT_DATA_REPLAY','and is then consumed exactly once');}
-  // Owner rule 2026-12-09: only a naturally expired session is renewed; a logged-out or revoked one never is.
+  // Owner rule 2026-12-14 (variant 1): family state no longer gates renewal — a
+  // still-running, logged-out or revoked session renews on a genuine launch.
   {const replays=async()=>Number((await admin.query('SELECT count(*) n FROM ua_private.init_data_replays')).rows[0].n);
    const before=await replays();
-   assert.deepEqual(await rows.renewTarget(tg,digest()),{kind:'session_ended'},'latest session still running');
+   assert.deepEqual(await rows.renewTarget(tg,digest()),{kind:'clerk',userId:'user_Fresh',staff:null},'latest session still running');
    await admin.query('UPDATE ua_private.student_families SET revoked_at_ms=$1 WHERE revoked_at_ms IS NULL',[Date.now()]);
-   assert.deepEqual(await rows.renewTarget(tg,digest()),{kind:'session_ended'},'logged out / revoked');
-   assert.equal(await replays(),before,'refusals record nothing');
+   assert.deepEqual(await rows.renewTarget(tg,digest()),{kind:'clerk',userId:'user_Fresh',staff:null},'logged out / revoked');
+   assert.equal(await replays(),before+2,'each renewal is recorded once');
    // A separate student whose short-lived session simply runs out (production uses one fixed TTL,
    // so the newest session is the one with the latest expiry).
    const tg2=tg+7,short={...deps,sessionPolicy:{...testPolicy,accessTtlMs:1500,familyTtlMs:1500}};
    const first=await new TelegramClerkEntryRows({pool,botToken:botKey,deps:short}).enter(fresh('user_Short','sess_S1'),await signed(tg2));
-   assert.deepEqual(await rows.renewTarget(tg2,digest()),{kind:'session_ended'},'not yet expired');
+   assert.deepEqual(await rows.renewTarget(tg2,digest()),{kind:'clerk',userId:'user_Short',staff:null},'not yet expired');
    await new Promise(r=>setTimeout(r,1800));
    const {verifyTelegramLaunch}=await import('../../supabase/functions/univeracademy-api/telegram-return.ts');
    const raw=await signed(tg2),launch=await verifyTelegramLaunch(raw,botKey,testPolicy,Date.now());
@@ -96,10 +98,10 @@ test('quick registration, its read-only checks and silent renewal under the rest
    const reopened=await new TelegramClerkEntryRows({pool,botToken:botKey,deps:short}).enter(fresh('user_Short','sess_S2'),raw);
    assert.equal(reopened.profile.person_id,first.profile.person_id);
    await assert.rejects(new TelegramClerkEntryRows({pool,botToken:botKey,deps}).enter(fresh('user_Short','sess_S3'),raw),e=>e?.code==='INIT_DATA_REPLAY');
-   // Logged out, then the session would have expired anyway: still never renewed.
+   // Logged out, then the session would have expired anyway: still renewed (variant 1).
    await admin.query("UPDATE ua_private.student_families SET revoked_at_ms=$1 WHERE revoked_at_ms IS NULL AND person_id=$2",[Date.now(),first.profile.person_id]);
    await new Promise(r=>setTimeout(r,1800));
-   assert.deepEqual(await rows.renewTarget(tg2,digest()),{kind:'session_ended'},'logged out before expiry');}
+   assert.deepEqual(await rows.renewTarget(tg2,digest()),{kind:'clerk',userId:'user_Short',staff:null},'logged out before expiry');}
   // Staff are recognised from the cabinet's own roles; disabled cabinets get nothing.
   const setRoles=role=>admin.query(`UPDATE ua_private.people SET roles=ARRAY[$2]::text[],profile=jsonb_set(profile,'{roles}',jsonb_build_array($2::text)) WHERE telegram_id=$1`,[tg,role]);
   await setRoles('teacher');

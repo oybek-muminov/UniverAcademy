@@ -60,7 +60,7 @@ export function createQuickRegisterRuntime(options:{
     const person=await target.auth.login(proof);
     try{guard();}catch(error){target.auth.clear();throw error;}
     if(!person||target.auth.person()!==person)throw coded('PROFILE_MISMATCH');
-    const flow=new StudentFlow(target.port,undefined,undefined,'clerk');await flow.enter();guard();
+    const flow=new StudentFlow(target.port,undefined,undefined,'clerk');flow.viaTelegram=true;await flow.enter();guard();
     const student=flow.snapshot().student;
     const failure=flow.snapshot().failure;
     if(failure)throw failure instanceof StudentFailure?failure:coded('PROFILE_READ_FAILED');

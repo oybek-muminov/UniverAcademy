@@ -76,5 +76,5 @@ test('the tracked login message is unchanged when the setting is absent, malform
   const staff = lifecycle('linked', { MINI_BROWSER_LINK_URL: BROWSER, TELEGRAM_TEACHER_PILOT_ENABLED: 'true',
     TELEGRAM_PILOT_DIRECTORY: { readStaffCabinet: async () => 'teacher', recordPilotPrivateStart: async () => {} } });
   await staff.engine.start(ctx);
-  assert.equal(button(staff.sent.find(c => c.method === 'sendMessage').body).url, 'https://ustoz.univeracademy.uz/');
+  assert.equal(button(staff.sent.find(c => c.method === 'sendMessage').body).web_app.url, CABINET + 'open-staff/teacher');
 });

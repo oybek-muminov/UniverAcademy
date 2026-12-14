@@ -45,9 +45,9 @@ test('private start sends one fixed browser link only to linked staff and preser
     assert.equal(response.status,200);
     return (await response.json()).reply_markup.inline_keyboard;
   }
-  for (const [hint,site] of [['teacher','https://ustoz.univeracademy.uz/'],['admin','https://ustoz.univeracademy.uz/admin'],['owner','https://ega.univeracademy.uz/']]) {
+  for (const hint of ['teacher','admin','owner']) {
     role=hint;
-    assert.deepEqual(await buttons('/start'), [[{text:'Kabinet',url:site}]]);
+    assert.deepEqual(await buttons('/start'), [[{text:'Kabinet',web_app:{url:urls.cabinet+'open-staff/'+hint}}]]);
   }
   const beforeInvite = reads;
   assert.equal((await buttons('/start '+token))[0][0].web_app.url, urls.cabinet+'?invite='+token);

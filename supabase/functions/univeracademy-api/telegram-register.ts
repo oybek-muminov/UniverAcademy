@@ -13,7 +13,8 @@ export type StaffCabinet="owner"|"admin"|"teacher";
 export type TelegramRegisterResult={status:"already_registered"}|{status:"ticket";ticket:string};
 /** Silent renewal (separate route and flag). "staff": the Mini App opens the
  * browser cabinet instead of a student ticket; it also receives a short-lived
- * one-time ticket for the browser entrance (fragment handoff only), because a
+ * one-time ticket for the browser entrance (query handoff, cleared after
+ * one use), because a
  * Telegram-only staff account has no email for the browser entrance form. */
 export type TelegramRenewResult={status:"ticket";ticket:string}|{status:"staff";cabinet:StaffCabinet;ticket:string};
 export type RenewTarget={kind:"none"}|{kind:"disabled"}|{kind:"no_identity"}|{kind:"session_ended"}|{kind:"replayed"}|{kind:"clerk";userId:string;staff:StaffCabinet|null};
