@@ -1,7 +1,9 @@
 import assert from 'node:assert/strict';
+import { readFile } from 'node:fs/promises';
 import { createRequire } from 'node:module';
 import test from 'node:test';
 import {mountTeacherEditor} from '../../apps/teacher-web/local-pilot/rich-editor.mjs';
+import {parseTestTextV2} from '../../packages/test-content/text-import-v2.mjs';
 import {createDraftStore} from '../../apps/teacher-web/local-pilot/draft-autosave.mjs';
 
 const { JSDOM } = createRequire(new URL('./tooling/package.json', import.meta.url))('jsdom');
@@ -67,4 +69,65 @@ test('from the loaded 32nd question add A-C, 6 bands and a two-field written par
   await editor.openSaved(testId,()=>true);
   input(sel('editor-question'),draft.rows[33].id);
   assert.ok(pane('39(a) savol'));
+});
+
+function editorHarness(t, {saveDraft} = {}) {
+  const {window} = new JSDOM('<main id="editor"></main>',{url:'https://app.example/',pretendToBeVisual:true});
+  for(const [key,value] of Object.entries({document:window.document,window,Option:window.Option})){
+    const old=Object.getOwnPropertyDescriptor(globalThis,key);
+    Object.defineProperty(globalThis,key,{configurable:true,value});
+    t.after(()=>{if(old)Object.defineProperty(globalThis,key,old);else delete globalThis[key];});
+  }
+  t.after(()=>window.close());
+  const root=document.getElementById('editor'), notices=[];
+  const editor=mountTeacherEditor(root,{unified:true,drafts:createDraftStore({storage:window.localStorage,owner:id(792)}),
+    readDraft:async()=>{throw Error('unused');},saveDraft:saveDraft??(async()=>({format:'mixed-v1',id:id(793),revision:1})),
+    renderBlocks() {},uploadImage() {},onTargetChange() {},onNewTest() {},previewStudent() {},
+    notify:(_text,error)=>{if(error)notices.push(error);}});
+  t.after(()=>{try{editor.dispose();}catch{}});
+  const sel=key=>document.getElementById(key);
+  const paneOf=(title)=>{const p=[...sel('question-fields').querySelectorAll('fieldset')].find(x=>x.querySelector('legend')?.textContent===title);assert.ok(p,title);return p;};
+  const setValue=(node,value)=>{assert.ok(node);node.value=value;node.dispatchEvent(new window.Event(node.tagName==='SELECT'?'change':'input',{bubbles:true}));};
+  return {editor,notices,sel,paneOf,setValue};
+}
+
+test('sample-v2 file opens in the editor: matching and written questions intact, save preserves answers and units',async t=>{
+  const {editor,sel,paneOf,setValue}=editorHarness(t,{saveDraft:async draft=>{saved=draft;return {format:'mixed-v1',id:id(794),revision:1};}});
+  let saved;
+  const text=await readFile(new URL('../../apps/teacher-web/local-pilot/sample-v2.txt',import.meta.url),'utf8');
+  const parsed=parseTestTextV2(text,{allowWritten:true,defaultSeconds:5400});
+  editor.openFile(parsed.draft);
+  assert.equal(sel('editor-question').options.length,4);
+  assert.deepEqual([...sel('editor-question').options].map(o=>o.textContent),['1-savol','2-savol','3–5-savol','6-savol']);
+  setValue(sel('editor-question'),parsed.draft.rows[2].id);
+  assert.ok(paneOf('3-savol'));
+  setValue(sel('editor-question'),parsed.draft.rows[3].id);
+  assert.ok(paneOf('6(a) savol'));
+  setValue(sel('editor-question'),parsed.draft.rows[0].id);
+  const firstPrompt=sel('question-fields').querySelector('textarea');
+  setValue(firstPrompt,'Yangi matn');
+  await sel('editor-form').onsubmit(new window.Event('submit',{cancelable:true}));
+  assert.ok(saved,'draft saved');
+  assert.match(saved.rows[0].record.prompt_blocks[0].markdown,/Yangi matn/);
+  const before=parsed.draft.rows[2].record.group, after=saved.rows[2].record.group;
+  assert.deepEqual(after.items.map(i=>i.correct_choice_id),before.items.map(i=>i.correct_choice_id));
+  assert.deepEqual(after.choices.map(c=>c.id),before.choices.map(c=>c.id));
+  const written=saved.rows[3].record;
+  assert.equal(written.type,'written');
+  assert.deepEqual(written.parts.map(p=>p.fields[0].unit),['m/s','m']);
+  assert.deepEqual(written.parts.map(p=>p.fields[0].accepted),[['10'],['25']]);
+});
+
+test('unknown question shape reports a plain message instead of crashing',async t=>{
+  const {editor,notices,sel}=editorHarness(t);
+  editor.openFile({title:'X',duration_seconds:60,questions:[{bogus:true}]});
+  assert.ok(notices.includes('Qoralamani ochib bo‘lmadi.'),notices.join(' | '));
+  assert.ok(sel('editor-question').options.length>=1,'editor still usable');
+});
+
+test('legacy ordinary file shape still opens in the editor',async t=>{
+  const {editor,sel,notices}=editorHarness(t);
+  editor.openFile({title:'Eski',duration_seconds:60,questions:[{text:'Savol?',options:['a','b','c','d'],correctIndex:1}]});
+  assert.equal(sel('editor-question').options.length,1);
+  assert.ok(!notices.length,notices.join(' | '));
 });
