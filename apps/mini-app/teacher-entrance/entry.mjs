@@ -45,7 +45,32 @@ function SignedInCabinet({ sessionId, userId }) {
         await clerk.signOut({ sessionId, redirectUrl: entranceUrl });
       },
     };
-    const options = { origin:staffOrigin, identity, getCurrentClerkToken: () => currentSession()?.getToken(), fetch: window.fetch.bind(window) };
+    const pendingEmail = { current: null };
+    const options = { origin:staffOrigin, identity, getCurrentClerkToken: () => currentSession()?.getToken(), fetch: window.fetch.bind(window),
+      // Optional email reminder: Clerk-only operations, no server/DB change.
+      // Telegram identity (external_id, username, ticket sign-in) is untouched.
+      emailReminder: {
+        verifiedEmails: (clerk.user?.emailAddresses ?? []).filter(e => e.verification?.status === 'verified').map(e => e.emailAddress),
+        async addEmail(emailAddress) {
+          if (!clerk.user) throw new Error('CLERK_NOT_READY');
+          let created;
+          try { created = await clerk.user.createEmailAddress({ emailAddress }); }
+          catch (error) {
+            if (error?.errors?.some?.(item => item.code === 'form_identifier_exists'))
+              throw Object.assign(Error('EMAIL_TAKEN'), { code: 'EMAIL_TAKEN' });
+            throw error;
+          }
+          pendingEmail.current = created;
+          await created.prepareVerification({ strategy: 'email_code' });
+        },
+        async verifyEmail(code) {
+          if (!pendingEmail.current) throw new Error('NO_PENDING_EMAIL');
+          await pendingEmail.current.attemptVerification({ code });
+          pendingEmail.current = null;
+        },
+        async resendEmail() { if (pendingEmail.current) await pendingEmail.current.prepareVerification({ strategy: 'email_code' }); },
+        async cancelEmail() { const pending = pendingEmail.current; pendingEmail.current = null; if (pending) await pending.destroy(); },
+      } };
     if (import.meta.env.VITE_USTOZ_CABINET_WRITE_ENABLED !== 'true') {
       return mountTeacherReadOnlyCabinet(host.current, options);
     }

@@ -71,8 +71,8 @@
   {
    "path": "apps/mini-app/teacher-entrance/entry.mjs",
    "previous_sha256": "3e62d953da5bd6617f1d8bdc1f3a09ab4a702be4cbef8c514cefddd6d59dcf30",
-   "bytes": 10049,
-   "sha256": "6a45f54a3e0c32df74bd65e3bf7343e267a1ef4a2d23176fea2b0e3a1391cb56"
+   "bytes": 11485,
+   "sha256": "50db6443f0275763dca13f65ba699d2583ecddd033b2efdad1f2567dcdcc4a8f"
   },
   {
    "path": "apps/mini-app/teacher-entrance/staff-route.mjs",

@@ -9,6 +9,12 @@
    "sha256": "9c00e6943688fc5694a29e0024055772625ab33e944a62bad3ae064bd9bd8add"
   },
   {
+   "path": "apps/mini-app/teacher-entrance/staff-workspace.mjs",
+   "previous_sha256": "168baff5f93aed2d1a971546f105c0848eb13bbba1ee8848517831bc5928ae4d",
+   "bytes": 10642,
+   "sha256": "88dfec1e4c8e83054a6f3143fe283a23f2b059bb8496091f5403c26edc13b337"
+  },
+  {
    "path": "tools/generate-account-deletion-pins.mjs",
    "previous_sha256": "1bd7040305629378d433c144d584ec5f94801ede4ad606ead453cf36555f9d62",
    "bytes": 9827,
