@@ -137,7 +137,7 @@ test('teacher authors, previews, publishes, invites and reads an ordinary score 
   submit(el('editor-form'), el('save-editor'));
   await until(() => el('save-editor').textContent === 'O‘zgarishlarni saqlash' && !el('editor-controls').disabled, 'import and load canonical draft');
   assert(!el('tests-drafts').hidden && el('tests-new').hidden);
-  assert(el('test-meta').textContent.includes('1.5 soat'));
+  assert(el('test-meta').textContent.includes('90 daqiqa'));
   const savedId = el('saved-test').value;
   const before = await post('teacher/commands/readDraft', {testId:savedId});
   assert.equal(before.draft.duration_seconds, 5400);
