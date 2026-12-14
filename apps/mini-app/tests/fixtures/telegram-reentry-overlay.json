@@ -3,6 +3,12 @@
  "base_commit": "bc850ea4a578191dc8c9e3826e10c14207b8ac2e",
  "files": [
   {
+   "path": "apps/mini-app/src/staff-menu-handoff.ts",
+   "previous_sha256": "440d3c459e0b004a5e6ebb1f09de603022e423346c123ecba91cd0a3c465eb9b",
+   "bytes": 2827,
+   "sha256": "e89b273b0ba62daa0fa1b40f77a733dfc0942db6288e97bf1c49f241215b62f6"
+  },
+  {
    "path": "apps/mini-app/src/student-app.tsx",
    "previous_sha256": "1d75b029a22bd09755215343fe4f6b759f45c1c19a8a9112d15810766ad09256",
    "bytes": 19867,
