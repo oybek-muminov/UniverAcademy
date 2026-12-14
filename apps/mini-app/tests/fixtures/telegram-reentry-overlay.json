@@ -17,14 +17,20 @@
   {
    "path": "apps/mini-app/teacher-entrance/staff-views.mjs",
    "previous_sha256": "493c43337edadf3286780a142c7893bb5715f6c5d7f7db45571c6cf0f18af514",
-   "bytes": 5705,
-   "sha256": "50f99c65d187b5ca41302e24a0b51bf55fa9c6696d7ba77ad5fad0f3772e8a04"
+   "bytes": 5595,
+   "sha256": "d59b40c0378c2e7a05f000363840dc369a3ac57ec4ad7c1b69a66d8923e58d5a"
   },
   {
    "path": "apps/mini-app/teacher-entrance/staff-workspace.mjs",
    "previous_sha256": "168baff5f93aed2d1a971546f105c0848eb13bbba1ee8848517831bc5928ae4d",
    "bytes": 10642,
    "sha256": "88dfec1e4c8e83054a6f3143fe283a23f2b059bb8496091f5403c26edc13b337"
+  },
+  {
+   "path": "apps/teacher-web/local-pilot/rich-editor.mjs",
+   "previous_sha256": "bd349b65654e962a3ffddb4f7cb701be456ad8c424dd03a5ece7eb14673346de",
+   "bytes": 29534,
+   "sha256": "520651fa2f311e57791621bff86e3c536fa157397e9f58c77efec9aa0ba3bd03"
   },
   {
    "path": "apps/teacher-web/local-pilot/teacher.mjs",
@@ -35,8 +41,8 @@
   {
    "path": "apps/teacher-web/src/workspace.html",
    "previous_sha256": "57412c3faf9940e3529a425bd46c5301f2dce6432fb9da6e7ed426b90b882bee",
-   "bytes": 16745,
-   "sha256": "6491f90bdccdcf8c9f3d881d84d950698ff32a64ff651dbd5e8d2497d35fe1b9"
+   "bytes": 16508,
+   "sha256": "73eab8a2d6a8f82a2d7a3ca98182e13127094df9b165f690c782318d0d331e4c"
   },
   {
    "path": "apps/teacher-web/src/workspace.mjs",

@@ -444,8 +444,15 @@ export function mountTeacherEditor(root, {renderBlocks, mountVisualFormula, uplo
     el('editor-title').value = preview.title;
     originalSeconds = preview.duration_seconds ?? 1800;
     el('editor-duration').value = hoursFromSeconds(originalSeconds);
-    questions = (unified&&Array.isArray(preview.rows)?preview.rows.map(row=>row.record):preview.questions).map((source,index) => {
-      if (source.prompt_blocks) return structuredClone(source);
+    const sourceList = unified&&Array.isArray(preview.rows)?preview.rows.map(row=>row.record):preview.questions;
+    if(!Array.isArray(sourceList)) throw Error('Qoralamani ochib bo‘lmadi.');
+    questions = sourceList.map((source,index) => {
+      // Typed records (matching/written) carry no top-level prompt_blocks/options:
+      // keep them exactly as the server stored them.
+      if (source?.prompt_blocks || source?.type==='matching' || source?.type==='written') return structuredClone(source);
+      if (typeof source?.text!=='string' || !Array.isArray(source.options) || source.options.length!==4 ||
+          !Number.isInteger(source.correctIndex) || source.correctIndex<0 || source.correctIndex>3)
+        throw Error('Qoralamani ochib bo‘lmadi.');
       const q = newQuestion();q.position=index+1;
       q.prompt_blocks[0].markdown = source.text;
       source.options.forEach((text, i) => { q.options[i].blocks[0].markdown = text; });
@@ -553,7 +560,8 @@ export function mountTeacherEditor(root, {renderBlocks, mountVisualFormula, uplo
   el('new-editor').onclick = newTest;
   function openFile(preview) {
     if (!canReplace()) return;
-    replaceContent(preview, null);
+    try { replaceContent(preview, null); }
+    catch { notice('', 'Qoralamani ochib bo‘lmadi.'); return; }
     changed(); el('editor-title').focus(); notice('Fayldagi savollar muharrirga olindi.');
   }
   drawEditor();
