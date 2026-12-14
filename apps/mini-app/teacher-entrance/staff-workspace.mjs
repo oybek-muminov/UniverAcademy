@@ -36,6 +36,89 @@ export function mountAuthenticatedWorkspace(host, options) {
     cleanup?.(); cleanup = null;
     host.replaceChildren();
   }
+  // Optional email reminder (teacher only): shown when the signed-in Clerk
+  // user has no verified email. Adding an email is voluntary and never gates
+  // the cabinet; "Keyinroq" snoozes it on this device for 7 days.
+  const EMAIL_SNOOZE_MS = 7 * 86400000;
+  function snoozed() {
+    try { return Number(win.localStorage.getItem('ua-teacher-email-reminder:' + expected.userId) || 0) > Date.now(); }
+    catch { return false; }
+  }
+  function snooze() {
+    try { win.localStorage.setItem('ua-teacher-email-reminder:' + expected.userId, String(Date.now() + EMAIL_SNOOZE_MS)); } catch {}
+  }
+  function showEmailReminder() {
+    const reminder = options.emailReminder;
+    if (role !== 'teacher' || !reminder || !Array.isArray(reminder.verifiedEmails) ||
+        reminder.verifiedEmails.length || typeof reminder.addEmail !== 'function' || snoozed()) return;
+    const box = doc.createElement('section');
+    box.className = 'card email-reminder';
+    const text = doc.createElement('p'); text.setAttribute('role', 'status');
+    const row = doc.createElement('div'); row.className = 'email-reminder-row';
+    const field = doc.createElement('label'); field.className = 'email-reminder-field';
+    const input = doc.createElement('input'); input.type = 'email'; input.autocomplete = 'email'; input.required = true;
+    const codeInput = doc.createElement('input'); codeInput.inputMode = 'numeric'; codeInput.autocomplete = 'one-time-code'; codeInput.required = true;
+    let stage = 'ask', busy = false, emailValue = '', flash = null;
+    const render = () => {
+      row.replaceChildren();
+      field.hidden = stage === 'ask';
+      if (stage === 'ask') {
+        text.textContent = 'Email kiritilmagan. Email qo‘shsangiz, kompyuterdan ham shu email bilan kira olasiz.';
+        row.append(button(doc, 'Email qo‘shish', () => { stage = 'email'; render(); }),
+          button(doc, 'Keyinroq', () => { snooze(); box.remove(); }));
+      } else if (stage === 'email') {
+        text.textContent = 'Email manzilini kiriting. Shu manzilga tasdiqlash kodi yuboriladi.';
+        field.replaceChildren('Elektron pochta ', input);
+        row.append(button(doc, 'Kod yuborish', () => void submitEmail()),
+          button(doc, 'Bekor qilish', () => void cancel()));
+      } else if (stage === 'code') {
+        text.textContent = `Kod ${emailValue} manziliga yuborildi. Uni kiriting.`;
+        field.replaceChildren('Tasdiqlash kodi ', codeInput);
+        row.append(button(doc, 'Tasdiqlash', () => void submitCode()),
+          button(doc, 'Kod qayta yuborish', () => void resend()),
+          button(doc, 'Bekor qilish', () => void cancel()));
+      } else {
+        field.hidden = true;
+        text.textContent = 'Email qo‘shildi. Kompyuterda kirganda aynan shu emailni ishlating (Google bilan kirsangiz ham shu email bo‘lsin). Diqqat: boshqa email bilan kirsangiz, bo‘sh yangi hisob ochiladi va kabinet uni kiritmaydi.';
+        row.append(button(doc, 'Yopish', () => box.remove()));
+      }
+      if (flash) { text.textContent = flash; flash = null; }
+    };
+    async function submitEmail() {
+      if (busy) return;
+      emailValue = input.value.trim();
+      if (!emailValue || emailValue.length > 254) { text.textContent = 'Email manzilini to‘liq kiriting.'; return; }
+      busy = true;
+      try { await reminder.addEmail(emailValue); stage = 'code'; }
+      catch (error) { flash = error?.code === 'EMAIL_TAKEN' ? 'Bu email boshqa hisobda band. Boshqa email kiriting yoki ega bilan bog‘laning.' : 'Kod yuborilmadi. Qayta urinib ko‘ring.'; }
+      finally { busy = false; render(); }
+    }
+    async function resend() {
+      if (busy) return;
+      busy = true;
+      try { if (reminder.resendEmail) await reminder.resendEmail(); else await reminder.addEmail(emailValue); text.textContent = `Kod ${emailValue} manziliga qayta yuborildi.`; }
+      catch { text.textContent = 'Kod qayta yuborilmadi. Qayta urinib ko‘ring.'; }
+      finally { busy = false; }
+    }
+    async function submitCode() {
+      if (busy) return;
+      const code = codeInput.value.trim();
+      if (!code) return;
+      busy = true;
+      try { await reminder.verifyEmail(code); stage = 'done'; reminder.verifiedEmails.push(emailValue); }
+      catch { flash = 'Kod mos kelmadi. Yuborilgan kodni tekshirib, qayta kiriting.'; }
+      finally { busy = false; render(); }
+    }
+    async function cancel() {
+      if (busy) return;
+      busy = true;
+      try { await reminder.cancelEmail?.(); } catch { /* an unverified address may already be gone */ }
+      busy = false; stage = 'ask'; render();
+    }
+    box.append(text, field, row);
+    render();
+    host.prepend(box);
+  }
   function notify(text, action) {
     if (!text) { note?.remove(); note = null; return; }
     if (!note) { note = doc.createElement('div'); note.className = 'session-note'; note.setAttribute('role', 'status'); }
@@ -101,6 +184,7 @@ export function mountAuthenticatedWorkspace(host, options) {
       check = verify;
       const lifecycle = {signal, dashboard, signout};
       cleanup = role === 'teacher' ? views.teacherView(host, port, data, lifecycle) : views.adminView(host, data, lifecycle);
+      showEmailReminder();
     } catch {
       if (!signal.aborted) { clear(); panel('Kabinetni yuklab bo‘lmadi.', [button(doc, 'Qayta urinish', open)]); }
     }
