@@ -57,12 +57,6 @@
    "sha256": "dfe6e984abaa03d4cd5927137aaf536b25bdd358b989f8d582dc799a1bcf8b86"
   },
   {
-   "path": "apps/mini-app/src/student-app.tsx",
-   "previous_sha256": "1d75b029a22bd09755215343fe4f6b759f45c1c19a8a9112d15810766ad09256",
-   "bytes": 19894,
-   "sha256": "9c00e6943688fc5694a29e0024055772625ab33e944a62bad3ae064bd9bd8add"
-  },
-  {
    "path": "apps/mini-app/src/telegram-quick-register-entry.tsx",
    "previous_sha256": "0157468ec0efdaaad26ee883dcad4854ba7e0a435528485fd24f95bbe1b1572a",
    "bytes": 8872,

@@ -848,8 +848,10 @@ const OWNER_PROFILE_INFO_SHA256 = 'e2965d1e6e5daf39ef9a46821151c3ae853445a5ce8a8
 applySourceTransition('owner-profile-info-overlay.json', OWNER_PROFILE_INFO_SHA256, 'ed972600841ac64f7e7c2d25c6490a8284ce9922', 'OWNER_PROFILE_INFO');
 const OWNER_GROUP_SUPERVISOR_SHA256 = '0dc43569232cf468b3ac89482aa5890eb1f4f42c3907fa79727a8f779fb0ea52';
 applySourceTransition('owner-group-supervisor-overlay.json', OWNER_GROUP_SUPERVISOR_SHA256, '1f76734e5a756ab260a1e3adcb263fb0b69b719d', 'OWNER_GROUP_SUPERVISOR');
-const GROUP_TEACHERS_SHA256 = '0915cc295a3d572fea5c92c2f22d9746cae07c7881c4b6daeae947b4713a2e41';
+const GROUP_TEACHERS_SHA256 = '29b890e52c06b6fea5ae19213b8fb8c23c3a84e34ad0352c5909e47036666ba1';
 applySourceTransition('group-teachers-overlay.json', GROUP_TEACHERS_SHA256, '5caae62e3611a4a0d4eadf85133fd73ea313c67b', 'GROUP_TEACHERS');
+const TELEGRAM_REENTRY_SHA256 = 'df5257a8899e1a39faa1e403adf7c0169221f9a1b73cf559605562a993c151f4';
+applySourceTransition('telegram-reentry-overlay.json', TELEGRAM_REENTRY_SHA256, 'bc850ea4a578191dc8c9e3826e10c14207b8ac2e', 'TELEGRAM_REENTRY');
 for (const file of selected.values()) {
   const bytes = readTarget(file.path);
   if (currentRuntimePaths.includes(file.path)) {

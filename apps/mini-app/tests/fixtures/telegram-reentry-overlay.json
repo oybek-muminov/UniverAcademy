@@ -1,0 +1,12 @@
+{
+ "format_version": 1,
+ "base_commit": "bc850ea4a578191dc8c9e3826e10c14207b8ac2e",
+ "files": [
+  {
+   "path": "apps/mini-app/src/student-app.tsx",
+   "previous_sha256": "1d75b029a22bd09755215343fe4f6b759f45c1c19a8a9112d15810766ad09256",
+   "bytes": 19894,
+   "sha256": "9c00e6943688fc5694a29e0024055772625ab33e944a62bad3ae064bd9bd8add"
+  }
+ ]
+}
