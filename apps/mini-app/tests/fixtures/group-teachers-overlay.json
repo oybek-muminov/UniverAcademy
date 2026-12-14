@@ -21,6 +21,12 @@
    "sha256": "ad4f30be3aeca32864e60f72836a8d1b964e40f753166a031efc0a75f632a0af"
   },
   {
+   "path": "apps/mini-app/src/flow.ts",
+   "previous_sha256": "62f777b3c6f99b4ac755f4c68276f41cd3a74b91d3afd1ba8116f278b44b4509",
+   "bytes": 12824,
+   "sha256": "677979a0eda0dec351136327cfa65bc87944c4439ff8217bee9095f0763117ce"
+  },
+  {
    "path": "apps/mini-app/src/staff-browser-entry.tsx",
    "previous_sha256": "3166aa565eec4fb91978a2b028a7d716e669c4fe4f70f3c6cb1d7fa54db022c4",
    "bytes": 1885,
@@ -33,16 +39,28 @@
    "sha256": "a2c71179e757f10d484d15eb4c7200095bd0f0fcd6498b18e84c99f0c342bb5b"
   },
   {
+   "path": "apps/mini-app/src/staff-menu-handoff.ts",
+   "previous_sha256": "344b9c18bbf9bed1cc80589bd68266d5061ae91418317dcc807d610663177d8b",
+   "bytes": 2475,
+   "sha256": "440d3c459e0b004a5e6ebb1f09de603022e423346c123ecba91cd0a3c465eb9b"
+  },
+  {
    "path": "apps/mini-app/src/staging-student-panel.tsx",
    "previous_sha256": "fb10ed03eb5817810c2d936a1c34b891b8f9e17bce2889d6d9dae4ab5c760585",
-   "bytes": 34759,
-   "sha256": "69c44f27fe5cba34c1c091d9092cb509fb568df22effcaf6853187cf2c34bc8b"
+   "bytes": 34791,
+   "sha256": "569bfcc02d2aa87941f22296d017016f4469ae5d7175736fe3a6cf2648161d67"
   },
   {
    "path": "apps/mini-app/src/staging-student-port.ts",
    "previous_sha256": "b2e8b307677cc5a0f9d1f2b93d05df5b8bb22dc76551e3960787f676aeaf6238",
    "bytes": 8794,
    "sha256": "dfe6e984abaa03d4cd5927137aaf536b25bdd358b989f8d582dc799a1bcf8b86"
+  },
+  {
+   "path": "apps/mini-app/src/student-app.tsx",
+   "previous_sha256": "1d75b029a22bd09755215343fe4f6b759f45c1c19a8a9112d15810766ad09256",
+   "bytes": 19894,
+   "sha256": "9c00e6943688fc5694a29e0024055772625ab33e944a62bad3ae064bd9bd8add"
   },
   {
    "path": "apps/mini-app/src/telegram-quick-register-entry.tsx",
@@ -85,6 +103,48 @@
    "previous_sha256": "0bb9a17e0058d003687148764b25b2bfae080c0b055a236d8655aec4fc9e930b",
    "bytes": 46727,
    "sha256": "5a76645a3c83790c9991f032b4225a2a29d895a1584cf7944a5c6fa0d99be09a"
+  },
+  {
+   "path": "apps/telegram-bot/src/login-message-lifecycle.mjs",
+   "previous_sha256": "4ccd0f02098346d916195e77d7511f77f7bac7a2be9588ae4c036ec04c2b7f7a",
+   "bytes": 10766,
+   "sha256": "cf8ff4565d73ce3923e41df96d475e2084fd30d459f716464b2fadce698aa73a"
+  },
+  {
+   "path": "apps/telegram-bot/src/returning-worker.mjs",
+   "previous_sha256": "d32c0e81df74fa834025b3d18a8ee753e0c0050ca8f7c7d12c916564e9ee0eba",
+   "bytes": 9799,
+   "sha256": "6e3bc5e9a46b4ed0b4777d27306100b3e97c045ab4575877a9aff479c45ff499"
+  },
+  {
+   "path": "apps/telegram-bot/src/teacher-notice.mjs",
+   "previous_sha256": "35222ab9d5fa91179ecc6313eba1bc90bdbb59421fecc2786bc47207898856e3",
+   "bytes": 3529,
+   "sha256": "2a4647eb32f4531aa1aaad4bde71e42a0fe751c2a57345b7ea3307b3877977c6"
+  },
+  {
+   "path": "apps/telegram-bot/tests/channel-gate.test.mjs",
+   "previous_sha256": "a8e05552e0805860d90745aaa529a9d00244b9e36ca789d85bf8da58d58e29e8",
+   "bytes": 11420,
+   "sha256": "79a7cf50c37c5f25b7c09508918790a2719898d9b8a566afc60c3b1fae60e872"
+  },
+  {
+   "path": "apps/telegram-bot/tests/login-message-lifecycle.test.mjs",
+   "previous_sha256": "1d96dcf052985a25040dd27635f46d2ade1865c3975b1b6569ba8e20a5d18616",
+   "bytes": 14157,
+   "sha256": "b9bd784c899c6f1c88c0c9675ef0310b4821bd85dd1f317e95adbe9306bf4d58"
+  },
+  {
+   "path": "apps/telegram-bot/tests/staging-invite.test.mjs",
+   "previous_sha256": "3f75ddbe03e2262ceb5264cb436d6513df18f040ec7aae7c6288861adc1d9691",
+   "bytes": 5145,
+   "sha256": "d508e2ef7e0a5a747eb8f42ca6698238f4760e74b9df465b7c6ffb176847693d"
+  },
+  {
+   "path": "apps/telegram-bot/tests/teacher-notice.test.mjs",
+   "previous_sha256": "52513e5530080fc8101f26a6115fcdae5e5e57b55d40ed3a50e649b40a7748d3",
+   "bytes": 2815,
+   "sha256": "4df47e520d2595c0ac8730891e52e9f44554e162acd6ee4201c4652842dcef7f"
   },
   {
    "path": "runtime/cabinet-role.mjs",
@@ -151,6 +211,12 @@
    "previous_sha256": "4c5e1b2525e8f6487927698b0618977e907a7315f7824ca88afc50081bb0a2bc",
    "bytes": 39208,
    "sha256": "1796f973cbb568325472e8ad056750eee21a31ca8af172637e718844cfd12dc1"
+  },
+  {
+   "path": "tests/teacher-staging-pilot/teacher-notice-delivery.test.mjs",
+   "previous_sha256": "4728791add0403c0943b64f0415b59e1eb244e65907a59f3df68d23387f7dab4",
+   "bytes": 6524,
+   "sha256": "dee66d48eaef292396adc00d15c49df753e60f248c49e50b336b677f5ef38815"
   }
  ]
 }

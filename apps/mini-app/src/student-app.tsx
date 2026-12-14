@@ -18,6 +18,7 @@ type StudentAppProps = {
 export type GroupSummary = {group:string; fresh:number; done:number; average:number|null};
 const initials = (first?:string, last?:string) => ((first?.[0] ?? '') + (last?.[0] ?? '')).toUpperCase() || 'U';
 const profileIcon = <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.9" strokeLinecap="round" aria-hidden="true"><circle cx="12" cy="8" r="4"/><path d="M4 21c1-4.2 4.2-6.5 8-6.5s7 2.3 8 6.5"/></svg>;
+const testIcon = <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.9" strokeLinecap="round" strokeLinejoin="round"><path d="M14 3H6.5A1.5 1.5 0 0 0 5 4.5v15A1.5 1.5 0 0 0 6.5 21h11a1.5 1.5 0 0 0 1.5-1.5V8z"/><path d="M14 3v5h5M8.5 13h7M8.5 17h5"/></svg>;
 
 export function StudentApp(props: StudentAppProps) {
   const { studentFlow } = props;
@@ -82,12 +83,12 @@ function StudentCabinet({ studentFlow: flow, state: s, mode, onEnter, onLogout, 
   const selectedOption = pending ? pending.optionId : confirmedOption;
   const locked = s.busy || s.needsRead || !!s.draft || !!flow.submitKey || seconds === 0;
   const title = { welcome: 'Testga xush kelibsiz', profile: 'Avval tanishib olaylik', exams: 'Mening testlarim',
-    instructions: 'Boshlashga tayyormisiz?', attempt: 'Fizika testi', lifecycle: 'Urinish holati', result: 'Natijangiz', history: 'Urinishlar tarixi' }[s.screen];
+    instructions: 'Boshlashga tayyormisiz?', attempt: 'Test', lifecycle: 'Urinish holati', result: 'Natijangiz', history: 'Urinishlar tarixi' }[s.screen];
 
   function ordinaryExams(groupAssignments?:ReadonlySet<string>) {
     return <>
       {s.exams.filter(exam => !groupAssignments?.has(exam.id)).map(exam => <article className="card exam-card" key={exam.id}>
-        <div className="card-top"><span className="subject-icon" aria-hidden="true">⚛</span><span className="pill green">Sizga biriktirilgan</span></div>
+        <div className="card-top"><span className="subject-icon" aria-hidden="true">{testIcon}</span><span className="pill green">Sizga biriktirilgan</span></div>
         <h2>{exam.title}</h2><p>{exam.group}</p>
         <div className="exam-facts"><span><strong>{exam.count}</strong> savol</span><span><strong>{exam.durationLabel}</strong> vaqt</span></div>
         <button className="primary" disabled={s.busy} onClick={() => void flow.openExam(exam)}>Testni ko‘rish →</button>
@@ -121,7 +122,7 @@ function StudentCabinet({ studentFlow: flow, state: s, mode, onEnter, onLogout, 
       <div className="orbit" aria-hidden="true">↗</div><h2>Bilimingizni sinab ko‘ring</h2>
       <p>Testni boshlang, savollarga javob bering va natijangizni ko‘ring.</p>
       <button className="primary" disabled={s.busy} onClick={() => void (onEnter ? onEnter() : flow.enter())}>{mode === 'telegram' ? 'Qayta kirish' : mode === 'local_fixture' ? 'Sinovga kirish' : 'Namunani ochish'} <span aria-hidden="true">→</span></button>
-      <small>{flow.signInMethod === 'clerk' ? 'Qayta kirishda Google yoki email usulini tanlang.' : 'Haqiqiy kirish nuqtasi: @univeracademybot'}</small>
+      <small>{flow.signInMethod === 'clerk' && !flow.viaTelegram ? 'Qayta kirishda Google yoki email usulini tanlang.' : 'Haqiqiy kirish nuqtasi: @univeracademybot'}</small>
     </section>}
 
     {s.screen === 'profile' && <form key={s.student?.person} className="card" onSubmit={event => {

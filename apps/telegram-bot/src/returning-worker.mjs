@@ -83,7 +83,7 @@ async function handleChannelCheck(env, check) {
   return json({ method: 'sendMessage', chat_id: check.telegram_user_id,
     text: readChannelGate(env) ? 'Rahmat! Endi kabinetni ochishingiz mumkin.' : GREETINGS.linked,
     reply_markup: { inline_keyboard: [[{ text: staff ? 'Ustoz kabineti' : 'Kabinet',
-      ...(staff ? { url: staff.browser } : { web_app: { url: urls.cabinet } }) }]] } });
+      ...(staff ? { web_app: { url: urls.cabinet + staff.handoff } } : { web_app: { url: urls.cabinet } }) }]] } });
 }
 
 export function createReturningBotWorker() {
@@ -140,7 +140,7 @@ export function createReturningBotWorker() {
       return json({ method: 'sendMessage', chat_id: context.telegram_user_id,
         text: GREETINGS[navigation.status], reply_markup: { inline_keyboard: [[{
           text: linked ? 'Kabinet' : 'Kirish / Ro‘yxatdan o‘tish',
-          ...(staff ? {url:staff.browser} : {web_app:{url:linked ? urls.cabinet : urls.signIn}}),
+          ...(staff ? {web_app:{url:urls.cabinet + staff.handoff}} : {web_app:{url:linked ? urls.cabinet : urls.signIn}}),
         }]] } });
     } catch (error) { return failure(error); }
   } };

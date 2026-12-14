@@ -184,7 +184,7 @@ test('diagnostics emit only fixed enums and cannot break persisted work', async 
 });
 
 test('/start gives a linked teacher, admin or owner a direct browser button and leaves students and failed hints quiet', async () => {
-  for (const [role, url] of [['teacher', 'https://ustoz.univeracademy.uz/'], ['admin', 'https://ustoz.univeracademy.uz/admin'], ['owner', 'https://ega.univeracademy.uz/']]) {
+  for (const role of ['teacher', 'admin', 'owner']) {
     const h = harness();
     h.setStatus('linked');
     h.env.TELEGRAM_TEACHER_PILOT_ENABLED = 'true';
@@ -192,7 +192,7 @@ test('/start gives a linked teacher, admin or owner a direct browser button and 
     await h.engine.start(context);
     const sends = h.calls.filter(c => c.method === 'sendMessage');
     assert.equal(sends.length, 1);
-    assert.deepEqual(sends[0].body.reply_markup.inline_keyboard, [[{ text: 'Ustoz kabinetini ochish', url }]]);
+    assert.deepEqual(sends[0].body.reply_markup.inline_keyboard, [[{ text: 'Ustoz kabinetini ochish', web_app: { url: h.env.MINI_CABINET_URL + 'open-staff/' + role } }]]);
     assert.equal(h.state().receipts.length, 1);
     h.advance(60000); await h.engine.drain();
     assert.ok(h.calls.some(c => c.method === 'deleteMessage' && c.body.message_id === 100));

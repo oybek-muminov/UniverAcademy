@@ -1,6 +1,8 @@
 const maxPerMinute = 12;
-// Opens the staff cabinet in the browser directly, not inside the Mini App.
-const cabinetButton = { inline_keyboard: [[{ text: 'Ustoz kabinetini ochish', url: 'https://ustoz.univeracademy.uz/' }]] };
+// Opens the Mini App staff handoff, which fetches a one-time ticket and only
+// then opens the browser cabinet; a bare browser URL would strand
+// Telegram-only teachers at the email form.
+const cabinetButton = { inline_keyboard: [[{ text: 'Ustoz kabinetini ochish', web_app: { url: 'https://mini.univeracademy.uz/open-staff/teacher' } }]] };
 const retryDelay = result => result?.kind === 'retry' && Number.isSafeInteger(result.delay) && result.delay > 0
   ? result.delay : undefined;
 
