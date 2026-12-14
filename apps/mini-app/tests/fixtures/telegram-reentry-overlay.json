@@ -5,8 +5,8 @@
   {
    "path": "apps/mini-app/src/student-app.tsx",
    "previous_sha256": "1d75b029a22bd09755215343fe4f6b759f45c1c19a8a9112d15810766ad09256",
-   "bytes": 19894,
-   "sha256": "9c00e6943688fc5694a29e0024055772625ab33e944a62bad3ae064bd9bd8add"
+   "bytes": 19867,
+   "sha256": "684bf165662721bd5d9bbc0a736d0dfb0336c3e40867ecc10154fe3859796c71"
   },
   {
    "path": "apps/mini-app/teacher-entrance/staff-transport.mjs",
@@ -47,8 +47,8 @@
   {
    "path": "apps/teacher-web/src/workspace.mjs",
    "previous_sha256": "5a76645a3c83790c9991f032b4225a2a29d895a1584cf7944a5c6fa0d99be09a",
-   "bytes": 49344,
-   "sha256": "001788f38c9a446d434df50e802973c89b4566c1fe88e8202fc7cc5972e84f93"
+   "bytes": 49327,
+   "sha256": "a570ee8152ba22a3531f487543c9e6e2b2ad0b6196f6f2e919f4e1d37b4b9792"
   },
   {
    "path": "runtime/teacher-local-pilot.mjs",
@@ -69,10 +69,22 @@
    "sha256": "e2f7f82d3c7b97058e847db6c9e906dd3a534bdcb56264c2d5fea44c7d70c5e4"
   },
   {
+   "path": "runtime/teacher-staging-dashboard.mjs",
+   "previous_sha256": "1d3ab9cc964cf0e6686ab35fbe1acfaa4f050c3fabfdb2b90ddbed53987501e2",
+   "bytes": 18180,
+   "sha256": "cd7afc35e4ba480c0bb9775192ca2bce22244b115cbef9bf00b42972ab59314b"
+  },
+  {
    "path": "runtime/teacher-staging-store.mjs",
    "previous_sha256": "dba9817f40ccc04c3d99c5e3e96f1d986301dbd9724d279e9622bd0779954839",
    "bytes": 46451,
    "sha256": "1cc0395f2a4f2c09b63b496ee1123a30d0603d4f06f0366ca7ff9c489015bcbc"
+  },
+  {
+   "path": "tests/teacher-local-pilot/dom.mjs",
+   "previous_sha256": "1b829ff6778a2a0376be8b0981087a9c3b6b9eb7f00879d6e4bef8fbd8c78541",
+   "bytes": 16688,
+   "sha256": "112e8241488749b3f5a5d783d3be3b510e2a650531b3d305d1296a55a479bf78"
   },
   {
    "path": "tests/teacher-local-pilot/http.test.mjs",

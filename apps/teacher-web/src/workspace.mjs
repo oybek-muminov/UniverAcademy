@@ -1,4 +1,4 @@
-import { hoursFromSeconds, normalizeFileDuration } from '../../../packages/test-content/duration.mjs';
+import { normalizeFileDuration } from '../../../packages/test-content/duration.mjs';
 import { fallbackToOrdinary, mixedPublishInput, mixedReadInput, mixedStudentPreview } from './mixed-draft-access.mjs';
 
 // A saved draft is read through the teacher-authorized route. Project only learner-visible fields.
@@ -472,7 +472,7 @@ export function mountTeacherWorkspace(root, options) {
       Number.isSafeInteger(test.publicationRevision)&&test.publicationRevision>0);
     el('test-meta').dataset.state = published ? 'published' : 'draft';
     el('test-meta').textContent = [published ? 'Nashr qilingan' : 'Qoralama', ...(test.format===matchingFormat?['A–F']:[]), test.questionCount + ' ta savol',
-      hoursFromSeconds(test.duration_seconds) + ' soat'].join(' · ');
+      Math.round(test.duration_seconds / 60) + ' daqiqa'].join(' · ');
     el('publish-button').hidden = published;
     const assignedAny = dashboard.assignments.some(row => row.testId === test.id);
     el('test-delete').hidden = typed || deletingTest === test.id;
