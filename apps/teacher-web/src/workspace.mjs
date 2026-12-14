@@ -32,6 +32,21 @@ export function queueMatchingUploadPilot(form,options,onError,load=()=>import('.
   return ()=>{closed=true;cleanup?.();};
 }
 
+// Multi-subject groups: only the supervisor runs the roster and may delete a group it teaches alone.
+// An older server sends no teachers list, so everything stays as before.
+export function teacherGroupView(group, subjects = []) {
+  if (!group.teachers) return { manage: true, deletable: true, roles: '' };
+  const title = id => subjects.find(row => row.id === id)?.title
+    ?? { physics: 'Fizika', math: 'Matematika', mathematics: 'Matematika' }[id] ?? id;
+  const mine = group.mySubjectId ? 'Sizning faningiz: ' + title(group.mySubjectId) + (group.iAmSupervisor ? ' · Nazoratchi' : '') + '.' : '';
+  const others = group.teachers.filter(t => t.subjectId !== group.mySubjectId)
+    .map(t => (t.name ?? 'Ustoz') + ' (' + title(t.subjectId) + (t.supervisor ? ', nazoratchi' : '') + ')');
+  const rest = others.length ? ' Boshqa ustozlar: ' + others.join(', ') + '.' : '';
+  const note = group.iAmSupervisor ? '' : ' O‘quvchilarni guruh nazoratchisi qo‘shadi va chiqaradi.';
+  const manage = group.iAmSupervisor === true;
+  return { manage, deletable: manage && group.teachers.length <= 1, roles: (mine + rest + note).trim() };
+}
+
 export function groupStatusLabel(status) {
   if (status === 'active') return 'Faol guruh';
   if (status === 'archived') return 'Arxivlangan guruh';
@@ -338,7 +353,8 @@ export function mountTeacherWorkspace(root, options) {
   function renderGroup(focusMember = '') {
     if (currentPage !== 'guruhlar') { picker.show(null); return; }
     const group = dashboard.groups.find(row => row.id === el('member-group').value);
-    picker.show(group?.status === 'active' ? group.id : null);
+    const { manage, deletable: soleSupervisor, roles } = group ? teacherGroupView(group, dashboard.subjects) : {};
+    picker.show(group?.status === 'active' && manage ? group.id : null);
     el('group-content').hidden = !group;
     el('group-empty').hidden = Boolean(group);
     el('members-card').hidden = !group;
@@ -346,10 +362,13 @@ export function mountTeacherWorkspace(root, options) {
     const active = group.status === 'active';
     el('group-status').textContent = groupStatusLabel(group.status);
     el('group-status').dataset.state = group.status;
-    el('member-form').hidden = !active;
-    el('invite-section').hidden = !active;
-    el('group-delete').hidden = !active || deletingGroup === group.id;
-    el('group-delete-confirm').hidden = !active || deletingGroup !== group.id;
+    el('group-roles').hidden = !roles;
+    el('group-roles').textContent = roles;
+    const deletable = active && soleSupervisor;
+    el('member-form').hidden = !active || !manage;
+    el('invite-section').hidden = !active || !manage;
+    el('group-delete').hidden = !deletable || deletingGroup === group.id;
+    el('group-delete-confirm').hidden = !deletable || deletingGroup !== group.id;
     el('group-delete-text').textContent = dashboard.results.some(row => row.groupId === group.id)
       ? 'Bu guruhda test topshirilgan. Guruh ro‘yxatdan yo‘qoladi, lekin natijalar “Natijalar” bo‘limida saqlanadi. O‘quvchilar guruhdan chiqariladi. Davom etasizmi?'
       : 'Guruh butunlay o‘chiriladi, o‘quvchilar guruhdan chiqariladi. Davom etasizmi?';
@@ -360,6 +379,7 @@ export function mountTeacherWorkspace(root, options) {
       const tools = document.createElement('span');
       tools.className = 'member-tools';
       tools.append(node('span', member.univeracademy_id));
+      if (!manage) { li.append(tools); return li; }
       const ask = node('button', 'Chiqarish');
       ask.type = 'button';
       ask.className = 'member-remove';

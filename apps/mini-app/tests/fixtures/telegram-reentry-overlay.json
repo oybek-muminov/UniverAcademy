@@ -41,14 +41,14 @@
   {
    "path": "apps/teacher-web/src/workspace.html",
    "previous_sha256": "57412c3faf9940e3529a425bd46c5301f2dce6432fb9da6e7ed426b90b882bee",
-   "bytes": 16508,
-   "sha256": "73eab8a2d6a8f82a2d7a3ca98182e13127094df9b165f690c782318d0d331e4c"
+   "bytes": 16565,
+   "sha256": "1dd17e09df9e4344f11fdd191650cb013557c34b4cf84ac6294c2d93daf77983"
   },
   {
    "path": "apps/teacher-web/src/workspace.mjs",
    "previous_sha256": "5a76645a3c83790c9991f032b4225a2a29d895a1584cf7944a5c6fa0d99be09a",
-   "bytes": 47871,
-   "sha256": "80280240a64792a2ea5902bbf6e998b1bb0b90c2c9c1d1968cd3811c322575d9"
+   "bytes": 49344,
+   "sha256": "001788f38c9a446d434df50e802973c89b4566c1fe88e8202fc7cc5972e84f93"
   },
   {
    "path": "runtime/teacher-local-pilot.mjs",
