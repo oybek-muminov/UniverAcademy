@@ -29,7 +29,9 @@ export function mountStaffHandoff(element: HTMLElement, role: StaffRole) {
   link.textContent = 'Brauzerda ochish';
   link.onclick = event => { if (openStaffBrowser(role, window, ticket)) event.preventDefault(); };
 
-  status.replaceWith(link);
+  // The link appears only once the ticket attempt settles: tapped earlier, it opened the bare
+  // entrance and a Telegram-only teacher was asked for an email.
+  status.textContent = 'Kabinet tayyorlanmoqda…';
   void (async () => {
     try {
       if (import.meta.env.VITE_TELEGRAM_SILENT_RENEW === 'true') {
@@ -37,12 +39,14 @@ export function mountStaffHandoff(element: HTMLElement, role: StaffRole) {
         if (initData) {
           const config = readProductionConfig(import.meta.env, location.origin);
           const client = createTelegramRegisterClient({baseUrl: config.apiBaseUrl, transport: request => fetch(request)});
-          const result = await client.renew({init_data: initData});
+          const slow = new Promise<never>((_, reject) => setTimeout(() => reject(new Error('RENEW_SLOW')), 8000));
+          const result = await Promise.race([client.renew({init_data: initData}), slow]);
           if (result.status === 'staff') ticket = result.ticket ?? null;
         }
       }
     } catch { /* the bare browser link stays as the fallback */ }
     link.href = staffBrowserUrl(role, ticket);
+    status.replaceWith(link);
     if (autoOpenStaffBrowser(role, window, ticket) === 'opened') {
       const note = document.createElement('p');
       note.setAttribute('role', 'status');
