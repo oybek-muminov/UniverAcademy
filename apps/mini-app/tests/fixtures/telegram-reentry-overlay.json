@@ -21,6 +21,12 @@
    "sha256": "684bf165662721bd5d9bbc0a736d0dfb0336c3e40867ecc10154fe3859796c71"
   },
   {
+   "path": "apps/mini-app/src/telegram-quick-register-entry.tsx",
+   "previous_sha256": "3b16c6581167c1af80d9f1d09b76e9c2a74e17a5f526089ac395a8d8bc25b0fb",
+   "bytes": 10681,
+   "sha256": "2529de09b21ce90bf9b48df674bcbf9e0c03d6838eb45388c7677be12206f1d4"
+  },
+  {
    "path": "apps/mini-app/teacher-entrance/staff-transport.mjs",
    "previous_sha256": "aa80086c372764d02b66001f6101082ad91f62f24cf2e53ba15925711dfacddd",
    "bytes": 8056,
@@ -43,6 +49,12 @@
    "previous_sha256": "d577654e5cbf153ed1f91d532746464a1a2d84eedac0ef4fef6e2b886f458cc3",
    "bytes": 9458,
    "sha256": "130003cb187d0c01c4c4c92a84af6ec23942d5923904a03bcc7a409ad045999c"
+  },
+  {
+   "path": "apps/mini-app/tests/telegram-quick-register.test.mjs",
+   "previous_sha256": "71e99e2d1cb83da656656a3bef0c39dd577a773d1979f52406d8afde2e417b7d",
+   "bytes": 24556,
+   "sha256": "728a4f51a50f32be224c9d417d09df4edbf7be9e9373fec103b0bbd5c9cf51e1"
   },
   {
    "path": "apps/teacher-web/local-pilot/rich-editor.mjs",

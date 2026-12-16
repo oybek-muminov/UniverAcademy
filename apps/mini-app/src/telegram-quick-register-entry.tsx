@@ -48,6 +48,12 @@ const ErrorCode=({code}:{code:string})=>code?<p className="error-code">Xato kodi
 export function QuickTelegramEntry({config,scope,recoveryReturn=false}:{config:CommonEntryConfig;scope:unknown;recoveryReturn?:boolean}){
   const clerk=useClerk(),{session}=useSession();
   const latest=useRef({clerk,scope});latest.current={clerk,scope};
+  // The cabinet return (resume) needs no Clerk, so this entry renders before Clerk loads.
+  // Every step that does use Clerk waits here first; a failed Clerk load fails only those steps.
+  const [clerkReady]=useState(()=>{const ready={} as {promise:Promise<void>;resolve():void;reject(error:unknown):void};
+    ready.promise=new Promise<void>((resolve,reject)=>{ready.resolve=resolve;ready.reject=reject;});ready.promise.catch(()=>{});return ready;});
+  useEffect(()=>{if(clerk.loaded)clerkReady.resolve();else if(clerk.status==='error')clerkReady.reject(coded('CLERK_NOT_READY'));},[clerk.loaded,clerk.status,clerkReady]);
+  const afterClerk=<T,>(work:()=>Promise<T>)=>clerkReady.promise.then(work);
   const [prefill]=useState(()=>readTelegramNamePrefill(scope));
   const [firstName,setFirstName]=useState(prefill.firstName),[lastName,setLastName]=useState(prefill.lastName);
   const [runtime]=useState(()=>{
@@ -57,11 +63,12 @@ export function QuickTelegramEntry({config,scope,recoveryReturn=false}:{config:C
       recoveryReturn,
       identity:()=>{const s=latest.current.clerk.session;return s?.status==='active'&&!s.currentTask?{userId:s.user.id,sessionId:s.id}:null;},
       register:input=>client.register(input),
-      ...(config.telegramSilentRenew?{renew:(input:{init_data:string})=>client.renew(input)}:{}),
-      signInWithTicket:ticket=>signInWithTicket(latest.current.clerk,ticket),
-      signOutClerk:async()=>{const c=latest.current.clerk;if(c.session)await c.signOut(()=>{});},
+      // Renewal is always followed by Clerk steps (ticket sign-in, or the replay check's identity()).
+      ...(config.telegramSilentRenew?{renew:(input:{init_data:string})=>afterClerk(()=>client.renew(input))}:{}),
+      signInWithTicket:ticket=>afterClerk(()=>signInWithTicket(latest.current.clerk,ticket)),
+      signOutClerk:()=>afterClerk(async()=>{const c=latest.current.clerk;if(c.session)await c.signOut(()=>{});}),
       closeTelegram:()=>{const bridge=readTelegramBridge(latest.current.scope);if(typeof bridge?.close==='function'){bridge.close();return true;}return false;},
-      freshToken:async()=>{try{const s=latest.current.clerk.session;return s?.status==='active'&&!s.currentTask?await s.getToken({skipCache:true}):null;}catch{return null;}},
+      freshToken:async()=>{try{await clerkReady.promise;const s=latest.current.clerk.session;return s?.status==='active'&&!s.currentTask?await s.getToken({skipCache:true}):null;}catch{return null;}},
       connect:(loginMethod,loginSignal,atomicInitData)=>createProductionOwnerConnection({mode:'production',baseUrl:config.apiBaseUrl,contractSha256:config.contractSha256},fetch,{loginMethod,loginSignal,atomicInitData,stagingPilotEnabled:config.stagingPilotEnabled}),
     });
   });
@@ -100,7 +107,7 @@ export function QuickTelegramEntry({config,scope,recoveryReturn=false}:{config:C
     </form></main>;
   }
   if(config.telegramInAppRecovery&&(state.phase==='recovering'||(state.phase==='blocked'&&state.errorCode==='CLERK_SESSION_REVOKED')))
-    return <TelegramRecoveryCard config={config} scope={scope} runtime={runtime} busy={state.phase==='recovering'} notice={state.notice}/>;
+    return !clerk.loaded?<main className="shell"><section className="card"><h1>O‘quvchi kabineti</h1><p role="status">{clerk.status==='error'?'Kirish xizmati javob bermadi. Keyinroq qayta urinib ko‘ring.':'Kirish oynasi tayyorlanmoqda…'}</p></section></main>:<TelegramRecoveryCard config={config} scope={scope} runtime={runtime} busy={state.phase==='recovering'} notice={state.notice}/>;
   if(recoveryReturn&&state.phase==='blocked'&&['INIT_DATA_EXPIRED','INIT_DATA_INVALID','INIT_DATA_REPLAY'].includes(state.errorCode))
     return <main className="shell"><section className="card"><h1>Kabinetga qaytish</h1><p>Telegram tasdig‘ini yangilash kerak.</p><a className="primary" href={TELEGRAM_RECOVERY_APP_URL}>Kabinetga qaytish</a></section></main>;
   const recovery = state.phase === 'blocked' && state.errorCode === 'CLERK_SESSION_REVOKED' && config.telegramBrowserLink

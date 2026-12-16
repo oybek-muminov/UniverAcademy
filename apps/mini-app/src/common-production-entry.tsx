@@ -113,12 +113,16 @@ export function mountCommonProductionEntry(element: HTMLElement, options: {
     root.render(<Status text="Kabinetga ulanish hali tayyor emas. Keyinroq qayta oching." />);
     return { unmount: () => root.unmount() };
   }
+  // The same Telegram launch CommonClerkEntry would route to QuickTelegramEntry, rendered without
+  // waiting for Clerk: a returning student's cabinet request starts while Clerk still loads.
+  const quickTelegram = location.pathname === '/' && config.telegramQuickRegister && config.telegramEnabled && hasTelegramLaunchContext(options.scope);
   root.render(<EntryBoundary><ClerkProvider publishableKey={config.publishableKey} signInUrl={config.signInUrl}
     signUpUrl={config.signInUrl} signInForceRedirectUrl={config.signInUrl} signUpForceRedirectUrl={config.signInUrl}
     telemetry={{ disabled: true }}>
+    {quickTelegram ? <QuickTelegramEntry config={config} scope={options.scope} /> : <>
     <ClerkLoading><Status text="Kirish oynasi tayyorlanmoqda…" /></ClerkLoading>
     <ClerkFailed><Status text="Kirish xizmati javob bermadi. Keyinroq qayta urinib ko‘ring." /></ClerkFailed>
-    <ClerkLoaded><CommonClerkEntry config={config} scope={options.scope} /></ClerkLoaded>
+    <ClerkLoaded><CommonClerkEntry config={config} scope={options.scope} /></ClerkLoaded></>}
   </ClerkProvider></EntryBoundary>);
   return { unmount: () => root.unmount() };
 }
