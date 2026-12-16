@@ -17,8 +17,7 @@ Milliy sertifikat/DTM uchun online test platformasi. Hozir faqat **PILOT**: 30 o
 | Yo'l | Vazifa |
 |---|---|
 | `supabase/functions/univeracademy-api/` | Backend biznes mantiq (yagona API egasi), saqlash portlari |
-| `runtime/` | Server/hosting adapterlari (`cloudflare-worker.mjs`, `teacher-pilot-import.mjs`, ...) |
-| `api/`, `vercel.json` | Eski Vercel adapteri (production — Cloudflare) |
+| `runtime/` | Server/hosting adapterlari (`cloudflare-worker.mjs`, `teacher-pilot-import.mjs`, ...). `vercel-node.mjs` — nomi eski, lekin jonli Cloudflare API shu orqali ishlaydi, o'chirilmaydi |
 | `apps/mini-app/` | O'quvchi Mini App (React 19 + Vite + Clerk) → Worker `univeracademy-mini` (`wrangler.jsonc`) |
 | `apps/teacher-web/` | Ustoz kabineti; `ustoz-pages/` — Cloudflare Pages build (`TeacherCabinetGateway` binding) |
 | `apps/telegram-bot/` | Bot Worker `univeracademy-bot` + Durable Object (`LoginMessageLifecycleObject`, `keep_vars: true`) |

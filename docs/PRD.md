@@ -237,7 +237,7 @@ Bot, Mini App va Ustoz kabineti bitta API'ga murojaat qiladi; API bazani va Cler
 
 **Konfiguratsiya.** Worker'lar `keep_vars: true` bilan ishlaydi, eski qiymatlar saqlanib qoladi; koddagi standart o'chiq holat jonli bayroq ham o'chiq degani emas. `wrangler.api.jsonc` repoda faqat "faol emas" taklif sifatida; binding, Hyperdrive va marshrutlar Cloudflare panelida.
 
-**Loyihaga aloqasiz.** Supabase'dagi `academic-works` (ap-southeast-1) boshqa loyiha; unga yozilmaydi va o'qilmaydi. Vercel dastlab server edi, bepul tarifdagi production cheklovi sabab Cloudflare'ga o'tilgan (repoda `vercel.json` qolgan).
+**Loyihaga aloqasiz.** Supabase'dagi `academic-works` (ap-southeast-1) boshqa loyiha; unga yozilmaydi va o'qilmaydi. Vercel dastlab server edi, bepul tarifdagi production cheklovi sabab Cloudflare'ga o'tilgan.
 
 **Tavsiyalar:**
 

@@ -468,15 +468,9 @@ test('missing new local CORS dependency fails closed', () => check(root => {
   rmSync(join(root, 'runtime/local-cors.mjs'));
 }, 'ENOENT'));
 
-test('new Vercel API entry same-size corruption is rejected', () => check(root => {
-  const path = join(root, 'api/index.mjs'), bytes = readFileSync(path); bytes[0] ^= 1; writeFileSync(path, bytes);
-}, 'BACKEND_TARGET_HASH_MISMATCH: api/index.mjs'));
 test('new Vercel transport same-size corruption is rejected', () => check(root => {
   const path = join(root, 'runtime/vercel-node.mjs'), bytes = readFileSync(path); bytes[0] ^= 1; writeFileSync(path, bytes);
 }, 'BACKEND_TARGET_HASH_MISMATCH: runtime/vercel-node.mjs'));
-test('new Vercel configuration wrong size is rejected', () => check(root => {
-  const path = join(root, 'vercel.json'); writeFileSync(path, readFileSync(path, 'utf8') + '\n');
-}, 'BACKEND_TARGET_SIZE_MISMATCH: vercel.json'));
 test('missing new transaction-pool dependency fails closed', () => check(root => {
   rmSync(join(root, 'supabase/functions/univeracademy-api/storage/transaction-pool-port.ts'));
 }, 'ENOENT'));
@@ -617,7 +611,8 @@ test('exact previous clean111 inventory is historical, never an active fallback'
   writeFileSync(join(root, current), previousCleanRaw);
 }, 'RUNTIME_MANIFEST_MISMATCH'));
 // Every selected input has its own isolated deliberate target diagnostics.
-for (const { path: target } of manifest.files) {
+// A file removed by a reviewed overlay (its absence is enforced by verify-backend-targets) is no longer a target.
+for (const { path: target } of manifest.files.filter(file => existsSync(join(source, file.path)))) {
   test('selected target missing: ' + target, () => check(root => rmSync(join(root, target)), 'ENOENT'));
   test('selected target wrong size: ' + target, () => check(root => {
     const path = join(root, target); writeFileSync(path, Buffer.concat([readFileSync(path), Buffer.from('\n')]));

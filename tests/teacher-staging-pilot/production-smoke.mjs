@@ -1,13 +1,13 @@
-// Run against either a clean production install or the independent Vercel file trace.
+// Run against a clean production install (or the checkout itself).
 import assert from 'node:assert/strict';
 import { resolve } from 'node:path';
 import { pathToFileURL } from 'node:url';
 
 const root = process.argv[2] ? pathToFileURL(resolve(process.argv[2]) + '/') : new URL('../../', import.meta.url);
 const load = path => import(new URL(path, root));
-const [{validate}, {privatePng}, {validatePilotFormulas}, {default:entry}] = await Promise.all([
+const [{validate}, {privatePng}, {validatePilotFormulas}, {createTeacherStageNode}] = await Promise.all([
   load('runtime/teacher-staging-contract.mjs'), load('packages/test-content/private-image.mjs'),
-  load('packages/test-content/validate-formula.mjs'), load('api/index.mjs'),
+  load('packages/test-content/validate-formula.mjs'), load('runtime/teacher-staging-node.mjs'),
 ]);
 const options = ['1','2','3','4'].map(markdown => ({id:crypto.randomUUID(), blocks:[{type:'text',markdown}]}));
 const good = {id:crypto.randomUUID(),position:1,expected_revision:0,prompt_blocks:[{type:'formula',latex:'x^2',display:'inline'}],
@@ -35,11 +35,11 @@ let outbound = 0;
 const originalFetch = globalThis.fetch;
 globalThis.fetch = () => {outbound++;throw Error('Provider requests are forbidden in this test');};
 try {
-  const result = await entry.fetch(new Request(node+'/api/v1/teacher/pilot/dashboard',{
+  const result = await createTeacherStageNode(()=>process.env).fetch(new Request(node+'/api/v1/teacher/pilot/dashboard',{
     headers:{'x-univeracademy-pilot-proxy':key,origin:teacher},
   }));
   assert.equal(result.status,401);
   assert.equal((await result.json()).error.code,'AUTH_REQUIRED');
   assert.equal(outbound,0);
 } finally {globalThis.fetch=originalFetch;}
-console.log('Production Node entry and factory, strict contract, KaTeX and native SVG/PNG verified.');
+console.log('Production staging factory, strict contract, KaTeX and native SVG/PNG verified.');

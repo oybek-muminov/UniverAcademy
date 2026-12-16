@@ -3,6 +3,11 @@
  "base_commit": "bc850ea4a578191dc8c9e3826e10c14207b8ac2e",
  "files": [
   {
+   "path": "api/index.mjs",
+   "previous_sha256": "bed26971217e9c899fca78f540daddcf35254433d1dacd782a4483efc48bad14",
+   "removed": true
+  },
+  {
    "path": "apps/mini-app/src/owner-port.ts",
    "previous_sha256": "5b8d4f2b2b5d41c7ac914212b692870dbc9c9840f5f4563e3a3e2256d158dd2d",
    "bytes": 16565,
@@ -91,6 +96,12 @@
    "previous_sha256": "5a76645a3c83790c9991f032b4225a2a29d895a1584cf7944a5c6fa0d99be09a",
    "bytes": 50774,
    "sha256": "fdb19cb49da266b2bf0fb91f63a267883aed5444507b04698b3496d40847c217"
+  },
+  {
+   "path": "docs/teacher-staging-pilot.md",
+   "previous_sha256": "e1f050d79d81b47f7d1f32ed2efdd2df444b437cfb87cfd8998e438c05f91ed3",
+   "bytes": 15158,
+   "sha256": "bb3b5af6e9c2adc8b973a436a5334e35dd72332fa662b8f708481e4a2d8137c6"
   },
   {
    "path": "runtime/teacher-assignment-schedule.mjs",
@@ -195,10 +206,21 @@
    "sha256": "02d3d436c71b64fc5a20fcf7fb603f7c4a1f8150b5ecd99deb79907d588afd78"
   },
   {
+   "path": "tests/vercel-node/adapter.test.mjs",
+   "previous_sha256": "a3c38ef203b6fdd39ae9cbdcebecd1dc5bf20744b9104d4f0cd075819a3d9629",
+   "bytes": 10523,
+   "sha256": "c81e78b13c1e484c7819028c75e77f921c7e467569665c0581b5aaeb9eb5a500"
+  },
+  {
    "path": "tools/generate-account-deletion-pins.mjs",
    "previous_sha256": "1bd7040305629378d433c144d584ec5f94801ede4ad606ead453cf36555f9d62",
    "bytes": 9827,
    "sha256": "5c89e9022b0ff1aa257a7d810ab83ce477548f86dc5395c479ffaf2338107d57"
+  },
+  {
+   "path": "vercel.json",
+   "previous_sha256": "a26b2b7311f50d5e13c055178fc06aa383fce5d9a10eb1b51208d5b6429f08f4",
+   "removed": true
   }
  ]
 }
