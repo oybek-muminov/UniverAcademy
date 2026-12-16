@@ -75,7 +75,7 @@ test('the teacher can use a new group immediately and the staff browser keeps ea
       calls.push([path,options]);
       const admin = path.includes('/admin/');
       if (path.endsWith('/dashboard')) return located(success({role:admin?'admin':'teacher',person_id:person,name:'Ustoz',
-        groups:admin ? [newGroup] : groups,archivedGroups:archived,subjects:[{id:'physics',title:'Fizika'}],tests,results:assignments.map(()=>({attemptId:'a',assignmentId:'b',groupId:newId,title:'Kuch',studentName:'Ali',earned:'1.0',maximum:'1.0',percentage:'100.00'})),assignments,deletionRequested}),url);
+        groups:admin ? [newGroup] : groups,archivedGroups:archived,subjects:[{id:'physics',title:'Fizika'}],tests,results:assignments.map(()=>({attemptId:'a',assignmentId:'b',groupId:newId,title:'Kuch',studentName:'Ali',earned:'1.0',maximum:'1.0',percentage:'100.00',ended:'expired'})),assignments,deletionRequested}),url);
       if (path.endsWith('/available-students')) {
         assert(!admin);
         assert.equal(options.method, 'GET');
@@ -282,6 +282,9 @@ test('the teacher can use a new group immediately and the staff browser keeps ea
   assert.equal(el('home-stats').children[0].querySelector('strong').textContent,String(groups.length));
   host.querySelector('.bottom-nav a[href="#natijalar"]').click();
   assert([...el('result-group').options].some(option => option.value === newId && option.textContent.endsWith('(arxiv)')));
+  el('result-group').value = newId; el('result-group').dispatchEvent(new window.Event('change'));
+  // The teacher sees how each attempt ended: on time, or closed by the clock.
+  assert.equal(el('results-body').querySelector('tr').lastElementChild.textContent,'Vaqti tugadi');
   // The profile page shows who the teacher is and asks twice before a deletion request is sent.
   host.querySelector('.bottom-nav a[href="#profil"]').click();
   assert(!el('profil').hidden && el('testlar').hidden);

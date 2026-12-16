@@ -21,6 +21,16 @@ const messages = {
   FILE_TOO_LARGE: 'Fayl hajmi ruxsat etilgan chegaradan oshdi.',
   INVALID_TEST_FILE: 'Test fayli tekshiruvdan o‘tmadi. Faylni namunadagi shaklda yozing.',
   INVALID_TEXT_IMPORT: 'Test fayli tekshiruvdan o‘tmadi. Fayldagi qatorni ko‘rib, tuzatib qayta yuklang.',
+  BODY_TOO_LARGE: 'Fayl hajmi ruxsat etilgan chegaradan oshdi.',
+  TEST_NOT_PUBLISHED: 'Test hali nashr qilinmagan. Avval testni nashr qiling, keyin guruhga bering.',
+  ASSIGNMENT_CONFLICT: 'Bu test shu guruhga allaqachon berilgan.',
+  GROUP_ARCHIVED: 'Bu guruh arxivda. Faol guruhni tanlang.',
+  GROUP_HAS_OTHER_TEACHERS: 'Bu guruhda boshqa ustozlar ham dars beradi. Guruhni o‘chirish uchun Egaga murojaat qiling.',
+  NOT_GROUP_SUPERVISOR: 'Buni faqat guruh rahbari bo‘lgan ustoz qila oladi.',
+  GROUP_WITHOUT_TEACHER: 'Guruhga hali rahbar ustoz tayinlanmagan. Egaga murojaat qiling.',
+  GROUP_WITHOUT_SUPERVISOR: 'Guruhga hali rahbar ustoz tayinlanmagan. Egaga murojaat qiling.',
+  SUBJECT_REQUIRED: 'Testning fanini tanlang.',
+  IMAGE_TYPE_REQUIRED: 'Rasm faqat PNG yoki SVG formatida bo‘lishi kerak.',
 };
 const fail = (message = 'Kabinetdan ma’lumot olib bo‘lmadi.', info = {}) => Object.assign(new Error(message), info);
 export const uuid = value => typeof value === 'string' && /^[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}$/i.test(value);

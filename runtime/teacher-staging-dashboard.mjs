@@ -171,12 +171,12 @@ export async function dashboard(tx,actor,matchingDashboard=false,assignmentReady
     LEFT JOIN ua_private.attempts t ON t.id=es.current_attempt_id AND t.assignment_id=a.id
     WHERE a.group_id=ANY($1::uuid[]) AND (NOT $3::boolean OR d.subject_id=ANY($4::text[]))
       AND ($3::boolean OR(gr.rostered AND m.active AND m.epoch=gr.grant_epoch)) ORDER BY a.id`,[ids,person,teacher,actor.approvedSubjectIds]):[];
-  const results=(await query(tx,`SELECT t.id "attemptId",a.id "assignmentId",a.group_id "groupId",d.title,${profileNameSql} AS student_name,r.exact_result
+  const results=(await query(tx,`SELECT t.id "attemptId",a.id "assignmentId",a.group_id "groupId",d.title,${profileNameSql} AS student_name,r.exact_result,t.body->>'status' AS ended
     FROM ua_private.ordinary_results r JOIN ua_private.attempts t ON t.id=r.attempt_id JOIN ua_private.assignments a ON a.id=t.assignment_id
     JOIN ua_private.demos d ON d.id=a.demo_id JOIN ua_private.people p ON p.id=t.person_id
     WHERE (($3::boolean AND a.group_id=ANY($1::uuid[]) AND d.subject_id=ANY($4::text[])) OR (NOT $3 AND t.person_id=$2)) ORDER BY t.id`,
-    [ids,person,teacher,actor.approvedSubjectIds])).map(({student_name,exact_result,...info})=>({
-    ...info,studentName:student_name,earned:studentPointsHalfUp1(decodeRatio(exact_result.earned)),maximum:studentPointsHalfUp1(decodeRatio(exact_result.maximum)),
+    [ids,person,teacher,actor.approvedSubjectIds])).map(({student_name,exact_result,ended,...info})=>({
+    ...info,studentName:student_name,...(ended==='submitted'||ended==='expired'?{ended}:{}),earned:studentPointsHalfUp1(decodeRatio(exact_result.earned)),maximum:studentPointsHalfUp1(decodeRatio(exact_result.maximum)),
     percentage:candidateHalfUp2(decodeRatio(exact_result.percentage))}));
   if(!teacher){
     // A student's card names the subject: the Owner's list when it exists, else the two known names.

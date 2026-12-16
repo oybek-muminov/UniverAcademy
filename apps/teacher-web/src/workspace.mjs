@@ -559,7 +559,8 @@ export function mountTeacherWorkspace(root, options) {
     el('results-wrap').hidden = !results.length;
     el('results-body').replaceChildren(...results.map(result => {
       const row = document.createElement('tr');
-      for (const value of [result.studentName, result.title, result.earned + ' / ' + result.maximum, result.percentage + '%']) {
+      const ended = {submitted:'Vaqtida topshirdi', expired:'Vaqti tugadi'}[result.ended] ?? '—';
+      for (const value of [result.studentName, result.title, result.earned + ' / ' + result.maximum, result.percentage + '%', ended]) {
         row.append(node('td', value));
       }
       return row;
@@ -750,6 +751,8 @@ export function mountTeacherWorkspace(root, options) {
           ()=>{editor.published(testId);return {tab:'published',test:testId};});
       }
     }
+    // Publishing freezes the questions, so it asks first, as the A–F path above does.
+    if (!window.confirm('Testni nashr qilasizmi? Nashrdan keyin savollarni o‘zgartirib bo‘lmaydi.')) return;
     let failure;
     await command('publishTest', { testId }, 'Test nashr qilindi.', () => { editor.published(testId); return {tab:'published', test:testId}; }, error => { failure = error; });
     if (!fallbackToOrdinary(failure)) return;
