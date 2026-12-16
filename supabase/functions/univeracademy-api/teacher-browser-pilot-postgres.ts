@@ -48,9 +48,10 @@ export function createClerkPersonTransactions({pool,verifier}:Pick<Options,"pool
         beforeCommit:()=>{
           signal.throwIfAborted();
           const now=hostNow();
-          // Separate integer millisecond clocks can disagree by one tick.
-          // The newer timestamp still governs expiry; the lease is never extended.
-          if(!completed||now<lastDb-1) fail("SERVICE_UNAVAILABLE",503,"db_connect");
+          // Worker and database clocks are separate; live, the database ran tens of ms ahead
+          // and refused most staff reads. As for students, the later of the two governs
+          // expiry, so the lease is never extended; each clock's own regression still fails.
+          if(!completed) fail("SERVICE_UNAVAILABLE",503,"db_connect");
           checkClerkProof(proof,now);
           if(Math.max(now,lastDb)>=lease) fail("CLERK_SESSION_REVOKED",401);
         },
