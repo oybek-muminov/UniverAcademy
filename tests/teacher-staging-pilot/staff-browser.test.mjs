@@ -280,6 +280,9 @@ test('the teacher can use a new group immediately and the staff browser keeps ea
   // The archived group leaves the working list and the home count, but stays in the results list.
   assert(![...el('member-group').options].some(option => option.value === newId));
   assert.equal(el('home-stats').children[0].querySelector('strong').textContent,String(groups.length));
+  // Its results leave the home counts too (they stay on the Results page below).
+  assert.equal(el('home-stats').children[4].querySelector('strong').textContent,'0');
+  assert.equal(el('home-stats').children[5].querySelector('strong').textContent,'—');
   host.querySelector('.bottom-nav a[href="#natijalar"]').click();
   assert([...el('result-group').options].some(option => option.value === newId && option.textContent.endsWith('(arxiv)')));
   el('result-group').value = newId; el('result-group').dispatchEvent(new window.Event('change'));

@@ -17,6 +17,14 @@ export function cleanText(value, maximum, code = 'VALIDATION_ERROR') {
       /[\x00-\x08\x0b\x0c\x0e-\x1f]/u.test(value)) fail(code, 422);
   return value.trim();
 }
+// A refused file names the question and the reason; the cabinet shows this text to the teacher.
+function invalidFile(detail) {
+  throw Object.assign(new Error(detail), {status:422, code:'INVALID_TEST_FILE', detail});
+}
+function checkedText(value, maximum, where) {
+  try { return cleanText(value, maximum, 'INVALID_TEST_FILE'); }
+  catch { invalidFile(where + ': matn bo‘sh yoki ' + maximum + ' belgidan uzun.'); }
+}
 function exact(input, keys) {
   return input && typeof input === 'object' && !Array.isArray(input) && Object.keys(input).every(key => keys.includes(key));
 }
@@ -26,33 +34,46 @@ export function verifyTeacherImage(state, staff, id) {
 }
 function importQuestion(input, index, keepIds) {
   let question;
+  const where = (index+1) + '-savol';
   if (exact(input, ['text','options','correctIndex'])) {
-    if (!Array.isArray(input.options) || input.options.length !== 4 || !Number.isInteger(input.correctIndex) ||
-        input.correctIndex < 0 || input.correctIndex > 3) fail('INVALID_TEST_FILE',422);
-    const options = input.options.map(value => ({id:randomUUID(),blocks:blocks(cleanText(value,4000,'INVALID_TEST_FILE'))}));
+    if (!Array.isArray(input.options) || input.options.length !== 4)
+      invalidFile(where + ': aniq 4 ta variant bo‘lishi kerak' + (Array.isArray(input.options) ? ' (topildi: ' + input.options.length + ').' : '.'));
+    if (!Number.isInteger(input.correctIndex) || input.correctIndex < 0 || input.correctIndex > 3)
+      invalidFile(where + ': to‘g‘ri javob (correctIndex) 0, 1, 2 yoki 3 bo‘lishi kerak.');
+    const options = input.options.map((value,i) => ({id:randomUUID(),blocks:blocks(checkedText(value,4000,where + ', ' + 'ABCD'[i] + ' variant'))}));
     question = {id:randomUUID(),position:index+1,expected_revision:0,
-      prompt_blocks:blocks(cleanText(input.text,4000,'INVALID_TEST_FILE')),options,correct_option_id:options[input.correctIndex].id,
+      prompt_blocks:blocks(checkedText(input.text,4000,where + ' matni')),options,correct_option_id:options[input.correctIndex].id,
       explanation_blocks:[]};
   } else {
-    if (!input || typeof input !== 'object') fail('INVALID_TEST_FILE',422);
+    if (!input || typeof input !== 'object' || Array.isArray(input)) invalidFile(where + ': savol {text, options, correctIndex} ko‘rinishida bo‘lishi kerak.');
     const supplied = {...input,expected_revision:0};
-    if (!validate('QuestionWrite',supplied) || new Set(supplied.options.map(o=>o.id)).size !== 4) fail('INVALID_TEST_FILE',422);
+    if (!validate('QuestionWrite',supplied) || new Set(supplied.options.map(o=>o.id)).size !== 4)
+      invalidFile(where + ': maydonlar namunaga mos emas. Oddiy savol uchun text, options (4 ta) va correctIndex yozing.');
     const correct = supplied.options.findIndex(o=>o.id === supplied.correct_option_id);
-    if (correct < 0) fail('INVALID_TEST_FILE',422);
+    if (correct < 0) invalidFile(where + ': to‘g‘ri javob variantlar orasida topilmadi.');
     if(keepIds)question=supplied;
     else {
       const options = supplied.options.map(o=>({...o,id:randomUUID()}));
       question = {...supplied,id:randomUUID(),options,correct_option_id:options[correct].id};
     }
   }
-  if (!validate('QuestionWrite', question)) fail('INVALID_TEST_FILE',422);
+  if (!validate('QuestionWrite', question)) invalidFile(where + ': savol tekshiruvdan o‘tmadi. Matn va variantlarni namunaga solishtiring.');
   return question;
 }
+const fileKeys=['title','duration_seconds','questions','instructions_blocks','grading_config'];
+/** Envelope and per-question checks that need no saved state; the preview runs them before anything is stored. */
+export function checkTestFile(input) {
+  if (!input || typeof input !== 'object' || Array.isArray(input)) invalidFile('Fayl JSON obyekt bo‘lishi kerak: { "title": ..., "questions": [...] }.');
+  const extra=Object.keys(input).filter(key => !fileKeys.includes(key));
+  if (extra.length) invalidFile('Faylda ortiqcha maydon bor: ' + extra.slice(0,3).join(', ') + '. Ruxsat etilganlar: ' + fileKeys.join(', ') + '.');
+  if (!Array.isArray(input.questions) || input.questions.length === 0 || input.questions.length > 200)
+    invalidFile('Testda 1 tadan 200 tagacha savol bo‘lishi kerak' + (Array.isArray(input.questions) ? ' (topildi: ' + input.questions.length + ').' : '.'));
+  const title=checkedText(input.title,160,'Test nomi (title)'), duration=input.duration_seconds ?? 1800;
+  if (!Number.isSafeInteger(duration) || duration < 1 || duration > 86400) invalidFile('Vaqt (duration_seconds) 1 dan 86400 soniyagacha butun son bo‘lishi kerak.');
+  return {title,duration,questions:input.questions.map((q,index)=>importQuestion(q,index,false))};
+}
 function buildDraft(state, staff, input, now, subjectId, original) {
-  if (!exact(input,['title','duration_seconds','questions','instructions_blocks','grading_config']) ||
-      !Array.isArray(input.questions) || input.questions.length === 0 || input.questions.length > 200) fail('INVALID_TEST_FILE',422);
-  const title=cleanText(input.title,160,'INVALID_TEST_FILE'), duration=input.duration_seconds ?? 1800;
-  if (!Number.isSafeInteger(duration) || duration < 1 || duration > 86400) fail('INVALID_TEST_FILE',422);
+  const {title,duration}=checkTestFile(input);
   const id=original?.id??randomUUID(), demo=original?.demo_id??randomUUID();
   const wire={id,demo_id:demo,version_no:original?.version_no??1,duration_seconds:duration,
     instructions_blocks:input.instructions_blocks ?? blocks('Har bir savolga bitta javobni tanlang.'),
@@ -66,7 +87,8 @@ function buildDraft(state, staff, input, now, subjectId, original) {
   validatePilotFormulas(questions,wire.instructions_blocks);
   const positions=new Set();
   for (const q of questions) {
-    if (positions.has(q.position) || wire.grading_config.individual_enabled && q.individual_points == null) fail('INVALID_TEST_FILE',422);
+    if (positions.has(q.position)) invalidFile(q.position + '-savol: savol tartib raqami takrorlangan.');
+    if (wire.grading_config.individual_enabled && q.individual_points == null) invalidFile(q.position + '-savol: alohida ball (individual_points) ko‘rsatilmagan.');
     positions.add(q.position);
   }
   const record={wire,subjectId,teacherPersonId:staff.personId,questionIds:[]};

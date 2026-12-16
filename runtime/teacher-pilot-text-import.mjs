@@ -2,6 +2,7 @@
 // Legacy format (Nomi: + */- or A-D + Javob:) stays supported; anything else goes to v2.
 import { secondsFromHours, normalizeFileDuration } from '../packages/test-content/duration.mjs';
 import { parseTestTextV2, ordinaryPreview, invalidText } from '../packages/test-content/text-import-v2.mjs';
+import { checkTestFile } from './teacher-pilot-import.mjs';
 
 const labels = ['A', 'B', 'C', 'D'];
 function invalid(line, reason) {
@@ -125,6 +126,8 @@ export function parseTeacherTestTextAny(text, { subjectName = null, defaultSecon
     catch { invalidText(1, 'JSON tuzilishi xato. Faylni namunadagi shaklda yozing.'); }
     if (!file || typeof file !== 'object' || Array.isArray(file) || !Array.isArray(file.questions))
       invalidText(1, 'JSON faylda title va questions maydonlari bo‘lishi kerak.');
+    // Same checks as saving, so a broken question is named in the preview, not after "Saqlash".
+    checkTestFile(file);
     const defaulted = file.duration_seconds === undefined;
     if (defaulted) file = { ...file, duration_seconds: defaultSeconds };
     return { kind: 'ordinary', file, preview: ordinaryPreview(file, { subjectName, durationDefaulted: defaulted }) };
