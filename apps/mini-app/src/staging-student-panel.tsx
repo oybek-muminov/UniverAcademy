@@ -314,7 +314,10 @@ export default function StagingStudentPanel({port,person,onAuthLost,onJoined,ord
   useEffect(() => {
     if (!Object.keys(pendingWritten).length) return;
     const timer = setTimeout(flushWritten, 1500);
-    return () => clearTimeout(timer);
+    // Closing or hiding the Mini App would drop the last seconds of typing: save them at once.
+    const hidden = () => { if (document.visibilityState === 'hidden') flushWritten(); };
+    document.addEventListener('visibilitychange', hidden); window.addEventListener('pagehide', flushWritten);
+    return () => { clearTimeout(timer); document.removeEventListener('visibilitychange', hidden); window.removeEventListener('pagehide', flushWritten); };
   },[pendingWritten]);
   if (attempt) {
     const locked = busy || needsRead || timeIsUp;

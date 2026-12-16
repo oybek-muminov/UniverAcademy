@@ -42,6 +42,7 @@ test('native migration can be withdrawn and restored without losing canonical sc
   await call(student,'submitAttempt',{attemptId:attempt.id});
   const before=await call(teacher,'dashboard');
   assert.equal(before.results[0].percentage,'100.00');
+  assert.equal(before.results[0].ended,'submitted');
   await migration('down');
   assert.equal((await db.query("SELECT has_schema_privilege('ua_cabinet_stage','ua_cabinet_retained','usage') ok")).rows[0].ok,false);
   assert.equal((await db.query("SELECT count(*) n FROM ua_private.ordinary_results")).rows[0].n,'1');
@@ -55,5 +56,6 @@ test('native migration can be withdrawn and restored without losing canonical sc
   await delay(Math.max(0,Date.parse(late.deadlineAt)-Date.now())+25);
   const scores=(await call(teacher,'dashboard')).results;
   assert.equal(scores.find(s=>s.attemptId===late.id).percentage,'0.00');
+  assert.equal(scores.find(s=>s.attemptId===late.id).ended,'expired');
   assert.equal((await db.query('SELECT count(*) n FROM ua_private.ordinary_results WHERE attempt_id=$1',[late.id])).rows[0].n,'1');
 });

@@ -15,6 +15,12 @@
    "sha256": "e89b273b0ba62daa0fa1b40f77a733dfc0942db6288e97bf1c49f241215b62f6"
   },
   {
+   "path": "apps/mini-app/src/staging-student-panel.tsx",
+   "previous_sha256": "569bfcc02d2aa87941f22296d017016f4469ae5d7175736fe3a6cf2648161d67",
+   "bytes": 35203,
+   "sha256": "5236c9edf56bf1fc34f401e639bd02814d0655575e41f1de263b01bc8ad56307"
+  },
+  {
    "path": "apps/mini-app/src/student-app.tsx",
    "previous_sha256": "1d75b029a22bd09755215343fe4f6b759f45c1c19a8a9112d15810766ad09256",
    "bytes": 19867,
@@ -29,8 +35,8 @@
   {
    "path": "apps/mini-app/teacher-entrance/staff-transport.mjs",
    "previous_sha256": "aa80086c372764d02b66001f6101082ad91f62f24cf2e53ba15925711dfacddd",
-   "bytes": 8056,
-   "sha256": "493bb4b04af7e77002618acb17a01bb1d080f64ad650dd6cdcf365f0a46ec62f"
+   "bytes": 8868,
+   "sha256": "548de3c1d63cdf143fb67ac5edd8a41c3d3949cf51c864b3c74e43e6f674ea96"
   },
   {
    "path": "apps/mini-app/teacher-entrance/staff-views.mjs",
@@ -71,14 +77,14 @@
   {
    "path": "apps/teacher-web/src/workspace.html",
    "previous_sha256": "57412c3faf9940e3529a425bd46c5301f2dce6432fb9da6e7ed426b90b882bee",
-   "bytes": 16565,
-   "sha256": "1dd17e09df9e4344f11fdd191650cb013557c34b4cf84ac6294c2d93daf77983"
+   "bytes": 16591,
+   "sha256": "3b4a16bb4c57b278cb86c234b4ebc16c0d3dfb674e5580999f487c2726ade5e0"
   },
   {
    "path": "apps/teacher-web/src/workspace.mjs",
    "previous_sha256": "5a76645a3c83790c9991f032b4225a2a29d895a1584cf7944a5c6fa0d99be09a",
-   "bytes": 49327,
-   "sha256": "a570ee8152ba22a3531f487543c9e6e2b2ad0b6196f6f2e919f4e1d37b4b9792"
+   "bytes": 49636,
+   "sha256": "3086cdb3dbc99db91c1f3cdbee878061257c666db003c341969d5e27be4d64c5"
   },
   {
    "path": "runtime/teacher-local-pilot.mjs",
@@ -101,8 +107,8 @@
   {
    "path": "runtime/teacher-staging-dashboard.mjs",
    "previous_sha256": "1d3ab9cc964cf0e6686ab35fbe1acfaa4f050c3fabfdb2b90ddbed53987501e2",
-   "bytes": 18180,
-   "sha256": "cd7afc35e4ba480c0bb9775192ca2bce22244b115cbef9bf00b42972ab59314b"
+   "bytes": 18268,
+   "sha256": "50566dac3caf9ac190b0b0d05ee771e6b6a9f212a06350da7dcb3a1ca307cb45"
   },
   {
    "path": "runtime/teacher-staging-store.mjs",
@@ -145,6 +151,12 @@
    "previous_sha256": "93a85f230812ed6f95ebd57e77fc0c155bbed1de829ae9e7a8e16f6ce4e3e845",
    "bytes": 6453,
    "sha256": "fa653e62e526a0d1ac234fa974c99015bd11ddc5942610146e34042e6ac4a1b4"
+  },
+  {
+   "path": "tests/teacher-staging-pilot/staff-browser.test.mjs",
+   "previous_sha256": "1796f973cbb568325472e8ad056750eee21a31ca8af172637e718844cfd12dc1",
+   "bytes": 39501,
+   "sha256": "104aa25c41187d418df718963d1ca7feb2464792535c319f553db2385ca55b76"
   },
   {
    "path": "tools/generate-account-deletion-pins.mjs",

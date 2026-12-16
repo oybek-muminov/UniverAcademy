@@ -114,6 +114,29 @@ test('yozma javob maydondan chiqmasdan ham yozish to‘xtagach o‘zi saqlanadi 
   await until(()=>text().includes('Saqlandi'));
 });
 
+test('Mini App yashirilsa yoki yopilsa yozilgan javob 1,5 soniyani kutmasdan darhol saqlanadi',async t=>{
+  const u=n=>'00000000-0000-4000-8000-'+String(n).padStart(12,'0');
+  const written={format:'mixed-v1',id:u(1),status:'in_progress',deadlineAt:new Date(FUTURE).toISOString(),serverNow:FUTURE-3600000,questionCount:1,instructions:[],
+    questions:[{id:u(2),position:1,prompt_blocks:[{type:'text',markdown:'Tezlikni toping.'}],type:'written',version:1,
+      parts:[{id:u(3),label:'a',prompt_blocks:[{type:'text',markdown:'Javob'}],fields:[{id:u(4),label:'Javob',unit:'m/s',mode:'number'}]}]}],answers:[]};
+  const saved=[];
+  mount(t,{saveAnswer:body=>{saved.push(body);return Response.json({data:{format:'mixed-v1',question_id:body.questionId,item_id:body.itemId,
+    revision:body.expectedRevision+1,written_values:body.writtenValues}});}},{attempt:()=>written,mixed:true});
+  await click('Testni boshlash');await click('Boshlash');
+  const input=await until(()=>document.querySelector('.exam-card input[type=text]'));
+  input.focus();
+  Object.getOwnPropertyDescriptor(dom.window.HTMLInputElement.prototype,'value').set.call(input,'72');
+  input.dispatchEvent(new dom.window.Event('input',{bubbles:true}));
+  await new Promise(r=>setTimeout(r,50));
+  assert.equal(saved.length,0);
+  Object.defineProperty(dom.window.document,'visibilityState',{configurable:true,get:()=>'hidden'});
+  t.after(()=>{delete dom.window.document.visibilityState;});
+  dom.window.document.dispatchEvent(new dom.window.Event('visibilitychange'));
+  await until(()=>saved.length===1,600);
+  assert.deepEqual(saved[0].writtenValues,[{field_id:u(4),value:'72'}]);
+  await new Promise(r=>setTimeout(r,1700));
+  assert.equal(saved.length,1,'taymer ikkinchi marta yubormaydi');
+});
 test('holat o‘zgargan xatoda (conflict) javob berish avval qayta o‘qilguncha qulflanadi',async t=>{
   let reads=0;
   const {seen}=mount(t,{saveAnswer:()=>Response.json({error:{code:'REVISION_CONFLICT',request_id:'r'}},{status:409}),
