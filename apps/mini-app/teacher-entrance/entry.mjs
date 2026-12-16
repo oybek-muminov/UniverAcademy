@@ -89,20 +89,33 @@ function EmailCodeEntrance() {
   const clerk = useClerk();
   const ticketTried = useRef(false);
   const ticket = useRef((() => { try { const fromQuery = new URLSearchParams(location.search).get('ticket'); if (fromQuery) return fromQuery; const m = location.hash.match(/(?:^#|&)ticket=([^&]+)/); return m ? decodeURIComponent(m[1]) : null; } catch { return null; } })()).current;
+  const [ticketBusy, setTicketBusy] = useState(Boolean(ticket));
+  const signingOut = useRef(false);
   useEffect(() => {
-    if (!ticket || ticketTried.current || !isLoaded || isSignedIn || typeof signIn?.create !== 'function') return;
+    if (!ticket || ticketTried.current || !isLoaded) return;
+    // The ticket is single-use: drop it from the address bar before anything else.
+    history.replaceState(null, '', location.pathname);
+    const failed = () => { ticketTried.current = true; setNotice('Havola bilan kirish bo‘lmadi. Email bilan kiring.'); setTicketBusy(false); };
+    // A ticket names its own account: whoever was signed in on this browser is signed out first.
+    // The effect runs again once signed out, with the fresh signIn object.
+    if (isSignedIn || clerk.session) {
+      if (!signingOut.current) { signingOut.current = true; clerk.signOut(() => {}).catch(failed); }
+      return;
+    }
     ticketTried.current = true;
     void (async () => {
       try {
-        if (clerk.session) await clerk.signOut(() => {});
-        const attempt = await signIn.create({ strategy: 'ticket', ticket });
-        if (attempt?.status !== 'complete' || !attempt.createdSessionId) throw new Error('ticket not accepted');
-        await clerk.setActive({ session: attempt.createdSessionId });
-      } catch { setNotice('Havola bilan kirish bo‘lmadi. Email bilan kiring.'); }
-      finally { history.replaceState(null, '', location.pathname); }
+        if (typeof signIn?.ticket !== 'function' || typeof signIn.finalize !== 'function') throw new Error('ticket sign-in unavailable');
+        // Future API: methods resolve to { error } and the outcome lives on signIn itself.
+        const { error } = await signIn.ticket({ ticket });
+        if (error || signIn.status !== 'complete') throw new Error('ticket not accepted');
+        const done = await signIn.finalize({ navigate: () => {} });
+        if (done.error) throw new Error('ticket not finalized');
+        setTicketBusy(false);
+      } catch { failed(); }
     })();
   }, [ticket, isLoaded, isSignedIn, signIn, clerk]);
-  if (!isLoaded) return heading(message('Kirish oynasi tayyorlanmoqda…'));
+  if (!isLoaded || ticketBusy) return heading(message(ticketBusy ? 'Kabinetga kirilmoqda…' : 'Kirish oynasi tayyorlanmoqda…'));
   if (isSignedIn && session?.status === 'active' && !session.currentTask && session.user?.id &&
       (import.meta.env.VITE_USTOZ_CABINET_WRITE_ENABLED === 'true' ||
         destination.role === 'teacher' && import.meta.env.VITE_USTOZ_CABINET_READ_ENABLED === 'true')) {

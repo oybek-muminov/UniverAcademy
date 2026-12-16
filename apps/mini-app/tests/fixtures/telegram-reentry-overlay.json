@@ -3,6 +3,11 @@
  "base_commit": "bc850ea4a578191dc8c9e3826e10c14207b8ac2e",
  "files": [
   {
+   "path": "api/index.mjs",
+   "previous_sha256": "bed26971217e9c899fca78f540daddcf35254433d1dacd782a4483efc48bad14",
+   "removed": true
+  },
+  {
    "path": "apps/mini-app/src/owner-port.ts",
    "previous_sha256": "5b8d4f2b2b5d41c7ac914212b692870dbc9c9840f5f4563e3a3e2256d158dd2d",
    "bytes": 16565,
@@ -17,20 +22,26 @@
   {
    "path": "apps/mini-app/src/staging-student-panel.tsx",
    "previous_sha256": "569bfcc02d2aa87941f22296d017016f4469ae5d7175736fe3a6cf2648161d67",
-   "bytes": 35203,
-   "sha256": "5236c9edf56bf1fc34f401e639bd02814d0655575e41f1de263b01bc8ad56307"
+   "bytes": 35524,
+   "sha256": "c88e2a20fd5bd0827c4b59db79fdfd8ffc97af3955ee8846d6a037c153c16a6c"
   },
   {
    "path": "apps/mini-app/src/student-app.tsx",
    "previous_sha256": "1d75b029a22bd09755215343fe4f6b759f45c1c19a8a9112d15810766ad09256",
-   "bytes": 19867,
-   "sha256": "684bf165662721bd5d9bbc0a736d0dfb0336c3e40867ecc10154fe3859796c71"
+   "bytes": 19931,
+   "sha256": "0d444098f3be94a497d774910f5d9a8cd214fa9465fd29c075ca87748bca3208"
   },
   {
    "path": "apps/mini-app/src/telegram-quick-register-entry.tsx",
    "previous_sha256": "3b16c6581167c1af80d9f1d09b76e9c2a74e17a5f526089ac395a8d8bc25b0fb",
-   "bytes": 10681,
-   "sha256": "2529de09b21ce90bf9b48df674bcbf9e0c03d6838eb45388c7677be12206f1d4"
+   "bytes": 11278,
+   "sha256": "4ecf432a2ae7655a13bf29b5ef621c36c26315891412a94147359a37c57b575f"
+  },
+  {
+   "path": "apps/mini-app/teacher-entrance/entry.mjs",
+   "previous_sha256": "50db6443f0275763dca13f65ba699d2583ecddd033b2efdad1f2567dcdcc4a8f",
+   "bytes": 12306,
+   "sha256": "01aaf54cb25dbbcbd5b8062dd4957d2c5ae4d484b42fa90b565d91b69653a9c7"
   },
   {
    "path": "apps/mini-app/teacher-entrance/staff-transport.mjs",
@@ -83,8 +94,14 @@
   {
    "path": "apps/teacher-web/src/workspace.mjs",
    "previous_sha256": "5a76645a3c83790c9991f032b4225a2a29d895a1584cf7944a5c6fa0d99be09a",
-   "bytes": 50508,
-   "sha256": "072a0c5187a747eb054c6ab95cdbf9fa8c41fd70f0d0637d6175e7ecfbe32dfb"
+   "bytes": 50774,
+   "sha256": "fdb19cb49da266b2bf0fb91f63a267883aed5444507b04698b3496d40847c217"
+  },
+  {
+   "path": "docs/teacher-staging-pilot.md",
+   "previous_sha256": "e1f050d79d81b47f7d1f32ed2efdd2df444b437cfb87cfd8998e438c05f91ed3",
+   "bytes": 15158,
+   "sha256": "bb3b5af6e9c2adc8b973a436a5334e35dd72332fa662b8f708481e4a2d8137c6"
   },
   {
    "path": "runtime/teacher-assignment-schedule.mjs",
@@ -159,10 +176,16 @@
    "sha256": "8488f188ff66f4262771fb5158cf23f4cc95baa2e6c26725e05046d34630a376"
   },
   {
+   "path": "tests/teacher-local-pilot/browser.py",
+   "previous_sha256": "dfa7cdcc6a3a9e1c51cc7f0460001854464e8032070288e072fbc7ba1c1e156b",
+   "bytes": 10549,
+   "sha256": "1665cbcea88850b1da428725a3aa044572d8f60755b3df1c1f4bfda21e3902a9"
+  },
+  {
    "path": "tests/teacher-local-pilot/dom.mjs",
    "previous_sha256": "1b829ff6778a2a0376be8b0981087a9c3b6b9eb7f00879d6e4bef8fbd8c78541",
-   "bytes": 16688,
-   "sha256": "112e8241488749b3f5a5d783d3be3b510e2a650531b3d305d1296a55a479bf78"
+   "bytes": 16724,
+   "sha256": "464fffb4d3563b6bd78a551a2a3432e5b0a342dfbc31260b23149b3770943eed"
   },
   {
    "path": "tests/teacher-local-pilot/http.test.mjs",
@@ -183,10 +206,21 @@
    "sha256": "02d3d436c71b64fc5a20fcf7fb603f7c4a1f8150b5ecd99deb79907d588afd78"
   },
   {
+   "path": "tests/vercel-node/adapter.test.mjs",
+   "previous_sha256": "a3c38ef203b6fdd39ae9cbdcebecd1dc5bf20744b9104d4f0cd075819a3d9629",
+   "bytes": 10523,
+   "sha256": "c81e78b13c1e484c7819028c75e77f921c7e467569665c0581b5aaeb9eb5a500"
+  },
+  {
    "path": "tools/generate-account-deletion-pins.mjs",
    "previous_sha256": "1bd7040305629378d433c144d584ec5f94801ede4ad606ead453cf36555f9d62",
    "bytes": 9827,
    "sha256": "5c89e9022b0ff1aa257a7d810ab83ce477548f86dc5395c479ffaf2338107d57"
+  },
+  {
+   "path": "vercel.json",
+   "previous_sha256": "a26b2b7311f50d5e13c055178fc06aa383fce5d9a10eb1b51208d5b6429f08f4",
+   "removed": true
   }
  ]
 }

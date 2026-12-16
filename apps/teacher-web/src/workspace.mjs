@@ -187,6 +187,9 @@ function mountStudentPreview(el, render) {
   return {open, dismiss};
 }
 
+// Same shape the student sees: 6.0 / 7.0 (85.71%) -> 6 / 7 (86%).
+const scoreText = result => Number(result.earned) + ' / ' + Number(result.maximum);
+const percentText = result => Math.round(Number(result.percentage)) + '%';
 const tabs = ['new', 'drafts', 'published'];
 const matchingFormat='mixed-v1';
 const idPattern=/^[a-f0-9]{8}(?:-[a-f0-9]{4}){3}-[a-f0-9]{12}$/;
@@ -345,8 +348,9 @@ export function mountTeacherWorkspace(root, options) {
     retries.delete(fingerprint);
     try {
       const selection = complete?.(data) ?? {};
-      notice(typeof success === 'function' ? success(data) : success);
+      // The confirmation appears with the refreshed lists, not over the stale ones.
       await load(selection);
+      notice(typeof success === 'function' ? success(data) : success);
     } catch (error) {
       notice(typeof success === 'function' ? success(data) : success, error.message);
     } finally {
@@ -535,7 +539,7 @@ export function mountTeacherWorkspace(root, options) {
     el('home-results-empty').hidden = Boolean(latest.length);
     el('home-results').replaceChildren(...latest.map(result => {
       const li = node('li', result.studentName + ' · ' + result.title);
-      li.append(node('span', result.earned + ' / ' + result.maximum + ' (' + result.percentage + '%)'));
+      li.append(node('span', scoreText(result) + ' (' + percentText(result) + ')'));
       return li;
     }));
   }
@@ -569,7 +573,7 @@ export function mountTeacherWorkspace(root, options) {
     el('results-body').replaceChildren(...results.map(result => {
       const row = document.createElement('tr');
       const ended = {submitted:'Vaqtida topshirdi', expired:'Vaqti tugadi'}[result.ended] ?? '—';
-      for (const value of [result.studentName, result.title, result.earned + ' / ' + result.maximum, result.percentage + '%', ended]) {
+      for (const value of [result.studentName, result.title, scoreText(result), percentText(result), ended]) {
         row.append(node('td', value));
       }
       return row;

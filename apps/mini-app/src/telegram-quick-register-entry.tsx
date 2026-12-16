@@ -89,6 +89,13 @@ export function QuickTelegramEntry({config,scope,recoveryReturn=false}:{config:C
   if(state.phase==='channel_required')return <main className="shell"><ChannelRequiredCard/></main>;
   if(state.phase==='staff'&&state.cabinet)return <StaffBrowserEntry role={state.cabinet} ticket={state.staffTicket}/>;
   if(state.phase==='name'||state.phase==='registering'){
+    // Telegram Web runs the app inside a browser frame where the sign-in cookie is refused,
+    // so registration cannot finish there; say so before the name is typed.
+    const platform=readTelegramBridge(scope)?.platform;
+    if(platform==='weba'||platform==='webk'||platform==='web')return <main className="shell"><section className="card"><p className="eyebrow">UniverAcademy</p>
+      <h1>Telegram ilovasidan oching</h1>
+      <p>Ro‘yxatdan o‘tish brauzerdagi Telegram Web’da ishlamaydi. Botni telefoningizdagi yoki kompyuterdagi Telegram ilovasida oching.</p>
+    </section></main>;
     const busy=state.phase==='registering';
     return <main className="shell"><form className="card" onSubmit={event=>{event.preventDefault();void runtime.submit({firstName,lastName});}}>
       <p className="eyebrow">UniverAcademy</p>

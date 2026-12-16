@@ -1,6 +1,5 @@
 import {test} from "node:test";
 import assert from "node:assert/strict";
-import {readFileSync} from "node:fs";
 import {createVercelNodeFunction,createVercelNodeEntrypoint,publicEnvironmentOptions} from "../../runtime/vercel-node.mjs";
 import {createProductionStudentClient,STUDENT_CONTRACT_SHA256} from "../../packages/api-client/student-client.ts";
 import {firstTestFixture} from "../first-test/fixture.mjs";
@@ -66,16 +65,6 @@ test("warm entry caches only its configured handler and sanitizes bad/missing en
   assert.deepEqual(publicEnvironmentOptions({UA_API_ORIGIN:apiOrigin,UA_ALLOWED_ORIGINS:JSON.stringify([uiOrigin])}),options);
   for(const value of ["not-json","null",'"*"','["https://*.vercel.app"]'])
     assert.throws(()=>publicEnvironmentOptions({UA_API_ORIGIN:apiOrigin,UA_ALLOWED_ORIGINS:value}),e=>e.status===503);
-});
-
-test("default api module is the Web fetch export and fails503 until real server bindings are supplied; routing proposal has no SPA/API wildcard takeover",async t=>{
-  const before=[process.env.UA_API_ORIGIN,process.env.UA_ALLOWED_ORIGINS];
-  t.after(()=>{for(const [i,key]of ["UA_API_ORIGIN","UA_ALLOWED_ORIGINS"].entries()){if(before[i]===undefined)delete process.env[key];else process.env[key]=before[i];}});
-  process.env.UA_API_ORIGIN=apiOrigin;process.env.UA_ALLOWED_ORIGINS=JSON.stringify([uiOrigin]);
-  const entry=(await import("../../api/index.mjs")).default;assert.equal(typeof entry.fetch,"function");
-  assert.equal((await entry.fetch(request())).status,503);
-  const routing=JSON.parse(readFileSync(new URL("../../vercel.json",import.meta.url)));
-  assert.equal(routing.framework,null);assert.deepEqual(routing.rewrites,[{source:"/api/v1/:path*",destination:"/api/index"}]);
 });
 
 test("existing production handler over Vercel fetch keeps Teacher/Admin/student flow, raw Unicode, CAS, deadline, wire and one-device behavior",async t=>{

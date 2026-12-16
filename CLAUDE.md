@@ -17,8 +17,7 @@ Milliy sertifikat/DTM uchun online test platformasi. Hozir faqat **PILOT**: 30 o
 | Yo'l | Vazifa |
 |---|---|
 | `supabase/functions/univeracademy-api/` | Backend biznes mantiq (yagona API egasi), saqlash portlari |
-| `runtime/` | Server/hosting adapterlari (`cloudflare-worker.mjs`, `teacher-pilot-import.mjs`, ...) |
-| `api/`, `vercel.json` | Eski Vercel adapteri (production — Cloudflare) |
+| `runtime/` | Server/hosting adapterlari (`cloudflare-worker.mjs`, `teacher-pilot-import.mjs`, ...). `vercel-node.mjs` — nomi eski, lekin jonli Cloudflare API shu orqali ishlaydi, o'chirilmaydi |
 | `apps/mini-app/` | O'quvchi Mini App (React 19 + Vite + Clerk) → Worker `univeracademy-mini` (`wrangler.jsonc`) |
 | `apps/teacher-web/` | Ustoz kabineti; `ustoz-pages/` — Cloudflare Pages build (`TeacherCabinetGateway` binding) |
 | `apps/telegram-bot/` | Bot Worker `univeracademy-bot` + Durable Object (`LoginMessageLifecycleObject`, `keep_vars: true`) |
@@ -39,6 +38,7 @@ Node 24.x kerak (`>=24 <25`); Python 3 faqat kontrakt generatsiyasi uchun. Har i
 - `test` — faqat lokal backend oqimi (`tests/local-content-pilot.test.mjs`); boshqa guruhlar: `test:storage-auth`, `test:persistent-http`, `test:first-test`, `test:enrollment-staff`, `test:production-client`, `test:vercel-node`, `test:clerk-auth`, `test:teacher-pilot`, `test:teacher-pilot-dom`
 - `setup:validator` — validator tooling o'rnatish (ba'zi testlardan oldin kerak)
 - `generate:staff-schema`, `generate:staff-types` — staff kontrakt/turlarni qayta generatsiya
+- `node tools/pin-changes.mjs [--write]` — himoyalangan (pin qilingan) fayl o'zgarganda nazorat yozuvini (oxirgi overlay + uning hash'i) yangilaydi; `--write` siz faqat ko'rsatadi, `--write` bilan barcha pin tekshiruvlarini ishga tushiradi va yiqilsa qaytaradi
 - `start` — `CONFIG_REQUIRED` holatida qoladi (server konfiguratsiyasi bo'lmasa); `start:teacher-pilot` — ustoz kabinetini lokal sinash (`docs/teacher-local-pilot.md`)
 
 **Mini App** (`npm --prefix apps/mini-app run ...`): `dev`, `check`, `test`, `build` (avval `verify-backend-targets.mjs`, keyin `tsc` + `vite build`). Brauzer testlari: `test:production-build`, `test:clerk-*-browser`.

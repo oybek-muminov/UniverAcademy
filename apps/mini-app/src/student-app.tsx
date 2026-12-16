@@ -134,7 +134,7 @@ function StudentCabinet({ studentFlow: flow, state: s, mode, onEnter, onLogout, 
     </form>}
 
     {s.screen === 'exams' && (pilot && s.student && (s.student.activeGroupId || readStagingInvite()) ?
-      <Suspense fallback={ordinaryExams()}><StagingStudentPanel key={s.student.person} port={pilot} person={s.student.person} onSummary={setSummary}
+      <Suspense fallback={<section className="card"><p role="status">Testlar yuklanmoqda…</p></section>}><StagingStudentPanel key={s.student.person} port={pilot} person={s.student.person} onSummary={setSummary}
         takeEntryDashboard={() => flow.port.takeEntryDashboard?.(s.exams, s.student!.person)}
         ordinaryExams={ordinaryExams} onJoined={()=>flow.enter()} onAuthLost={()=>flow.fail(new StudentFailure('auth','FRESH_LAUNCH_REQUIRED'))}/>
       </Suspense> : ordinaryExams())}

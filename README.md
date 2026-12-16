@@ -48,7 +48,7 @@ O‘qituvchi kabinetini bir guruhda tekshirish, Supabase orqali rol tayinlash va
 
 Mini App build sozlamalari: [production.env.example](apps/mini-app/production.env.example). Originlar, Clerk va Telegram sozlamalari haqiqiy muhit uchun alohida tasdiqlanadi. Maxfiy qiymatlar repoga yozilmaydi.
 
-`wrangler.api.jsonc`, bot konfiguratsiyasi va `vercel.json` hosting adapterlariga tegishli. API, baza, binding va Mini App hosting sozlamalarini tugatmasdan deploy qilinmaydi. Lokal test yoki build muvaffaqiyati ishlayotgan production integratsiyasini anglatmaydi. `npm start` zarur server konfiguratsiyasi berilmaguncha `CONFIG_REQUIRED` holatida qoladi.
+`wrangler.api.jsonc` va bot konfiguratsiyasi hosting adapterlariga tegishli. API, baza, binding va Mini App hosting sozlamalarini tugatmasdan deploy qilinmaydi. Lokal test yoki build muvaffaqiyati ishlayotgan production integratsiyasini anglatmaydi. `npm start` zarur server konfiguratsiyasi berilmaguncha `CONFIG_REQUIRED` holatida qoladi.
 
 ## UniverAcademy ID
 

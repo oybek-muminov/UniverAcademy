@@ -229,7 +229,7 @@ test('teacher authors, previews, publishes, invites and reads an ordinary score 
   el('refresh-results').click();
   await until(() => el('results-body').rows.length === 1, 'teacher score');
   assert.deepEqual([...el('results-body').rows[0].cells].slice(2).map(cell => cell.textContent),
-    [score.earned + ' / ' + score.maximum, score.percentage + '%']);
+    [Number(score.earned) + ' / ' + Number(score.maximum), Math.round(Number(score.percentage)) + '%']);
   assert.equal(Number(score.percentage), 100);
   assert.equal(el('home-stats').lastElementChild.textContent, '100%O‘rtacha natija');
 
