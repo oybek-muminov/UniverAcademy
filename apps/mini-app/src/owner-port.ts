@@ -106,13 +106,14 @@ export function createOwnerPort(options: OwnerPortOptions) {
   });
   // Keep only this connection's last authorized membership hint. It can avoid
   // a pilot discovery request, and cannot authorize any group read or write.
-  let ungroupedPerson:string|null = null;
+  let ungroupedPerson:string|null = null, groupedPerson:string|null = null;
   // This response belongs only to the list load which needed the group fallback.
   // A delayed first render reads the server again, as do all explicit group refreshes.
   let entryDashboard: (EntryGroupDashboard & {exams:Exam[]; sessionVersion:number}) | undefined;
   function projectProfile(profile:StudentSchema['Profile']) {
     entryDashboard = undefined;
     ungroupedPerson = transport.person() === profile.person_id && profile.active_group_id === null ? profile.person_id : null;
+    groupedPerson = transport.person() === profile.person_id && profile.active_group_id !== null ? profile.person_id : null;
     // Only the authenticated app profile selects a landing page. Ustoz authorizes independently.
     const staffCabinet = options.mode === 'production' && transport.person() === profile.person_id && profile.registration_complete
       ? staffPriority.find(role => profile.roles.includes(role)) : undefined;
@@ -141,18 +142,25 @@ export function createOwnerPort(options: OwnerPortOptions) {
       entryDashboard = undefined;
       const person = transport.person();
       const sessionVersion = transport.sessionVersion();
+      // A grouped student's panel needs the dashboard as well: read it alongside the list, not after it.
+      const early = stagingPilot && person && groupedPerson === person
+        ? stagingPilot(person).dashboard().then(dashboard => ({dashboard, receivedAt:performance.now()})) : undefined;
+      early?.catch(() => {}); // On failure the panel reads the dashboard itself.
       try {
-        return await transport.withAccess(async access => (await call(client => client.exams(access))).data
+        const exams = await transport.withAccess(async access => (await call(client => client.exams(access))).data
           .map(meta => mapper.exam(meta, context(meta.assignment_id, meta))));
+        const ready = await early?.catch(() => undefined);
+        if (ready) entryDashboard = {exams, ...ready, sessionVersion};
+        return exams;
       } catch (error) {
         // Registration-only deployments can lack GET /exams. A signed-in pilot
         // participant or invitee can still reach the separate group panel.
         if (!stagingPilot || !person || !(error instanceof StudentFailure) || error.kind !== 'missing' || error.code !== 'NOT_FOUND') throw error;
         if (ungroupedPerson === person && !readStagingInvite()) throw error;
-        const dashboard = await stagingPilot(person).dashboard();
+        const {dashboard, receivedAt} = await (early ?? stagingPilot(person).dashboard().then(dashboard => ({dashboard, receivedAt:performance.now()})));
         if (dashboard.group?.status === 'active' || readStagingInvite()) {
           const exams:Exam[] = [];
-          entryDashboard = {exams, dashboard, sessionVersion, receivedAt:performance.now()};
+          entryDashboard = {exams, dashboard, sessionVersion, receivedAt};
           return exams;
         }
         throw error;

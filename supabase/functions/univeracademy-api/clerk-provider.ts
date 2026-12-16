@@ -128,11 +128,17 @@ export function createClerkProviderAdapter(input: ClerkProviderSettings, binding
     if (!stamp(at)) throw unavailable();
     const denied = () => ({ ...identity, status: "revoked", accountEnabled: false, expiresAt: 0 });
     try {
-      const session = await bounded(signal => bindings.getSession(identity.sessionId, { signal }), c.timeoutMs, true,options?.signal);
+      // Both reads start together to save one provider round trip; the session verdict is still decided first.
+      const [sessionRead, userRead] = await Promise.allSettled([
+        bounded(signal => bindings.getSession(identity.sessionId, { signal }), c.timeoutMs, true,options?.signal),
+        bounded(signal => bindings.getUser(identity.userId, { signal }), c.timeoutMs, true,options?.signal)]);
+      if (sessionRead.status === "rejected") throw sessionRead.reason;
+      const session = sessionRead.value;
       if (!object(session) || !id(session.id, "sess") || !id(session.userId, "user") || typeof session.status !== "string" ||
           !stamp(session.expireAt) || !stamp(session.abandonAt) || !Object.hasOwn(session, "actor")) throw unavailable();
       if (session.id !== identity.sessionId || session.userId !== identity.userId || session.status !== "active" || session.actor !== null) return denied();
-      const user = await bounded(signal => bindings.getUser(identity.userId, { signal }), c.timeoutMs, true,options?.signal);
+      if (userRead.status === "rejected") throw userRead.reason;
+      const user = userRead.value;
       const now = clock(); if (now < at) throw unavailable();
       // Revalidate both returned models after the final await and clock read.
       // A mutable SDK model must not retain an earlier active-state decision.

@@ -43,14 +43,15 @@ test('Clerk admission selects the current highest staff role without fetching st
   const owner = {...profile, roles: ['student','admin','teacher','owner']};
   for (const [loginProfile, current, expected] of [[profile, teacher, 'teacher'], [teacher, profile, undefined],
     [owner, admin, 'admin'], [admin, owner, 'owner']]) {
-    const c = await student(() => ok([]), () => assert.fail('Unexpected student pilot lookup'), true, current, loginProfile);
+    const c = await student(() => ok([]), () => expected ? assert.fail('Unexpected student pilot lookup') : ok({...dashboard, group}), true, current, loginProfile);
     const runtime = createSignInController({context:'browser', provider:{current:async () => ({proof:'fixture'})},
       authorize:async () => ({person:c.auth.person(), port:c.port})});
     await runtime.continueSession();
     const entry = runtime.snapshot();
     assert.equal(entry.step, 'ready');
     assert.equal(entry.flow.snapshot().student.staffCabinet, expected);
-    assert.deepEqual(c.paths, expected ? ['/auth/clerk','/me'] : ['/auth/clerk','/me','/exams']);
+    // A grouped student also reads the group panel alongside the exam list.
+    assert.deepEqual(c.paths.toSorted(), expected ? ['/auth/clerk','/me'] : ['/auth/clerk','/exams','/me','/student/pilot/dashboard']);
   }
 });
 
@@ -107,7 +108,7 @@ test('grouped entry hands its authorized dashboard to one matching list render; 
   assert.equal(entry.receivedAt, now);
   assert.equal(entry.dashboard.group.name, 'Fizika 1');
   assert.equal(c.port.takeEntryDashboard(exams, person), undefined);
-  assert.deepEqual(c.paths, ['/auth/clerk','/me','/exams','/student/pilot/dashboard']);
+  assert.deepEqual(c.paths.toSorted(), ['/auth/clerk','/exams','/me','/student/pilot/dashboard']);
   assert.equal((await c.port.stagingPilot(person).dashboard()).group.name, 'Fizika 2');
 
   const delayed = await c.port.exams();
@@ -129,4 +130,31 @@ test('an optional pilot route failure does not reset the unrelated ordinary app 
   await assert.rejects(c.port.stagingPilot(profile.person_id).dashboard(),{kind:'forbidden'});
   assert.equal(c.auth.person(),profile.person_id);
   assert.equal((await c.port.exams()).length,1);
+});
+
+test('a grouped student reads the dashboard alongside the exam list and hands it to the list render', async () => {
+  const source = packet.cases.examOpen.data;
+  let releaseExams, dashboardStarted = false;
+  const examsGate = new Promise(resolve => { releaseExams = resolve; });
+  const c = await student(async () => { await examsGate; return ok([source]); },
+    () => { dashboardStarted = true; return ok({...dashboard, group}); });
+  await c.port.profile();
+  const pending = c.port.exams();
+  await new Promise(resolve => setTimeout(resolve, 10));
+  assert.equal(dashboardStarted, true, 'dashboard must not wait for the exam list');
+  releaseExams();
+  const exams = await pending;
+  assert.equal(exams[0].id, source.assignment_id);
+  assert.equal(c.port.takeEntryDashboard(exams, profile.person_id).dashboard.group.name, 'Fizika');
+
+  const failed = await student(() => ok([source]), () => failure(500, 'INTERNAL'));
+  await failed.port.profile();
+  const list = await failed.port.exams();
+  assert.equal(list.length, 1, 'a failed early dashboard leaves the list intact');
+  assert.equal(failed.port.takeEntryDashboard(list, profile.person_id), undefined);
+
+  const ungrouped = await student(() => ok([source]), () => assert.fail('No group, no early dashboard'), true, {...profile, active_group_id:null});
+  await ungrouped.port.profile();
+  await ungrouped.port.exams();
+  assert.deepEqual(ungrouped.paths, ['/auth/clerk','/me','/exams']);
 });
