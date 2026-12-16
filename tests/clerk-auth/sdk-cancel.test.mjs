@@ -29,13 +29,12 @@ test("SDK-CANCEL-1: caller abort reaches active transport before close and remov
   held.resolve(json(rawSession()));
 });
 
-test("100ms provider deadline cancels3000ms SDK read, without user lookup or waiting for close",{timeout:10000},async t=>{
-  const entered=Promise.withResolvers(),held=Promise.withResolvers();let count=0;
-  const sdk=await bindings(t,request=>{count++;entered.resolve(request);return held.promise;});
+test("100ms provider deadline cancels both parallel 3000ms SDK reads without waiting for close",{timeout:10000},async t=>{
+  const held=Promise.withResolvers(),requests=[];
+  const sdk=await bindings(t,request=>{requests.push(request);return held.promise;});
   const adapter=createClerkProviderAdapter(config(),sdk);
-  const denied=assert.rejects(adapter.liveness({issuer,userId:uid,sessionId:sid},at),unavailable);
-  const request=await entered.promise;await denied;await turn();
-  assert.equal(request.signal.aborted,true);assert.equal(count,1);held.resolve(json(rawSession()));
+  await assert.rejects(adapter.liveness({issuer,userId:uid,sessionId:sid},at),unavailable);await turn();
+  assert.equal(requests.length,2);for(const request of requests)assert.equal(request.signal.aborted,true);held.resolve(json(rawSession()));
 });
 
 test("SDK own3000ms deadline aborts active transport before close",{timeout:10000},async t=>{
@@ -120,7 +119,7 @@ test("HTTP timeout and late active reply cannot create or replace profiles/proof
   const adapter=createClerkProviderAdapter(config(fixtureIssuer),{...sdk,now:()=>f.store.time});Object.assign(f.deps,adapter);f.resetHandler();
   const first=await f.exchange(await f.sign());assert.equal(first.status,200);const before=f.snapshot(),beforeReads=userReads;
   stall=true;const result=f.exchange(await f.sign()),request=await entered.promise;
-  assert.equal((await result).status,503);assert.equal(request.signal.aborted,true);assert.deepEqual(f.store.state,before);assert.equal(userReads,beforeReads);
+  assert.equal((await result).status,503);assert.equal(request.signal.aborted,true);assert.deepEqual(f.store.state,before);assert.equal(userReads,beforeReads+1); // user read runs alongside the stalled session read
   held.resolve(new Response(new ReadableStream({start(c){c.enqueue(new TextEncoder().encode(JSON.stringify(rawSession(users.student,sids.first))));},cancel(){lateCancelled.resolve();}}),{headers:{"content-type":"application/json"}}));
   await lateCancelled.promise;await turn();assert.deepEqual(f.store.state,before);
   stall=false;assert.equal((await f.client.me(first.json.data.access_token)).data.person_id,first.json.data.profile.person_id);

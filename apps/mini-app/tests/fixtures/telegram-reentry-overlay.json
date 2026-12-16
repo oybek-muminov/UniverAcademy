@@ -3,6 +3,12 @@
  "base_commit": "bc850ea4a578191dc8c9e3826e10c14207b8ac2e",
  "files": [
   {
+   "path": "apps/mini-app/src/owner-port.ts",
+   "previous_sha256": "5b8d4f2b2b5d41c7ac914212b692870dbc9c9840f5f4563e3a3e2256d158dd2d",
+   "bytes": 16565,
+   "sha256": "4b025ac27ee8c15cfb2db9bd8ecd64e850328de86b48f0b86387b1f4f356cefe"
+  },
+  {
    "path": "apps/mini-app/src/staff-menu-handoff.ts",
    "previous_sha256": "440d3c459e0b004a5e6ebb1f09de603022e423346c123ecba91cd0a3c465eb9b",
    "bytes": 2827,
@@ -31,6 +37,12 @@
    "previous_sha256": "168baff5f93aed2d1a971546f105c0848eb13bbba1ee8848517831bc5928ae4d",
    "bytes": 10642,
    "sha256": "88dfec1e4c8e83054a6f3143fe283a23f2b059bb8496091f5403c26edc13b337"
+  },
+  {
+   "path": "apps/mini-app/tests/student-pilot-coexistence.test.mjs",
+   "previous_sha256": "d577654e5cbf153ed1f91d532746464a1a2d84eedac0ef4fef6e2b886f458cc3",
+   "bytes": 9458,
+   "sha256": "130003cb187d0c01c4c4c92a84af6ec23942d5923904a03bcc7a409ad045999c"
   },
   {
    "path": "apps/teacher-web/local-pilot/rich-editor.mjs",
@@ -85,6 +97,24 @@
    "previous_sha256": "dba9817f40ccc04c3d99c5e3e96f1d986301dbd9724d279e9622bd0779954839",
    "bytes": 46451,
    "sha256": "1cc0395f2a4f2c09b63b496ee1123a30d0603d4f06f0366ca7ff9c489015bcbc"
+  },
+  {
+   "path": "supabase/functions/univeracademy-api/clerk-provider.ts",
+   "previous_sha256": "3fdf646c74429f75f40c20c66805055227860643ba09d5501f9825b8eb769bd4",
+   "bytes": 10718,
+   "sha256": "438525efa4811914f1dbb7d8e3cba792fdee863f67c7f679c06ddee20e55d0c6"
+  },
+  {
+   "path": "tests/clerk-auth/provider-adapter.test.mjs",
+   "previous_sha256": "3877fa15c70e5288c22477f443492e3c099ecfc840e1fbfa5222650e0138a11b",
+   "bytes": 23211,
+   "sha256": "57034a0b8724dd15b29daddb1e6158e18e22aa799be6c4ed1232ec735f76571e"
+  },
+  {
+   "path": "tests/clerk-auth/sdk-cancel.test.mjs",
+   "previous_sha256": "0cd4918952b587929d0e4e446b5e1d7a4772ec039d7f401c23e34d99f5293c42",
+   "bytes": 10463,
+   "sha256": "8488f188ff66f4262771fb5158cf23f4cc95baa2e6c26725e05046d34630a376"
   },
   {
    "path": "tests/teacher-local-pilot/dom.mjs",

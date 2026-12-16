@@ -286,3 +286,17 @@ test("timing: an exchange body cannot select linking purpose or canonical accoun
     const reply = await f.f.exchange(token, body); assert.equal(reply.status, 422); assert.deepEqual(f.f.store.state, before);
   }
 });
+
+test("session and user reads start together; a denied session wins over any user read fault", async () => {
+  const f = await fixture(); let release; const gate = new Promise(resolve => { release = resolve; });
+  const getSession = f.bindings.getSession;
+  f.bindings.getSession = async (...args) => { await gate; return getSession(...args); };
+  const pending = f.live(); await new Promise(resolve => setTimeout(resolve, 0));
+  assert.equal(f.calls.users.length, 1, "getUser must start before getSession settles"); release();
+  assert.ok(await pending);
+  f.bindings.getSession = getSession; f.wire.session.status = "revoked";
+  for (const status of [404, 500]) {
+    f.bindings.getUser = async () => { throw Object.assign(Error("private-provider-message"), { status }); };
+    await assert.rejects(f.live(), fault(401));
+  }
+});
