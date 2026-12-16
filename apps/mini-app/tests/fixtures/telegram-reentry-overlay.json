@@ -17,20 +17,26 @@
   {
    "path": "apps/mini-app/src/staging-student-panel.tsx",
    "previous_sha256": "569bfcc02d2aa87941f22296d017016f4469ae5d7175736fe3a6cf2648161d67",
-   "bytes": 35203,
-   "sha256": "5236c9edf56bf1fc34f401e639bd02814d0655575e41f1de263b01bc8ad56307"
+   "bytes": 35524,
+   "sha256": "c88e2a20fd5bd0827c4b59db79fdfd8ffc97af3955ee8846d6a037c153c16a6c"
   },
   {
    "path": "apps/mini-app/src/student-app.tsx",
    "previous_sha256": "1d75b029a22bd09755215343fe4f6b759f45c1c19a8a9112d15810766ad09256",
-   "bytes": 19867,
-   "sha256": "684bf165662721bd5d9bbc0a736d0dfb0336c3e40867ecc10154fe3859796c71"
+   "bytes": 19931,
+   "sha256": "0d444098f3be94a497d774910f5d9a8cd214fa9465fd29c075ca87748bca3208"
   },
   {
    "path": "apps/mini-app/src/telegram-quick-register-entry.tsx",
    "previous_sha256": "3b16c6581167c1af80d9f1d09b76e9c2a74e17a5f526089ac395a8d8bc25b0fb",
-   "bytes": 10681,
-   "sha256": "2529de09b21ce90bf9b48df674bcbf9e0c03d6838eb45388c7677be12206f1d4"
+   "bytes": 11278,
+   "sha256": "4ecf432a2ae7655a13bf29b5ef621c36c26315891412a94147359a37c57b575f"
+  },
+  {
+   "path": "apps/mini-app/teacher-entrance/entry.mjs",
+   "previous_sha256": "50db6443f0275763dca13f65ba699d2583ecddd033b2efdad1f2567dcdcc4a8f",
+   "bytes": 12306,
+   "sha256": "01aaf54cb25dbbcbd5b8062dd4957d2c5ae4d484b42fa90b565d91b69653a9c7"
   },
   {
    "path": "apps/mini-app/teacher-entrance/staff-transport.mjs",
@@ -83,8 +89,8 @@
   {
    "path": "apps/teacher-web/src/workspace.mjs",
    "previous_sha256": "5a76645a3c83790c9991f032b4225a2a29d895a1584cf7944a5c6fa0d99be09a",
-   "bytes": 50508,
-   "sha256": "072a0c5187a747eb054c6ab95cdbf9fa8c41fd70f0d0637d6175e7ecfbe32dfb"
+   "bytes": 50774,
+   "sha256": "fdb19cb49da266b2bf0fb91f63a267883aed5444507b04698b3496d40847c217"
   },
   {
    "path": "runtime/teacher-assignment-schedule.mjs",
@@ -159,10 +165,16 @@
    "sha256": "8488f188ff66f4262771fb5158cf23f4cc95baa2e6c26725e05046d34630a376"
   },
   {
+   "path": "tests/teacher-local-pilot/browser.py",
+   "previous_sha256": "dfa7cdcc6a3a9e1c51cc7f0460001854464e8032070288e072fbc7ba1c1e156b",
+   "bytes": 10549,
+   "sha256": "1665cbcea88850b1da428725a3aa044572d8f60755b3df1c1f4bfda21e3902a9"
+  },
+  {
    "path": "tests/teacher-local-pilot/dom.mjs",
    "previous_sha256": "1b829ff6778a2a0376be8b0981087a9c3b6b9eb7f00879d6e4bef8fbd8c78541",
-   "bytes": 16688,
-   "sha256": "112e8241488749b3f5a5d783d3be3b510e2a650531b3d305d1296a55a479bf78"
+   "bytes": 16724,
+   "sha256": "464fffb4d3563b6bd78a551a2a3432e5b0a342dfbc31260b23149b3770943eed"
   },
   {
    "path": "tests/teacher-local-pilot/http.test.mjs",

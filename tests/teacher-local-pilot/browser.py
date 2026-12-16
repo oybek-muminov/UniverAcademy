@@ -197,7 +197,7 @@ def main():
         teacher.get_by_role('link', name='Natijalar', exact=True).click()
         teacher.locator('#refresh-results').click()
         expect(teacher.locator('#results-body tr')).to_have_count(2)
-        expect(teacher.locator('#results-body tr').filter(has_text=RICH_TITLE)).to_contain_text('100.00')
+        expect(teacher.locator('#results-body tr').filter(has_text=RICH_TITLE)).to_contain_text('100%')
         assert not outside_requests, outside_requests
         assert not script_errors, script_errors
         browser.close()

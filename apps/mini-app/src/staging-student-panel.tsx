@@ -88,6 +88,8 @@ const messages: Record<string,string> = {
   EXAM_ACCESS_REVOKED:'Bu testga kirish huquqingiz yopilgan.',
   NOT_FOUND:'Test topilmadi. Ro‘yxat qayta o‘qiladi.',
 };
+const testsLoading = <section className="card"><p role="status">Testlar yuklanmoqda…</p></section>;
+
 export default function StagingStudentPanel({port,person,onAuthLost,onJoined,ordinaryExams,takeEntryDashboard,onSummary}:{
   takeEntryDashboard?(): EntryGroupDashboard | undefined; onSummary?(summary:GroupSummary|null):void;
   port:StagingStudentPort;person:string;onAuthLost():void;onJoined():Promise<void>;ordinaryExams(groupAssignments?:ReadonlySet<string>):ReactNode;
@@ -100,6 +102,8 @@ export default function StagingStudentPanel({port,person,onAuthLost,onJoined,ord
   const [pendingWritten,setPendingWritten]=useState<Record<string,WrittenValue[]>>({});
   const [invite,setInvite] = useState(() => readStagingInvite()), [notice,setNotice] = useState(''), [busy,setBusy] = useState(false);
   const [previouslyGrouped,setPreviouslyGrouped] = useState(false);
+  // Until the first group answer arrives, "no tests" would be a false statement.
+  const [firstLoad,setFirstLoad] = useState(true);
   const [confirm,setConfirm] = useState(false), [needsRead,setNeedsRead] = useState(false);
   // Timer: server time at receipt plus local monotonic elapsed time; the phone's wall clock is not used.
   const [clock,setClock] = useState<{serverNow:number;receivedAt:number}|null>(null), [seconds,setSeconds] = useState<number|null>(null);
@@ -139,6 +143,7 @@ export default function StagingStudentPanel({port,person,onAuthLost,onJoined,ord
       if (mounted.current && !isTransient(asFailure(error).kind)) { setDashboard(null); setAttempt(null); setResult(null); setStartIntent(null); }
       throw error;
     }
+    finally { if (mounted.current) setFirstLoad(false); }
     if (!mounted.current) return;
     dashboardReceived.current = entry?.receivedAt ?? performance.now();
     setPreviouslyGrouped(next.group?.status === 'active');
@@ -423,7 +428,7 @@ export default function StagingStudentPanel({port,person,onAuthLost,onJoined,ord
       <button className="primary" disabled={busy} onClick={()=>void run(refresh)}>Kabinetga qaytish</button></section>;
   }
   const grouped = dashboard?.group?.status === 'active';
-  if (!grouped && !invite && !previouslyGrouped) return <>{notice && feedback}{ordinaryExams()}</>;
+  if (!grouped && !invite && !previouslyGrouped) return <>{notice && feedback}{firstLoad ? testsLoading : ordinaryExams()}</>;
   const assignedAttempts = new Set(dashboard?.assignments.map(exam => exam.attemptId));
   const resultByAttempt = new Map<string,PilotResult>();
   for (const row of dashboard?.results ?? []) {
