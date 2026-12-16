@@ -104,3 +104,16 @@ test('legacy fixes: multiline stems, spaceless markers, daqiqa time, clear count
   const noTime = parseTeacherTestTextAny(text.replace('2. Ikkinchi savol', '2. Ikkinchi savol').replace('Vaqt: 40 daqiqa\n', '').replace('E) ortiqcha\n', ''), { defaultSeconds: 5400 });
   assert.equal(noTime.file.duration_seconds, 5400, 'absent Vaqt resolves to the supplied default, not 300');
 });
+
+test('a broken JSON file is refused at preview, naming the question and the reason', () => {
+  const detail = file => { try { parseTeacherTestTextAny(JSON.stringify(file), { defaultSeconds: 5400 }); return 'accepted'; }
+    catch (error) { assert.equal(error.code, 'INVALID_TEST_FILE'); assert.equal(error.status, 422); return error.detail; } };
+  const ok = { text: '1+1', options: ['1', '2', '3', '4'], correctIndex: 1 };
+  assert.equal(detail({ title: 'T', questions: [ok, { ...ok, options: ['1', '2', '3'] }] }), '2-savol: aniq 4 ta variant bo‘lishi kerak (topildi: 3).');
+  assert.match(detail({ title: 'T', questions: [{ ...ok, correctIndex: 4 }] }), /^1-savol: to‘g‘ri javob/);
+  assert.match(detail({ title: 'T', questions: [{ ...ok, options: ['1', ' ', '3', '4'] }] }), /^1-savol, B variant: matn bo‘sh/);
+  assert.match(detail({ title: ' ', questions: [ok] }), /^Test nomi \(title\)/);
+  assert.match(detail({ title: 'T', questions: [ok], extra: 1 }), /ortiqcha maydon bor: extra/);
+  assert.match(detail({ title: 'T', questions: [] }), /1 tadan 200 tagacha savol.*topildi: 0/);
+  assert.equal(detail({ title: 'T', questions: [ok] }), 'accepted');
+});

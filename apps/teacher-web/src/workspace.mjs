@@ -506,7 +506,9 @@ export function mountTeacherWorkspace(root, options) {
     el('assignment-info').textContent = message;
   }
   function renderHome() {
-    const groups = dashboard.groups ?? [], tests = dashboard.tests ?? [], results = dashboard.results ?? [];
+    // Home counts only working groups; archived groups' results stay on the Results page.
+    const groups = dashboard.groups ?? [], tests = dashboard.tests ?? [], active = new Set(groups.map(group => group.id));
+    const results = (dashboard.results ?? []).filter(result => active.has(result.groupId));
     const students = new Set(groups.flatMap(group => (group.members ?? []).map(member => member.univeracademy_id))).size;
     const drafts = tests.filter(test => test.status === 'draft').length;
     const published = tests.filter(test => test.status === 'published').length;
