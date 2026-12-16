@@ -282,3 +282,21 @@ test('a disabled account during registration is final, not a retry loop on the n
   assert.equal(h.runtime.snapshot().phase,'blocked');assert.equal(h.runtime.snapshot().errorCode,'ACCOUNT_DISABLED');
   assert.match(h.runtime.snapshot().notice,/Ustozingizga/);
 });
+test('returning student reaches the cabinet without any Clerk step, so the entry need not wait for Clerk',async()=>{
+  const never=name=>async()=>assert.fail(name+' must not run on the normal return');
+  const h=setup({linked:true,ticket:never('ticket'),renew:never('renew'),clerkSignOut:never('signOut'),freshToken:never('freshToken'),
+    identity:()=>assert.fail('identity must not be read on the normal return')});
+  await h.runtime.resume();
+  assert.equal(h.runtime.snapshot().phase,'ready');assert.deepEqual(h.calls,['telegram_resume']);
+});
+test('wiring: the Telegram quick entry renders before Clerk loads; every Clerk step waits for it',async()=>{
+  const mount=await readFile(new URL('../src/common-production-entry.tsx',import.meta.url),'utf8');
+  assert.match(mount,/quickTelegram \? <QuickTelegramEntry config=\{config\} scope=\{options\.scope\} \/> : <>\s*<ClerkLoading>/);
+  assert.match(mount,/const quickTelegram = location\.pathname === '\/' && config\.telegramQuickRegister && config\.telegramEnabled && hasTelegramLaunchContext\(options\.scope\);/);
+  const entry=await readFile(new URL('../src/telegram-quick-register-entry.tsx',import.meta.url),'utf8');
+  assert.match(entry,/renew:\(input:\{init_data:string\}\)=>afterClerk\(\(\)=>client\.renew\(input\)\)/);
+  assert.match(entry,/signInWithTicket:ticket=>afterClerk\(/);
+  assert.match(entry,/signOutClerk:\(\)=>afterClerk\(/);
+  assert.match(entry,/freshToken:async\(\)=>\{try\{await clerkReady\.promise;/);
+  assert.match(entry,/return !clerk\.loaded\?.*:<TelegramRecoveryCard/);
+});
