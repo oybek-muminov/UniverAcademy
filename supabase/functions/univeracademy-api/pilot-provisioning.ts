@@ -122,11 +122,14 @@ export function createTeacherPilotAssignment(state: StaffState, staff: StaffAcce
   const version = state.versions[body.version_id], group = state.groups[body.group_id];
   if (!version || !("teacherPersonId" in version) || version.teacherPersonId !== staff.personId ||
       !("subjectId" in group) || group.subjectId !== version.subjectId) fail("NOT_FOUND", 404);
-  return applyAssignment(state, staff, body, key, payload, now, assignmentId);
+  return applyAssignment(state, staff, body, key, payload, now, assignmentId, true);
 }
 
+// Pilot teachers may end a window at a chosen second (checked by assignmentSchedule); admin assignments keep next midnight.
+const chosenWindow = (opensAt: number, closesAt: number) => Number.isSafeInteger(opensAt) && Number.isSafeInteger(closesAt) &&
+  closesAt > opensAt && closesAt % 1000 === 0 && closesAt - opensAt <= 31 * 86_400_000;
 function applyAssignment(state: StaffState, staff: StaffAccessRecord, body: AssignmentCreate,
-  key: string, payload: string, now: number, assignmentId: () => string): Assignment {
+  key: string, payload: string, now: number, assignmentId: () => string, teacherWindow = false): Assignment {
   const group = state.groups[body.group_id], version = state.versions[body.version_id];
   if (!group || group.status !== "active" || !version || version.wire.demo_id !== body.demo_id ||
       !groupScope(staff, body.group_id) || (!owner(staff) && !staff.scope.all_subjects &&
@@ -139,7 +142,7 @@ function applyAssignment(state: StaffState, staff: StaffAccessRecord, body: Assi
   }
   if (version.wire.status !== "published") fail("VERSION_FROZEN", 409);
   const opensAt = Date.parse(body.opens_at), closesAt = Date.parse(body.closes_at);
-  if (!isProtectedNextMidnight(opensAt, closesAt, body.timezone)) fail("INVALID_TIME_WINDOW", 422);
+  if (!(teacherWindow ? chosenWindow(opensAt, closesAt) : isProtectedNextMidnight(opensAt, closesAt, body.timezone))) fail("INVALID_TIME_WINDOW", 422);
   if (body.reminder_lead_seconds !== null || body.review_policy !== "teacher_approval") fail("SERVICE_UNAVAILABLE", 503);
   if (new Set(body.student_ids.map((v) => v.toLowerCase())).size !== body.student_ids.length) fail("VALIDATION_ERROR", 422);
   for (const id of body.student_ids) {

@@ -153,7 +153,8 @@
                   <label><input type="radio" name="start-mode" value="scheduled" required>Sana va vaqtni belgilash</label>
                 </fieldset>
                 <label id="assignment-start-label" hidden>Boshlanish sanasi va vaqti (Toshkent vaqti)<input id="assignment-start" type="datetime-local" step="60" disabled></label>
-                <p class="hint">O‘quvchilar belgilangan kuni Toshkent vaqti bilan yarim tungacha testni boshlashi mumkin.</p>
+                <label>Tugash sanasi va vaqti (Toshkent vaqti, ixtiyoriy)<input id="assignment-end" type="datetime-local" step="60"></label>
+                <p class="hint">Bo‘sh qoldirsangiz, test o‘sha kuni Toshkent vaqti bilan yarim tunda yopiladi. Tugash vaqti boshlanishdan kamida 10 daqiqa keyin bo‘lishi kerak. Test yopilganda ishlayotgan o‘quvchilarning testi ham yakunlanadi.</p>
                 <button type="submit" class="primary">Guruhga tayinlash</button>
               </form>
               <p id="assignment-info" class="hint"></p>

@@ -364,7 +364,7 @@ async function effect(tx,actor,action,input,subjectId,g){
     case 'importTest':{const {subjectId:_,...file}=input;return createDraft(tx,actor,await withDefaultDuration(tx,file),subjectId);}
     case 'updateDraft':return saveDraft(tx,actor,g,input);
     case 'publishTest':return publish(tx,actor,input.testId);
-    case 'assignTest':return assign(tx,actor,g,input.testId,input.startsAt);
+    case 'assignTest':return assign(tx,actor,g,input.testId,input.startsAt,actor,input.endsAt);
     default:fail('FORBIDDEN',403);
   }
 }
@@ -490,7 +490,7 @@ async function ownerAct(tx,owner,action,input,receiptKey,payload){
     const g=await authorizeResource(tx,teacher,action,input,{supervisor:false});
     const source={role:'teacher',personId:teacher_id,approvedSubjectIds:[subject_id]};
     await requireOwnedTest(tx,source,input.testId,{ordinaryOnly:true});
-    response=await assign(tx,teacher,g,input.testId,input.startsAt,source);
+    response=await assign(tx,teacher,g,input.testId,input.startsAt,source,input.endsAt);
   }else if(action==='addMember'){
     // Joining needs a teacher in the target group; the Owner may act when it has none as supervisor.
     const teacher=await membersActorOrFail(tx,input.groupId,{owner:true,actor:owner});

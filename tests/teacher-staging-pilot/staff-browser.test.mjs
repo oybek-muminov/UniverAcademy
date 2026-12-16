@@ -134,8 +134,8 @@ test('the teacher can use a new group immediately and the staff browser keeps ea
           assert.deepEqual(data,{groupId:newId,univeracademy_id:studentId});
           return located(success({queued:true}),url);
         case 'assignTest':
-          assert.deepEqual(data,{testId,groupId:newId,startsAt:Date.parse('2095-03-14T10:30:00Z')});
-          assignments.push({...data,opensAt:data.startsAt,closesAt:Date.parse('2095-03-14T19:00:00Z')});
+          assert.deepEqual(data,{testId,groupId:newId,startsAt:Date.parse('2095-03-14T10:30:00Z'),endsAt:Date.parse('2095-03-16T13:00:00Z')});
+          assignments.push({...data,opensAt:data.startsAt,closesAt:data.endsAt});
           return located(success({id:crypto.randomUUID()}),url);
         default: assert.fail('Unexpected request ' + path);
       }
@@ -248,9 +248,16 @@ test('the teacher can use a new group immediately and the staff browser keeps ea
   assert(el('problem').textContent.includes('kelajakdagi'));
   assert(!calls.some(([path]) => path.endsWith('/assignTest')));
   el('assignment-start').value = '2095-03-14T15:30';
+  // An end closer than 10 minutes to the start is refused before anything is sent.
+  el('assignment-end').value = '2095-03-14T15:35';
+  submit('assign-form');
+  assert(el('problem').textContent.includes('kamida 10 daqiqa'));
+  assert(!calls.some(([path]) => path.endsWith('/assignTest')));
+  el('assignment-end').value = '2095-03-16T18:00';
   submit('assign-form');
   await until(()=>settled() && el('assignment-info').textContent.includes('8-A'));
-  assert.match(el('assignment-info').textContent,/15:30.*00:00.*Toshkent vaqti/);
+  assert.match(el('assignment-info').textContent,/15:30.*18:00.*Toshkent vaqti/);
+  assert.equal(el('assignment-end').value,'','the form is cleared for the next assignment');
   assert.deepEqual(calls.filter(([path])=>path.includes('/commands/')).map(([path])=>path.split('/').at(-1)),
     ['createGroup','addMember','addMember','createInvite','sendInvite','removeMember','assignTest']);
   assert(!calls.some(([path])=>path.includes('/admin/')));

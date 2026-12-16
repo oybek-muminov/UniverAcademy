@@ -477,7 +477,7 @@ export async function ownerTestView(tx,author,id){
 }
 // `source` reads the test as its author; by default that is the assigning teacher. When the Owner gives another
 // author's test of the same subject, the assignment still belongs to the group's teacher (`actor`).
-export async function assign(tx,actor,g,testId,startsAt,source=actor){
+export async function assign(tx,actor,g,testId,startsAt,source=actor,endsAt){
   const {s,t,title}=await ownedTest(tx,source,testId,true);
   if(source!==actor)t.teacherPersonId=actor.personId;
   if(t.wire.status!=='published')fail('TEST_NOT_PUBLISHED',409);
@@ -495,7 +495,7 @@ export async function assign(tx,actor,g,testId,startsAt,source=actor){
     s.memberships[p.id]={active:true,epoch:Number(p.epoch),affinityGroupId:g.id};
     s.student.people[p.id]={enabled:true,profile:p.profile};
   }
-  const window=assignmentSchedule(tx.now,startsAt);
+  const window=assignmentSchedule(tx.now,startsAt,endsAt);
   const spec={group_id:g.id,version_id:testId,demo_id:t.wire.demo_id,student_ids:roster.map(p=>p.id),...window,
     review_policy:'teacher_approval',reminder_lead_seconds:null};
   const a=createTeacherPilotAssignment(s,actor,spec,'assign','assign',tx.now,randomUUID);
@@ -513,13 +513,14 @@ export async function assignMatchingInTransaction(tx,actor,input,key,{unified=fa
   if(actor?.role!=='teacher'||!tx?.personIds?.includes(actor.personId))fail('FORBIDDEN',403);
   const fields=['format','testId','groupId','expectedRevision'];
   if(input&&Object.hasOwn(input,'startsAt'))fields.push('startsAt');
+  if(input&&Object.hasOwn(input,'endsAt'))fields.push('endsAt');
   if(!closed(input,fields)||input.format!==MIXED_FORMAT||!canonicalId(input.testId)||!canonicalId(input.groupId)||
     !canonicalId(key)||!safeRev(input.expectedRevision)||input.expectedRevision<1||
-    (fields.includes('startsAt')&&!Number.isSafeInteger(input.startsAt)))mixedInputError();
+    (fields.includes('startsAt')&&!Number.isSafeInteger(input.startsAt))||(fields.includes('endsAt')&&!Number.isSafeInteger(input.endsAt)))mixedInputError();
   const setup=await query(tx,"SELECT current_user::text AS role,current_setting('transaction_isolation') AS isolation");
   if(setup.length!==1||setup[0].role!=='ua_cabinet_stage'||setup[0].isolation!=='read committed')unavailable('db_connect');
   if(!await matchingAttemptSchemaReady(tx,{unified}))fail('MATCHING_SCHEMA_UNAVAILABLE',503,'db_connect');
-  const {groupId,testId,expectedRevision,startsAt}=input;
+  const {groupId,testId,expectedRevision,startsAt,endsAt}=input;
   // Match the cabinet's lock order: group request, active group, then version.
   const request=need(await query(tx,`SELECT id::text,name,teacher_id,subject_id FROM ua_cabinet.group_requests
     WHERE id=$1 AND active_group_id=id FOR UPDATE`,[groupId]));
@@ -552,7 +553,7 @@ export async function assignMatchingInTransaction(tx,actor,input,key,{unified=fa
   }catch{return unavailable('question_format');}
   const sha=value=>createHash('sha256').update(value).digest('hex');
   const receiptKey=actor.personId+'/staging/assignMatching/mixed-v1/'+sha(key);
-  const payload=sha(JSON.stringify([MIXED_FORMAT,groupId,testId,expectedRevision,startsAt??null]));
+  const payload=sha(JSON.stringify([MIXED_FORMAT,groupId,testId,expectedRevision,startsAt??null,...(endsAt===undefined?[]:[endsAt])]));
   await query(tx,'SELECT pg_advisory_xact_lock(hashtextextended($1,0))',['ua.teacher.mixed-receipt:'+receiptKey]);
   const prior=await query(tx,'SELECT payload,response FROM ua_private.staff_receipts WHERE actor_id=$1 AND key=$2',[actor.personId,receiptKey]);
   if(prior.length>1)unavailable('response_validation');
@@ -572,7 +573,7 @@ export async function assignMatchingInTransaction(tx,actor,input,key,{unified=fa
     return result;
   }
   if(saved.length)fail('ASSIGNMENT_CONFLICT',409);
-  const {opens_at,closes_at,timezone}=assignmentSchedule(tx.now,startsAt);
+  const {opens_at,closes_at,timezone}=assignmentSchedule(tx.now,startsAt,endsAt);
   const roster=await query(tx,`SELECT p.id::text FROM ua_private.memberships m JOIN ua_private.people p ON p.id=m.person_id
     WHERE m.active AND m.affinity_group_id=$1 AND p.enabled AND 'student'=ANY(p.roles)
     AND p.profile->'registration_complete'='true'::jsonb AND p.profile->>'active_group_id'=$1::uuid::text

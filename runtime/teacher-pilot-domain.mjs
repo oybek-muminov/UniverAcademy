@@ -225,7 +225,7 @@ function teacherCommand(state,actor,action,input,key,time) {
   if (test.wire.status!=='published') fail('TEST_NOT_PUBLISHED',409);
   const recipients=groupMembers(state,group).map(p=>p.profile.person_id);
   if (!recipients.length) fail('EMPTY_GROUP',409);
-  const body={group_id:group.id,demo_id:test.wire.demo_id,version_id:test.wire.id,student_ids:recipients,...assignmentSchedule(time,input.startsAt),
+  const body={group_id:group.id,demo_id:test.wire.demo_id,version_id:test.wire.id,student_ids:recipients,...assignmentSchedule(time,input.startsAt,input.endsAt),
     review_policy:'teacher_approval',reminder_lead_seconds:null};
   const a=createTeacherPilotAssignment(state,staff,body,'pilot-assignment/'+key,JSON.stringify(body),time,unique);
   state.pilot.assignmentMedia[a.id]=indexPublicImages(state.student.assignments[a.id]);

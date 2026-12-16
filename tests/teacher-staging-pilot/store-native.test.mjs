@@ -58,4 +58,12 @@ test('native migration can be withdrawn and restored without losing canonical sc
   assert.equal(scores.find(s=>s.attemptId===late.id).percentage,'0.00');
   assert.equal(scores.find(s=>s.attemptId===late.id).ended,'expired');
   assert.equal((await db.query('SELECT count(*) n FROM ua_private.ordinary_results WHERE attempt_id=$1',[late.id])).rows[0].n,'1');
+  // A teacher-chosen end replaces the midnight default; a too-short one is refused and nothing is saved.
+  const longer=await call(teacher,'importTest',{title:'Uzun oyna',duration_seconds:600,questions:[{text:'2+2',options:['1','2','3','4'],correctIndex:3}]});
+  await call(teacher,'publishTest',{testId:longer.id});
+  await assert.rejects(call(teacher,'assignTest',{groupId:g.id,testId:longer.id,endsAt:Math.floor(Date.now()/1000)*1000+60_000}),{code:'INVALID_CLOSE_TIME'});
+  const endsAt=Math.floor(Date.now()/1000)*1000+2*86_400_000;
+  const chosen=await call(teacher,'assignTest',{groupId:g.id,testId:longer.id,endsAt});
+  assert.equal(chosen.closesAt,endsAt);
+  assert.equal((await call(student,'dashboard')).assignments.find(a=>a.id===chosen.id).closesAt,endsAt);
 });

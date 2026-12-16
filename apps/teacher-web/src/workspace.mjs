@@ -195,16 +195,22 @@ function confirmedMatchingAssignment(value,input){
     value.format===matchingFormat&&typeof value.id==='string'&&value.id.length===36&&idPattern.test(value.id)&&
     typeof value.title==='string'&&value.title.length>0&&value.testId===input.testId&&value.groupId===input.groupId&&
     value.publicationRevision===input.expectedRevision&&Number.isSafeInteger(value.opensAt)&&Number.isSafeInteger(value.closesAt)&&
-    value.opensAt<value.closesAt&&value.timezone==='Asia/Tashkent'&&(input.startsAt===undefined||value.opensAt===input.startsAt);
+    value.opensAt<value.closesAt&&value.timezone==='Asia/Tashkent'&&(input.startsAt===undefined||value.opensAt===input.startsAt)&&
+    (input.endsAt===undefined||value.closesAt===input.endsAt);
 }
 const tashkent = new Intl.DateTimeFormat('uz-UZ', {
   timeZone: 'Asia/Tashkent', year:'numeric', month:'2-digit', day:'2-digit', hour:'2-digit', minute:'2-digit', hourCycle:'h23',
 });
 function scheduledStart(value) {
+  const start = tashkentTime(value);
+  return start === null || start <= Date.now() ? null : start;
+}
+// A datetime-local value read as Tashkent time (UTC+5, no daylight saving); null when it is not a real minute.
+function tashkentTime(value) {
   if (!/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}$/.test(value)) return null;
-  const start = Date.parse(value + ':00+05:00');
-  if (!Number.isFinite(start) || start <= Date.now()) return null;
-  return new Date(start + 5 * 3600000).toISOString().slice(0, 16) === value ? start : null;
+  const at = Date.parse(value + ':00+05:00');
+  if (!Number.isFinite(at)) return null;
+  return new Date(at + 5 * 3600000).toISOString().slice(0, 16) === value ? at : null;
 }
 
 // Mounted by both the standalone local rehearsal and the authenticated staff entrance.
@@ -445,6 +451,7 @@ export function mountTeacherWorkspace(root, options) {
   function resetSchedule() {
     el('assign-form').querySelectorAll('[name=start-mode]').forEach(control => { control.checked = false; });
     el('assignment-start').value = '';
+    el('assignment-end').value = '';
     setScheduleMode(false);
   }
   function setScheduleMode(scheduled) {
@@ -781,6 +788,14 @@ export function mountTeacherWorkspace(root, options) {
       const start = scheduledStart(el('assignment-start').value);
       if (start === null) { el('assignment-start').focus(); return notice('', 'Toshkent vaqti bo‘yicha kelajakdagi sana va vaqtni kiriting.'); }
       data.startsAt = start;
+    }
+    if (el('assignment-end').value) {
+      const end = tashkentTime(el('assignment-end').value), opens = data.startsAt ?? Date.now();
+      if (end === null || end < opens + 10 * 60000) {
+        el('assignment-end').focus();
+        return notice('', 'Tugash vaqti boshlanishdan kamida 10 daqiqa keyin bo‘lishi kerak.');
+      }
+      data.endsAt = end;
     }
     const mixed=test.format===matchingFormat;
     command(mixed?'assignMatching':'assignTest',mixed?{...data,format:matchingFormat,expectedRevision:test.publicationRevision}:data,
