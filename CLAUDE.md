@@ -38,6 +38,7 @@ Node 24.x kerak (`>=24 <25`); Python 3 faqat kontrakt generatsiyasi uchun. Har i
 - `test` — faqat lokal backend oqimi (`tests/local-content-pilot.test.mjs`); boshqa guruhlar: `test:storage-auth`, `test:persistent-http`, `test:first-test`, `test:enrollment-staff`, `test:production-client`, `test:vercel-node`, `test:clerk-auth`, `test:teacher-pilot`, `test:teacher-pilot-dom`
 - `setup:validator` — validator tooling o'rnatish (ba'zi testlardan oldin kerak)
 - `generate:staff-schema`, `generate:staff-types` — staff kontrakt/turlarni qayta generatsiya
+- `node tools/pin-changes.mjs [--write]` — himoyalangan (pin qilingan) fayl o'zgarganda nazorat yozuvini (oxirgi overlay + uning hash'i) yangilaydi; `--write` siz faqat ko'rsatadi, `--write` bilan barcha pin tekshiruvlarini ishga tushiradi va yiqilsa qaytaradi
 - `start` — `CONFIG_REQUIRED` holatida qoladi (server konfiguratsiyasi bo'lmasa); `start:teacher-pilot` — ustoz kabinetini lokal sinash (`docs/teacher-local-pilot.md`)
 
 **Mini App** (`npm --prefix apps/mini-app run ...`): `dev`, `check`, `test`, `build` (avval `verify-backend-targets.mjs`, keyin `tsc` + `vite build`). Brauzer testlari: `test:production-build`, `test:clerk-*-browser`.
