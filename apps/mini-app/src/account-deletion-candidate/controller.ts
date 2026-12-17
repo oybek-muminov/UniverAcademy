@@ -86,7 +86,7 @@ export function createDeletionController(options: {
       try { proof = await options.reverify(); }
       catch (error) {
         if (!disposed && current === generation) set('rejected', error instanceof DeletionProofStale
-          ? 'Tasdiqlash muddati o‘tdi. Ilovani yopib, qayta oching va yana urinib ko‘ring.' : 'Hisob egasini tasdiqlab bo‘lmadi.');
+          ? 'Tasdiqlash muddati o‘tdi. Ilovani yopib, qayta oching va yana urinib ko‘ring.' : 'Tasdiqlab bo‘lmadi. Ilovani yopib, qayta oching.');
         return;
       }
       if (disposed || current !== generation) return;

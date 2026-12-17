@@ -208,13 +208,9 @@
         </div>
         <div class="card danger-zone">
           <h2>Hisobni o‘chirish</h2>
-          <p class="hint">Hisob darhol o‘chmaydi. So‘rovingiz Ega’ga yetadi. Ega guruhlaringiz, testlaringiz hamda o‘quvchilar natijalari bilan nima qilishni hal qiladi va so‘rovni tasdiqlaydi.</p>
+          <p class="hint">Hisob darhol o‘chmaydi. So‘rov ko‘rib chiqilgach, ustozlik huquqlaringiz olinadi va hisobingizni Telegram’dagi kabinetdan o‘zingiz o‘chirasiz. Nashr qilingan testlaringiz va o‘quvchilar natijalari saqlanib qoladi.</p>
           <p id="delete-status" class="hint" role="status"></p>
-          <div class="actions"><button type="button" id="delete-request" class="danger">Ega’ga so‘rov yuborish</button></div>
-          <div id="delete-confirm" hidden>
-            <p><strong>Hisobni o‘chirish so‘rovini Ega’ga yuborasizmi?</strong> Bu so‘rovni keyin qaytarib bo‘lmaydi.</p>
-            <div class="actions"><button type="button" id="delete-yes" class="danger">Ha, so‘rov yuborish</button><button type="button" id="delete-no">Bekor qilish</button></div>
-          </div>
+          <div class="actions"><button type="button" id="delete-request" class="danger">So‘rov yuborish</button></div>
         </div>
       </section>
       <noscript>Kabinetdan foydalanish uchun brauzerda JavaScript yoqilgan bo‘lishi kerak.</noscript>
@@ -229,6 +225,15 @@
       <a href="#profil"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="8.5" r="3.6"/><path d="M4.5 20c0-4 3.4-6.5 7.5-6.5s7.5 2.5 7.5 6.5"/></svg><span>Profil</span></a>
     </nav>
   </div>
+  <dialog id="delete-dialog" aria-modal="true" aria-labelledby="delete-heading">
+    <form id="delete-form" class="delete-window">
+      <h2 id="delete-heading">Hisobni o‘chirish so‘rovi</h2>
+      <p>So‘rovni yuborgandan keyin qaytarib bo‘lmaydi.</p>
+      <label for="delete-id">Tasdiqlash uchun UniverAcademy ID raqamingizni kiriting: <strong id="delete-own-id"></strong></label>
+      <input id="delete-id" inputmode="numeric" autocomplete="off" maxlength="10" required>
+      <div class="actions"><button type="button" id="delete-no">Bekor qilish</button><button type="submit" id="delete-yes" class="danger" disabled>So‘rov yuborish</button></div>
+    </form>
+  </dialog>
   <dialog id="student-dialog" aria-modal="true" aria-labelledby="preview-heading">
     <div class="preview-window">
       <div class="preview-header"><h2 id="preview-heading">O‘quvchi ko‘rinishi</h2><button id="close-preview" type="button">Yopish</button></div>
