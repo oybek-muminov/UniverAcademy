@@ -92,7 +92,8 @@ const keyOf = (number, label) => label ? `${number}(${label})` : `${number}`;
 export function parseTestTextV2(text, { subjectName = null, defaultSeconds = 1800, allowWritten = false } = {}) {
   if (typeof text !== 'string') invalidText(1, 'UTF-8 matn yuboring.');
   const source = text.replace(/^\uFEFF/, '').split(/\r\n|\n|\r/);
-  const lines = source.map((value, index) => ({ value: value.trim(), line: index + 1 })).filter(row => row.value.length > 0);
+  // Lines starting with # are notes for the teacher (the sample's guide) and are never read as test content.
+  const lines = source.map((value, index) => ({ value: value.trim(), line: index + 1 })).filter(row => row.value.length > 0 && !row.value.startsWith('#'));
   const warnings = [];
   if (lines.some(row => /\[rasm/i.test(row.value) || /\.(png|jpe?g|svg)\b/i.test(row.value)))
     warnings.push('Rasmlarni saqlagandan keyin muharrirda qo‘shing.');

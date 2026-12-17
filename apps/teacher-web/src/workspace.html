@@ -123,15 +123,16 @@
             </div>
           </div>
           <div class="card" id="file-card" role="tabpanel" aria-labelledby="mode-file">
-            <div class="card-head"><h2>Test faylini yuklash</h2><span class="pilot-links"><a href="./sample-v2.txt" download="univeracademy-test-namunasi.txt">TXT namunasi</a><a href="./sample.json" download="univeracademy-test-namunasi.json">JSON namunasi</a></span></div>
+            <div class="card-head"><h2>Test faylini yuklash</h2><span class="pilot-links"><a href="./sample-v2.txt" download="univeracademy-test-namunasi.txt">TXT namunasi</a></span></div>
             <form id="test-form">
-              <label class="file-field">Test fayli (TXT yoki JSON)<input id="test-file" type="file" accept=".txt,.json,text/plain,application/json" required aria-describedby="test-format"><span class="file-pick" aria-hidden="true"><span class="file-button">Fayl tanlash</span><span id="test-file-name">Fayl tanlanmagan</span></span></label>
+              <label class="file-field">Test fayli (.txt)<input id="test-file" type="file" accept=".txt,.json,text/plain,application/json" required aria-describedby="test-format"><span class="file-pick" aria-hidden="true"><span class="file-button">Fayl tanlash</span><span id="test-file-name">Fayl tanlanmagan</span></span></label>
               <details><summary>Qanday yuklanadi?</summary>
-              <p id="test-format" class="hint">1. Testni Word'da yoki Bloknotda namunadagidek yozing: birinchi qatorda test nomi, keyin <code>Fan:</code>, <code>Vaqt: 40 daqiqa</code>, <code>Ko‘rsatma:</code> (ixtiyoriy).<br>
+              <p id="test-format" class="hint"><strong>To‘liq qo‘llanma “TXT namunasi” faylining ichida.</strong> Uni yuklab oling va o‘z testingizni shu shaklda yozing.<br>
+              1. Testni Word'da yoki Bloknotda namunadagidek yozing: birinchi qatorda test nomi, keyin <code>Fan:</code>, <code>Vaqt: 40 daqiqa</code>, <code>Ko‘rsatma:</code> (ixtiyoriy).<br>
               2. Savollar raqam bilan: <code>1.</code>, variantlar <code>A)</code>–<code>D)</code>. Moslashtirishda avval <code>Umumiy shart:</code> va harfli variantlar, keyin raqamli bandlar. Yozma savolda qismlar <code>6(a).</code>, <code>6(b).</code>.<br>
               3. Oxirida <code>Javoblar kaliti</code>: <code>1: B</code>, <code>3: C</code>, <code>6(a): 10 m/s</code>. Bir nechta to‘g‘ri javob <code>|</code> bilan.<br>
               4. Formulalarni <code>$...$</code> ichida yozing: <code>$F = ma$</code>, <code>$\frac{a}{b}$</code>. Word'dagi “Tenglama” TXT ga o‘tmaydi.<br>
-              5. Word'da: Fayl → Saqlash → “Oddiy matn (.txt)”, kodlash UTF-8.<br>
+              5. <strong>Word fayli (.docx) yuklanmaydi.</strong> Word'da: Fayl → Boshqacha saqlash → fayl turi “Oddiy matn (*.txt)” → kodlash “Unicode (UTF-8)”.<br>
               6. Faylni tanlang, ro‘yxatda savollar va to‘g‘ri javoblarni tekshiring, “Fayldan qoralama saqlash” ni bosing.<br>
               7. <strong>Rasmlar:</strong> saqlagandan keyin testni muharrirda oching, kerakli savolda “Rasm qo‘shish” ni bosing. Faqat PNG (2 MB gacha) yoki SVG (256 KB gacha). JPG rasmni avval PNG ga aylantiring (masalan, Paint'da ochib “Boshqacha saqlash → PNG”; telefonda skrinshot olish ham PNG beradi).</p></details>
               <div id="preview" hidden></div>
