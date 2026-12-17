@@ -265,3 +265,15 @@ body:has(#student-dialog[open]) { overflow: hidden; }
 .mode-choice [aria-selected="true"] { background: #fff; border-color: var(--green); box-shadow: 0 2px 8px rgb(23 63 50 / 12%); }
 @media (max-width: 760px) { .mode-choice { grid-template-columns: 1fr; } }
 .preview-questions summary { cursor: pointer; font-weight: 600; margin: 8px 0; }
+/* Account deletion request: a separate window over the profile. */
+#delete-dialog { width: min(28rem, calc(100% - 32px)); padding: 24px; border: 1px solid #e3c4c4; border-radius: 16px; color: #183e33; background: white; }
+#delete-dialog[open]:not(:modal) { position: fixed; inset: 0; margin: auto; z-index: 100; height: fit-content; }
+#delete-dialog::backdrop { background: rgb(13 34 26 / 62%); }
+#delete-dialog h2 { margin: 0 0 8px; }
+#delete-dialog input { display: block; width: 100%; margin: 8px 0 16px; box-sizing: border-box; }
+body:has(#delete-dialog[open]) .bottom-nav { display: none; }
+/* Group and test deletion confirmations: a separate window over the page. */
+.confirm-window:not([hidden]) { position: fixed; inset: 0; z-index: 100; display: grid; place-items: center; padding: 16px; background: rgb(13 34 26 / 62%); }
+.confirm-card { width: min(28rem, 100%); padding: 24px; border-radius: 16px; background: white; color: #183e33; text-align: left; }
+.confirm-card h2 { margin: 0 0 8px; }
+body:has(.confirm-window:not([hidden])) .bottom-nav { display: none; }

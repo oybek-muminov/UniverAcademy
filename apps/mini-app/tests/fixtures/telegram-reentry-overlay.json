@@ -22,8 +22,8 @@
   {
    "path": "apps/mini-app/src/account-deletion-candidate/controller.ts",
    "previous_sha256": "8aff74fb59f2dd18a9d8ff604b0d48b8e7cac94c7d77b23f9dca09ff32d45653",
-   "bytes": 9575,
-   "sha256": "5e1c287e30226834d79972bddb4e0afdea3c94cd3a8e7f302ba82bb6909d1822"
+   "bytes": 9670,
+   "sha256": "f1d446f805c29e6ecaf1eaac6abb176195a86749b8588a1177024a3fd27ee869"
   },
   {
    "path": "apps/mini-app/src/account-deletion-candidate/host.tsx",
@@ -40,8 +40,8 @@
   {
    "path": "apps/mini-app/src/account-deletion-candidate/panel.tsx",
    "previous_sha256": "7a44d32fa8bb902ef7ab36aa44ea0f1c4052118df2b447e88b16d64afb8227c6",
-   "bytes": 3798,
-   "sha256": "c1b8f04ffdac9e5be28cd64664a15925984bf5e7947d551d5d5d1e9a29a8d374"
+   "bytes": 3790,
+   "sha256": "9c53dee812cc39895efd1fb846e4c8d90c7fc1aae8f6a1a2091427b3b69edb6b"
   },
   {
    "path": "apps/mini-app/src/dashboard.css",
@@ -106,8 +106,8 @@
   {
    "path": "apps/mini-app/teacher-entrance/staff-transport.mjs",
    "previous_sha256": "aa80086c372764d02b66001f6101082ad91f62f24cf2e53ba15925711dfacddd",
-   "bytes": 9222,
-   "sha256": "e178bb5fccb439af978ab4db4c60ecb60457e4d90eecea8821b0218fb15b3ff1"
+   "bytes": 9169,
+   "sha256": "28bec84614363ccbbf6c60c6288580d2d2d71ffb516cac42ac5d65d03c6ec9c9"
   },
   {
    "path": "apps/mini-app/teacher-entrance/staff-views.mjs",
@@ -160,8 +160,8 @@
   {
    "path": "apps/teacher-web/local-pilot/styles.css",
    "previous_sha256": "577ccf2a9672b565cc1a88709cd300756a25ba8e0b911da79d0ad72ed6f68e32",
-   "bytes": 21133,
-   "sha256": "fc4950219fc8da24d8c9a7d014298286d90be705f9df82bca7e42a5ea7a16ca6"
+   "bytes": 22208,
+   "sha256": "04d8ed11864d84d100240f3df7a466b09aeb7a6db1add10295ad99f355b01333"
   },
   {
    "path": "apps/teacher-web/local-pilot/teacher.mjs",
@@ -172,14 +172,14 @@
   {
    "path": "apps/teacher-web/src/workspace.html",
    "previous_sha256": "57412c3faf9940e3529a425bd46c5301f2dce6432fb9da6e7ed426b90b882bee",
-   "bytes": 18844,
-   "sha256": "5ec68da335857e322e3c6be886189ceb9dcf2db735f61ab79f07c16f1b3601c3"
+   "bytes": 19618,
+   "sha256": "18f99f500e75fb9490a424e6a42670f25f0a1f9351576701bb55394b2d093efa"
   },
   {
    "path": "apps/teacher-web/src/workspace.mjs",
    "previous_sha256": "5a76645a3c83790c9991f032b4225a2a29d895a1584cf7944a5c6fa0d99be09a",
-   "bytes": 54662,
-   "sha256": "8c3f1b6e0c3cbff5e2f892f5f574fb96b0cb7b992a4b4723abcabe68bef438c5"
+   "bytes": 55234,
+   "sha256": "819dafaeb512a89053efc042455cf8dc710303692f262a5b6b4f0076eb37d3ad"
   },
   {
    "path": "apps/telegram-bot/tests/staging-invite.test.mjs",
@@ -262,8 +262,8 @@
   {
    "path": "runtime/teacher-staging-dashboard.mjs",
    "previous_sha256": "1d3ab9cc964cf0e6686ab35fbe1acfaa4f050c3fabfdb2b90ddbed53987501e2",
-   "bytes": 19326,
-   "sha256": "39fd544173f0c7cd1952ee2a752b77ade11758c1496b0a1b9d0d9d55bf153d07"
+   "bytes": 19432,
+   "sha256": "4bfe8f75e320b7c6dad6b9e209f7b7d1ae70b9b553923320f69740454692cb0b"
   },
   {
    "path": "runtime/teacher-staging-delivery.mjs",
@@ -376,8 +376,8 @@
   {
    "path": "tests/teacher-staging-pilot/staff-browser.test.mjs",
    "previous_sha256": "1796f973cbb568325472e8ad056750eee21a31ca8af172637e718844cfd12dc1",
-   "bytes": 42557,
-   "sha256": "8e54499886f017aea66f454e057e17d2fba6fc28f7328b8e73a852ce57ee6a43"
+   "bytes": 43225,
+   "sha256": "29a610c6d346bab85f5aebe2d1c44832d30a97a8d0d3cdf26fe5f47895c456ce"
   },
   {
    "path": "tests/teacher-staging-pilot/student-browser.test.mjs",

@@ -110,7 +110,8 @@ export async function dashboard(tx,actor,matchingDashboard=false,assignmentReady
   }
   const teacher=actor.role==='teacher',person=actor.personId,multi=await installed(tx);
   // A teacher's own request to delete the account lives in the audit trail; nothing is deleted automatically.
-  if(teacher)base.deletionRequested=actor.deletionRequested===true;
+  // The teacher types their own ID to confirm the request.
+  if(teacher){base.deletionRequested=actor.deletionRequested===true;base.univeracademy_id=actor.cabinetId??null;}
   const everyGroup=teacher?(multi
     ? await query(tx,`SELECT r.id,r.name,gt.subject_id,g.status FROM ua_cabinet.group_requests r
         JOIN ua_private.groups g ON g.id=r.active_group_id

@@ -263,7 +263,7 @@ export function mountTeacherWorkspace(root, options) {
   const unfold = () => { if (!onPhone()) for (const fold of folds) fold.open = true; };
   phone?.addEventListener?.('change', unfold);
   for (const fold of folds) fold.querySelector('summary').addEventListener('click', event => { if (!onPhone()) event.preventDefault(); });
-  let removing = '', deletionSent = false, deletingGroup = '', deletingTest = '';
+  let removing = '', deletionSent = false, deletingGroup = '', deletingTest = '', ownId = '';
   const subjectNames = {physics: 'Fizika', math: 'Matematika', mathematics: 'Matematika'};
 
   function node(tag, text) {
@@ -559,9 +559,9 @@ export function mountTeacherWorkspace(root, options) {
     const subjects = (dashboard.subjects ?? []).map(subject => subjectNames[subject.id] ?? subject.title);
     el('profile-subjects').textContent = subjects.length ? subjects.join(', ') : '—';
     const asked = dashboard.deletionRequested === true || deletionSent;
-    el('delete-status').textContent = asked ? 'So‘rovingiz Ega’ga yuborilgan. Ega uni ko‘rib chiqadi.' : '';
-    if (asked) el('delete-confirm').hidden = true;
-    el('delete-request').hidden = asked || !el('delete-confirm').hidden;
+    ownId = /^[0-9]{10}$/.test(dashboard.univeracademy_id ?? '') ? dashboard.univeracademy_id : '';
+    el('delete-status').textContent = asked ? 'So‘rov yuborilgan. Jarayonda.' : '';
+    el('delete-request').hidden = asked;
   }
   // The name is checked by the server (same rule as students); the form only collects it.
   const nameForm = el('name-form');
@@ -574,11 +574,21 @@ export function mountTeacherWorkspace(root, options) {
   };
   el('profile-account').hidden = typeof signOut !== 'function';
   if (typeof signOut === 'function') el('profile-signout').onclick = () => signOut();
-  el('delete-request').onclick = () => { el('delete-confirm').hidden = false; el('delete-request').hidden = true; el('delete-no').focus(); };
-  el('delete-no').onclick = () => { el('delete-confirm').hidden = true; el('delete-request').hidden = false; el('delete-request').focus(); };
-  el('delete-yes').onclick = () => {
-    el('delete-confirm').hidden = true;
-    void command('requestAccountDeletion', {}, 'So‘rov Ega’ga yuborildi.', () => { deletionSent = true; });
+  // A separate window; the request is sent only after the teacher types their own UniverAcademy ID.
+  const deleteDialog = el('delete-dialog'), deleteId = el('delete-id');
+  const closeDelete = () => { if (deleteDialog.open && typeof deleteDialog.close === 'function') deleteDialog.close(); deleteDialog.removeAttribute('open'); el('delete-request').focus(); };
+  el('delete-request').onclick = () => {
+    deleteId.value = ''; el('delete-yes').disabled = true; el('delete-own-id').textContent = ownId || '—';
+    if (typeof deleteDialog.showModal === 'function') deleteDialog.showModal(); else deleteDialog.setAttribute('open', '');
+    deleteId.focus();
+  };
+  deleteId.oninput = () => { el('delete-yes').disabled = !ownId || deleteId.value !== ownId; };
+  el('delete-no').onclick = closeDelete;
+  el('delete-form').onsubmit = event => {
+    event.preventDefault();
+    if (!ownId || deleteId.value !== ownId) return;
+    closeDelete();
+    void command('requestAccountDeletion', {}, 'So‘rov yuborildi.', () => { deletionSent = true; });
   };
   function renderResults() {
     // Archived groups are gone from the working lists but their finished results stay here.

@@ -75,7 +75,7 @@ test('the teacher can use a new group immediately and the staff browser keeps ea
       calls.push([path,options]);
       const admin = path.includes('/admin/');
       if (path.endsWith('/dashboard')) return located(success({role:admin?'admin':'teacher',person_id:person,name:teacherName,
-        groups:admin ? [newGroup] : groups,archivedGroups:archived,subjects:[{id:'physics',title:'Fizika'}],tests,results:assignments.map(()=>({attemptId:'a',assignmentId:'b',groupId:newId,title:'Kuch',studentName:'Ali',earned:'1.0',maximum:'1.0',percentage:'100.00',ended:'expired'})),assignments,deletionRequested}),url);
+        groups:admin ? [newGroup] : groups,archivedGroups:archived,subjects:[{id:'physics',title:'Fizika'}],tests,results:assignments.map(()=>({attemptId:'a',assignmentId:'b',groupId:newId,title:'Kuch',studentName:'Ali',earned:'1.0',maximum:'1.0',percentage:'100.00',ended:'expired'})),assignments,deletionRequested,univeracademy_id:'0101000001'}),url);
       if (path.endsWith('/available-students')) {
         assert(!admin);
         assert.equal(options.method, 'GET');
@@ -336,16 +336,26 @@ test('the teacher can use a new group immediately and the staff browser keeps ea
   await until(() => settled() && el('notice').textContent === 'Ism-familiya saqlandi.');
   assert.equal(el('profile-name').textContent,'Oybek Mo‘minov');
   assert(el('name-form').hidden && !el('name-edit').hidden);
-  assert.equal(el('delete-request').textContent,'Ega’ga so‘rov yuborish');
+  assert.equal(el('delete-request').textContent,'So‘rov yuborish');
+  // A separate window; nothing is sent until the teacher types their own ID.
   el('delete-request').click();
-  assert(!el('delete-confirm').hidden && el('delete-request').hidden);
+  assert(el('delete-dialog').open && el('delete-yes').disabled);
+  assert.equal(el('delete-own-id').textContent,'0101000001');
   el('delete-no').click();
-  assert(el('delete-confirm').hidden && !el('delete-request').hidden && !calls.some(([path]) => path.endsWith('/requestAccountDeletion')));
+  assert(!el('delete-dialog').open && !calls.some(([path]) => path.endsWith('/requestAccountDeletion')));
   el('delete-request').click();
-  el('delete-yes').click();
+  el('delete-id').value='0101000009'; el('delete-id').dispatchEvent(new window.Event('input'));
+  assert(el('delete-yes').disabled);
+  el('delete-form').requestSubmit();
+  assert(!calls.some(([path]) => path.endsWith('/requestAccountDeletion')));
+  el('delete-id').value='0101000001'; el('delete-id').dispatchEvent(new window.Event('input'));
+  assert(!el('delete-yes').disabled);
+  el('delete-form').requestSubmit();
   await until(() => settled() && el('delete-status').textContent.includes('yuborilgan'));
-  assert(el('delete-request').hidden && el('delete-confirm').hidden);
-  assert.equal(el('notice').textContent,'So‘rov Ega’ga yuborildi.');
+  assert(el('delete-request').hidden && !el('delete-dialog').open);
+  assert.equal(el('delete-status').textContent,'So‘rov yuborilgan. Jarayonda.');
+  assert.equal(el('notice').textContent,'So‘rov yuborildi.');
+  assert.doesNotMatch(el('profil')?.textContent ?? document.body.textContent,/Ega/);
   assert.equal(tokenCount,calls.length);
   el('profile-signout').click();
   await until(() => identity === null && host.childNodes.length === 0);
