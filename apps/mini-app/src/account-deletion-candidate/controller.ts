@@ -61,7 +61,7 @@ export function createDeletionController(options: {
         try { options.store.remove(target, 'completed'); } catch { /* confirmed remote completion is authoritative */ }
         set('completed', 'Hisobingiz o‘chirildi. Qayta boshlash uchun botga /start yuboring.');
         if (matches()) { try { options.onCompleted(); } catch { /* local cleanup cannot negate confirmed deletion */ } }
-      } else if (result.status === 'pending') set('pending', 'O‘chirilmoqda…');
+      } else if (result.status === 'pending') set('pending', 'O‘chirilmoqda… Bu bir daqiqagacha davom etishi mumkin.');
       else set('status_unavailable', 'Natija tasdiqlanmadi. Qayta tekshiring.');
     } catch (error) {
       if (!disposed) set(error instanceof DeletionStatusMissing ? 'status_unavailable' : 'pending',
@@ -103,7 +103,7 @@ export function createDeletionController(options: {
       try {
         const result = await options.port.submit({...next, initData: proof.token, confirmation});
         if (disposed) return;
-        set('pending', result.status === 'pending' ? 'O‘chirilmoqda…' : 'Natija tasdiqlanmadi. Qayta tekshiring.');
+        set('pending', result.status === 'pending' ? 'O‘chirilmoqda… Bu bir daqiqagacha davom etishi mumkin.' : 'Natija tasdiqlanmadi. Qayta tekshiring.');
       } catch (error) {
         if (error instanceof DefiniteDeletionRejection) {
           try { options.store.remove(next, 'rejected'); receipt = null; }

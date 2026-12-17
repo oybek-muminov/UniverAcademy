@@ -22,8 +22,8 @@
   {
    "path": "apps/mini-app/src/account-deletion-candidate/controller.ts",
    "previous_sha256": "8aff74fb59f2dd18a9d8ff604b0d48b8e7cac94c7d77b23f9dca09ff32d45653",
-   "bytes": 9575,
-   "sha256": "5e1c287e30226834d79972bddb4e0afdea3c94cd3a8e7f302ba82bb6909d1822"
+   "bytes": 9655,
+   "sha256": "5908312b16fafae3492fefb33ad39ccd57b8c559916c50ea666dc52646aef4f6"
   },
   {
    "path": "apps/mini-app/src/account-deletion-candidate/host.tsx",
