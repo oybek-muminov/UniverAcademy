@@ -16,8 +16,8 @@
   {
    "path": "apps/mini-app/owner-entrance/owner.css",
    "previous_sha256": "3f21602cc25221e855c233a728fd2e0a565d495cc9d8bb797bbcdd6cd45ad947",
-   "bytes": 20307,
-   "sha256": "8e4beae4a79c86ac5778c980ad2ee76e858ab208df908a49c1f102fe7b8ff5c9"
+   "bytes": 20314,
+   "sha256": "41533e1836f3d6ba1d0d6c513c567cbd1da43514ee381f57a23dcc602712a50e"
   },
   {
    "path": "apps/mini-app/src/group-test-schedule.d.mts",
@@ -130,8 +130,8 @@
   {
    "path": "apps/teacher-web/src/workspace.mjs",
    "previous_sha256": "5a76645a3c83790c9991f032b4225a2a29d895a1584cf7944a5c6fa0d99be09a",
-   "bytes": 54000,
-   "sha256": "deec1171cb51b61f43fb14bb2304d942194bc356ad07d39a4630ecf8e1e6c504"
+   "bytes": 54007,
+   "sha256": "ad3dd24909328e06e02a1d4db19f33864cc305a93eb4adc2d84ab2e04df11faf"
   },
   {
    "path": "apps/telegram-bot/tests/staging-invite.test.mjs",

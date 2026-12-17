@@ -731,7 +731,7 @@ export function mountTeacherWorkspace(root, options) {
     // The question list stays folded so the page stays short on a phone; the summary line above is always visible.
     const fold = node('details');
     fold.className = 'preview-questions';
-    fold.append(node('summary', 'Savollar va javoblarni ko‘rish (' + list.children.length + ' ta)'), list);
+    fold.append(node('summary', 'Savollar va javoblarni ko‘rish (' + display.questionCount + ' ta savol)'), list);
     box.append(fold);
     el('view-file').disabled = false;
     box.hidden = false;
@@ -756,10 +756,10 @@ export function mountTeacherWorkspace(root, options) {
     if (!file) return;
     try {
       if (file.size > maxBytes) throw Error('Fayl juda katta. Bitta yuklama uchun hajm chegarasi 512 KiB.');
+      if (!/\.(txt|json)$/i.test(file.name)) throw Error('TXT yoki JSON faylni tanlang. Namunani shu sahifadan olishingiz mumkin.');
       let source;
       try { source = new TextDecoder('utf-8', { fatal: true }).decode(await file.arrayBuffer()); }
       catch { throw Error('Faylni UTF-8 kodlashda saqlang va qayta tanlang.'); }
-      if (!/\.(txt|json)$/i.test(file.name)) throw Error('TXT yoki JSON faylni tanlang. Namunani shu sahifadan olishingiz mumkin.');
       const subjectId = el('test-subject')?.value || undefined;
       const test = await request('import-preview', { text: source, ...(subjectId ? { subjectId } : {}) });
       if (disposed || version !== fileVersion) return;

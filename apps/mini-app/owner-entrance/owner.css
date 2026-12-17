@@ -34,7 +34,7 @@ html,body{margin:0;background:var(--window)}
 .oc .nav .cnt.alert{background:var(--warn);color:#fff;border-radius:999px;padding:0 7px;font-weight:700}
 .oc .nav-bottom{margin-top:auto;padding-bottom:6px}
 .oc .side-foot{padding:10px 6px 2px;border-top:1px solid var(--card-line);display:flex;flex-wrap:wrap;align-items:center;gap:10px}
-.oc .side-foot .who{min-width:0;flex:1}
+.oc .side-foot .who{min-width:0;flex:1 1 100%}
 .oc .side-foot .who b{display:block;font-size:13px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 .oc .side-foot .who span{font-size:11.5px;color:var(--muted)}
 /* The overlay host takes no grid cell: its sheets are fixed over the page. */
