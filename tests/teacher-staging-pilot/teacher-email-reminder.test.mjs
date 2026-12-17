@@ -132,3 +132,48 @@ test('verified email closes the flow with the same-email warning', async t => {
   assert.match(h.banner().textContent, /boshqa email bilan kirsangiz, bo‘sh yangi hisob ochiladi/);
   assert.deepEqual(seen, ['yangi@example.uz', '123456']);
 });
+
+test('the reminder opens as a dialog above the page, and Escape snoozes it like Keyinroq', async t => {
+  const h = await setup(t, reminder());
+  await h.until(() => h.banner());
+  const layer = h.host.querySelector('.alert-layer');
+  assert(layer && layer.contains(h.banner()), 'the reminder sits in the overlay layer, not in the page flow');
+  assert.equal(h.banner().getAttribute('role'), 'dialog');
+  assert(!h.host.firstElementChild.classList.contains('email-reminder'), 'nothing is pushed above the cabinet');
+  h.host.ownerDocument.dispatchEvent(new h.host.ownerDocument.defaultView.KeyboardEvent('keydown', {key:'Escape'}));
+  assert.equal(h.host.querySelector('.alert-layer'), null);
+  assert(Number(h.host.ownerDocument.defaultView.localStorage.getItem('ua-teacher-email-reminder:' + identityValue.userId)) > Date.now());
+});
+
+test('the profile shows the email, or adds one through the same dialog starting at the address', async t => {
+  const added = [];
+  const r = reminder({ async addEmail(email) { added.push(email); } });
+  const h = await setup(t, r, {presetSnooze: true});
+  const card = () => h.host.querySelector('#profile-email');
+  await h.until(() => card());
+  assert.equal(h.banner(), null, 'a snoozed reminder stays away');
+  assert.match(card().textContent, /Email kiritilmagan/);
+  [...card().querySelectorAll('button')].find(b => b.textContent === 'Email qo‘shish').click();
+  await h.until(() => h.banner());
+  assert(!h.banner().querySelector('label').hidden, 'the dialog opens at the address step');
+  h.banner().querySelector('input[type=email]').value = 'ustoz@example.org';
+  h.button('Kod yuborish').click();
+  await h.until(() => h.button('Tasdiqlash'));
+  h.banner().querySelector('input[inputmode=numeric]').value = '123456';
+  h.button('Tasdiqlash').click();
+  await h.until(() => h.button('Yopish'));
+  h.button('Yopish').click();
+  assert.equal(h.host.querySelector('.alert-layer'), null);
+  assert.deepEqual(added, ['ustoz@example.org']);
+  assert.match(card().textContent, /ustoz@example\.org/);
+  assert.equal(card().querySelector('button'), null, 'with an email there is nothing to add');
+});
+
+test('cancelling from the profile closes the dialog instead of asking the reminder question', async t => {
+  const h = await setup(t, reminder(), {presetSnooze: true});
+  await h.until(() => h.host.querySelector('#profile-email button'));
+  h.host.querySelector('#profile-email button').click();
+  await h.until(() => h.button('Bekor qilish'));
+  h.button('Bekor qilish').click();
+  await h.until(() => !h.host.querySelector('.alert-layer'));
+});

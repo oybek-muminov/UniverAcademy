@@ -438,6 +438,8 @@ test('the Owner adds a subject by name; a duplicate is explained; the new subjec
   await s.until(() => /allaqachon bor/.test(s.host.textContent));
   inSheet(s, 'Tasdiqlash');
   await s.until(() => /fani qo‘shildi/.test(s.host.textContent));
+  const flash = s.host.querySelector('.flash.top');
+  assert(flash && !s.host.querySelector('.oc-main').contains(flash), 'the result floats above the page instead of pushing the section down');
   assert.deepEqual(sent.slice(0, 2), [{ title: 'Kimyo' }, { title: 'Kimyo' }]);
   go(s, '#oquvchi-' + p.free.id); await s.until(() => buttons(s).some(b => b.textContent === 'Ustoz qilib tayinlash')); await settle();
   press(s, 'Ustoz qilib tayinlash');
