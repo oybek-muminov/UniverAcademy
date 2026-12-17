@@ -1,16 +1,24 @@
 import {fail} from './fault.ts';
-import {checkClerkProof,requireLiveClerk} from './clerk-auth.ts';
-import type {ClerkProof,ClerkLiveness} from './clerk-auth.ts';
+import {checkClerkProof} from './clerk-auth.ts';
+import type {ClerkProof} from './clerk-auth.ts';
 
 export const DELETION_CONFIRMATION='delete-account-v1';
+/** Fresh Clerk first-factor proof; used by the Telegram/Clerk entry flow. */
 export type FreshDeletionProof={proof:ClerkProof;firstFactorVerifiedAfter:number};
+export function requireFreshDeletionProof(value:FreshDeletionProof,now:number):void{
+  checkClerkProof(value.proof,now);
+  if(!Number.isSafeInteger(value.firstFactorVerifiedAfter)||value.firstFactorVerifiedAfter<0||
+    value.firstFactorVerifiedAfter>now||now-value.firstFactorVerifiedAfter>=300000)fail('REVERIFICATION_REQUIRED',403);
+}
+/** Telegram launch data verified by the server (signature, auth_date window ≤ 15 min). */
+export type TelegramDeletionProof={telegramUserId:number;authDate:number};
 export type DeletionStatus='pending'|'completed';
 /** Server-only adapter. prepare MUST atomically lock/recheck current access,
- * bind the exact verified issuer/subject to that person, freeze writes/revoke
+ * bind the verified Telegram account to that person, freeze writes/revoke
  * access, and store an idempotent job+receipt before returning. Never create a
  * person here. Provider HTTP must not run within the request transaction. */
 export interface DeletionRequestStore {
-  prepare(input:{accessToken:string;identity:ClerkProof;receiptHash:string;requestId:string;verifiedAfter:number}):Promise<void>;
+  prepare(input:{accessToken:string;proof:TelegramDeletionProof;receiptHash:string;requestId:string}):Promise<void>;
   status(receiptHash:string):Promise<DeletionStatus|null>;
 }
 const receiptPattern=/^[A-Za-z0-9_-]{43}$/;
@@ -23,26 +31,21 @@ export async function deletionReceiptHash(receipt:string):Promise<string>{
   const hash=await crypto.subtle.digest('SHA-256',new TextEncoder().encode(receipt));
   return Array.from(new Uint8Array(hash),x=>x.toString(16).padStart(2,'0')).join('');
 }
-export function requireFreshDeletionProof(value:FreshDeletionProof,now:number):void{
-  checkClerkProof(value.proof,now);
-  if(!Number.isSafeInteger(value.firstFactorVerifiedAfter)||value.firstFactorVerifiedAfter<0||
-    value.firstFactorVerifiedAfter>now||now-value.firstFactorVerifiedAfter>=300000)fail('REVERIFICATION_REQUIRED',403);
-}
+// Telegram-registered students have no password or email, so Clerk offers them no re-verification factor.
+// Fresh signed Telegram launch data plus the current cabinet session and the typed cabinet ID confirm instead.
 export function createDeletionRequests(options:{enabled:boolean;store:DeletionRequestStore;
-  verify:(token:string)=>Promise<FreshDeletionProof>;liveness:ClerkLiveness;now:()=>number}){
+  verify:(initData:string)=>Promise<TelegramDeletionProof>}){
   return Object.freeze({
-    async submit(input:{accessToken:string;clerkToken:string;receipt:string;requestId:string;confirmation:string}){
+    async submit(input:{accessToken:string;initData:string;receipt:string;requestId:string;confirmation:string}){
       if(!options.enabled)fail('NOT_FOUND',404);
       if(input.confirmation!==DELETION_CONFIRMATION||!uuidPattern.test(input.requestId)||
         typeof input.accessToken!=='string'||!input.accessToken||input.accessToken.length>4096||
-        typeof input.clerkToken!=='string'||!input.clerkToken||input.clerkToken.length>16384)fail('INVALID_REQUEST',400);
+        typeof input.initData!=='string'||!input.initData||input.initData.length>16384)fail('INVALID_REQUEST',400);
       const receiptHash=await deletionReceiptHash(input.receipt);
-      const verified=await options.verify(input.clerkToken);
-      requireFreshDeletionProof(verified,options.now());
-      await requireLiveClerk(verified.proof,options.now(),options.liveness);
-      requireFreshDeletionProof(verified,options.now());
-      await options.store.prepare({accessToken:input.accessToken,identity:verified.proof,receiptHash,
-        requestId:input.requestId,verifiedAfter:verified.firstFactorVerifiedAfter});
+      const proof=await options.verify(input.initData);
+      if(!Number.isSafeInteger(proof?.telegramUserId)||proof.telegramUserId<=0||!Number.isSafeInteger(proof.authDate))fail('SERVICE_UNAVAILABLE',503);
+      await options.store.prepare({accessToken:input.accessToken,proof:{telegramUserId:proof.telegramUserId,authDate:proof.authDate},
+        receiptHash,requestId:input.requestId});
       return {status:'pending' as const};
     },
     async status(receipt:string){

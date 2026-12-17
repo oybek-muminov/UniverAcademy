@@ -341,7 +341,7 @@ export function mountOwnerCabinet(host, options) {
       if (view === 'sorovlar') {
         const pending = m.snap.groups.filter(g => g.status === 'pending'), deletion = m.snap.teachers.filter(t => t.deletionRequested);
         return [toolbar('So‘rovlar', (pending.length + deletion.length) + ' ta so‘rov'), content(
-          h('p.note', null, 'Guruhni tasdiqlash uchun uni oching. Hisobni o‘chirish so‘rovlari hozircha faqat ko‘rinadi.'),
+          h('p.note', null, 'Guruhni tasdiqlash uchun uni oching. Hisobni o‘chirish so‘rovini bajarish uchun ustozni oching va “Ustozlikdan olish”ni bosing: u oddiy o‘quvchiga aylanadi va hisobini Telegram’dagi kabinetidan o‘zi o‘chiradi.'),
           section('Guruh ochish', pending.length ? rowsList(pending.map(g => [{ onclick: link('guruh', g.id) },
             [h('b', null, g.name), h('span', null, `${m.T.get(g.teacherId)?.name ?? '—'} · ${day(g.createdAt)}`)], [chip(g.subjectId), badge('Kutilmoqda', 'warn')]]))
             : empty('Javob kutayotgan guruh yo‘q', null)),
@@ -531,7 +531,7 @@ export function mountOwnerCabinet(host, options) {
           statsCard([['Savollar', t.questionCount], ['Guruhlar', new Set(tasks.map(a => a.groupId)).size], ['Topshirganlar', pcts.length], [`${GOOD}% va undan yuqori`, goodShare(pcts) === null ? '—' : goodShare(pcts) + '%']]),
           testActions(t, tasks),
           kv('Ma’lumot', [['Fan', subjectName(t.subjectId)], ['Muallif', author ? h('button.namebtn', { type: 'button', onclick: () => go(teacherPage(author.id)) }, author.name + ' ›')
-              : m.S.get(t.teacherId) ? h('button.namebtn', { type: 'button', onclick: () => go(studentPage(t.teacherId)) }, studentName(m.S.get(t.teacherId)) + ' ›') : '—'],
+              : m.S.get(t.teacherId) ? h('button.namebtn', { type: 'button', onclick: () => go(studentPage(t.teacherId)) }, studentName(m.S.get(t.teacherId)) + ' ›') : t.teacherId ? '—' : 'O‘chirilgan ustoz'],
             ['Yuklangan', full(t.createdAt)], ['Holati', t.status === 'published' ? 'Nashr qilingan' : 'Qoralama']]),
           pcts.length ? section('Natijalar', h('div.card.chart', null, h('div.cap', null, h('span', null, 'Natijalar taqsimoti')), distChart(pcts))) : null,
           section('Qaysi guruhlarga berilgan', tasks.length ? rowsList(tasks.filter(a => m.G.get(a.groupId)).map(a => {
@@ -721,7 +721,8 @@ export function mountOwnerCabinet(host, options) {
     const groupTeacherNames = g => (g.teachers ?? []).filter(t => m.T.get(t.teacherId)).map(t => `${m.T.get(t.teacherId).name} (${subjectName(t.subjectId)})`).join(', ');
     // Who uploaded a test, even after that person stopped being a teacher (the name is only a signature).
     const personName = id => m.T.get(id)?.name ?? (m.S.get(id) && studentName(m.S.get(id))) ?? '—';
-    const authorName = t => personName(t.teacherId);
+    // A deleted teacher's published tests stay with no author (account-deletion-v2).
+    const authorName = t => t.teacherId ? personName(t.teacherId) : 'O‘chirilgan ustoz';
     const groupItem = x => ({ name: x.name, sub: `${subjectName(x.subjectId)} · ${m.T.get(holderOf(x))?.name ?? 'ustozsiz'} · ${m.studentsOf(x.id).length} o‘quvchi`, find: x.name + ' ' + (m.T.get(holderOf(x))?.name ?? ''), g: x });
     // A student can join only a group that still has a teacher.
     const activeGroups = except => m.snap.groups.filter(x => x.status === 'active' && x.id !== except && holderOf(x)).map(groupItem);

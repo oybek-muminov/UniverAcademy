@@ -10,14 +10,32 @@
   {
    "path": "apps/mini-app/owner-entrance/owner-workspace.mjs",
    "previous_sha256": "ad4f30be3aeca32864e60f72836a8d1b964e40f753166a031efc0a75f632a0af",
-   "bytes": 85801,
-   "sha256": "bd30200bc4c627782a81c8b2d705acd2c3f23257b3e99ac27358b05d60566feb"
+   "bytes": 86091,
+   "sha256": "0c9c944ec9f60aa79b1945a44bfbe3fe3479df9b34a7e40aa591d554a8ab47d6"
   },
   {
    "path": "apps/mini-app/owner-entrance/owner.css",
    "previous_sha256": "3f21602cc25221e855c233a728fd2e0a565d495cc9d8bb797bbcdd6cd45ad947",
    "bytes": 20455,
    "sha256": "16c443ec1e686effca04f9a137b5c1096f5e4f0c648927270e47bb8d94ce851c"
+  },
+  {
+   "path": "apps/mini-app/src/account-deletion-candidate/controller.ts",
+   "previous_sha256": "8aff74fb59f2dd18a9d8ff604b0d48b8e7cac94c7d77b23f9dca09ff32d45653",
+   "bytes": 9574,
+   "sha256": "eaf696b4b8b3bd1ebfee226665d35a51a16ba9e1eb2dc9028faac8ded36d33f2"
+  },
+  {
+   "path": "apps/mini-app/src/account-deletion-candidate/host.tsx",
+   "previous_sha256": "bd6b35c5e21ba478bbcfbec2aa0459400d443c09d921a421fa8e3457c4809974",
+   "bytes": 4852,
+   "sha256": "0317990f1164c618f093e22bff9c9e96102c79fe328c441519e05a067140e7b7"
+  },
+  {
+   "path": "apps/mini-app/src/account-deletion-candidate/http-port.ts",
+   "previous_sha256": "4f7c3ad5db4d1324867c17c9349ad2cc977bc14b6f83bc126cf2ec98df06a554",
+   "bytes": 3405,
+   "sha256": "3bb2439eb3938ea680b4b5db43eb9aee4ee1632442a08edaaf21e00953f038c3"
   },
   {
    "path": "apps/mini-app/src/group-test-schedule.d.mts",
@@ -92,6 +110,24 @@
    "sha256": "e9aa7d26874e5b33c7e4d063665cf3a5b32092619555c20bb9410fb0fb4ca1f9"
   },
   {
+   "path": "apps/mini-app/tests/account-deletion-candidate.test.mjs",
+   "previous_sha256": "df6eb5ec69863be5667e35a0f7e3166e60c0b4b4ac9637c2702849653a0f1d8a",
+   "bytes": 13277,
+   "sha256": "6383adeab4f69b66a3eb69bd86dc4405fc1ee0f857a28e987e05b359d6c00e35"
+  },
+  {
+   "path": "apps/mini-app/tests/account-deletion-confirmation.test.mjs",
+   "previous_sha256": "e420c5562d341627d0e77f02f563a8469e1fc2f16d8501ae1c6d341f81a9e8e8",
+   "bytes": 3711,
+   "sha256": "b573626f53bb49d023ff64c9c7f41e236d3a67b1e1f9e8547a6a5357d09d44ce"
+  },
+  {
+   "path": "apps/mini-app/tests/account-deletion-host.test.mjs",
+   "previous_sha256": "c5dc47c6c6d7777b63685440da27f44743b804c18776dc8f196eb073dc395dc4",
+   "bytes": 3688,
+   "sha256": "94182f8a747070021f4455b6faac517b69fdb034b2e85b167a3a6adb8b04fdc0"
+  },
+  {
    "path": "apps/mini-app/tests/student-pilot-coexistence.test.mjs",
    "previous_sha256": "d577654e5cbf153ed1f91d532746464a1a2d84eedac0ef4fef6e2b886f458cc3",
    "bytes": 9458,
@@ -144,6 +180,24 @@
    "previous_sha256": "e1f050d79d81b47f7d1f32ed2efdd2df444b437cfb87cfd8998e438c05f91ed3",
    "bytes": 15158,
    "sha256": "bb3b5af6e9c2adc8b973a436a5334e35dd72332fa662b8f708481e4a2d8137c6"
+  },
+  {
+   "path": "runtime/account-deletion-api.mjs",
+   "previous_sha256": "76a298afc709740084bc397c68af2aa256ae6d280a5d95682f1228b4ceb8713b",
+   "bytes": 5934,
+   "sha256": "4a1bf640636a35ce8456871f809c4e6831eecb23fac14a8a211698c4b8c6b234"
+  },
+  {
+   "path": "runtime/account-deletion-http.mjs",
+   "previous_sha256": "c1d96cd0e35cd72aa6e0bdabe736986440fcf8961e3ec3f00de83fccaaae9ff1",
+   "bytes": 3555,
+   "sha256": "5929ddab41a4f76f7bbbb763ce72fbe322a30ccf19dff54cd7d3ffb8ddccb020"
+  },
+  {
+   "path": "runtime/cloudflare-entry.mjs",
+   "previous_sha256": "8df7370e8da1181ba6a2ccd5af5335cbb06ab395b3f58cdc4dfbb41308de6103",
+   "bytes": 14902,
+   "sha256": "1d5499bf6774d76c81d9191e6d4a4739b08f315ab2269c029eb02c38ad1e11df"
   },
   {
    "path": "runtime/cloudflare-invite-schedule.mjs",
@@ -212,6 +266,12 @@
    "sha256": "f5c5d9389e2b3bf4d331bd236277d03920866ab679934216df765ef544100859"
   },
   {
+   "path": "supabase/functions/univeracademy-api/account-deletion.ts",
+   "previous_sha256": "201124d2f4c1df90f5f74bc883f90ccd8ff50d53f3a827b29d44ec6f218f5003",
+   "bytes": 5265,
+   "sha256": "32de188a26b4732492a4dd7877458142c8c4f57454ac194eddb895be1e71ded5"
+  },
+  {
    "path": "supabase/functions/univeracademy-api/clerk-provider.ts",
    "previous_sha256": "3fdf646c74429f75f40c20c66805055227860643ba09d5501f9825b8eb769bd4",
    "bytes": 10718,
@@ -224,6 +284,36 @@
    "sha256": "d76a781e2eed6e0ea864766cf5cae73ba9df5b1886ed5458e31bec435ea7fa5b"
   },
   {
+   "path": "supabase/functions/univeracademy-api/storage/account-deletion-rows.ts",
+   "previous_sha256": "c02689edbf66299b8e8f440d47a60c04048395e386813d88736eb15d64848c72",
+   "bytes": 6708,
+   "sha256": "c6ee2863629729ac0011e972bad2991cbb1336422dc4283c3c4363dbae1edb60"
+  },
+  {
+   "path": "tests/account-deletion/coordinator.test.mjs",
+   "previous_sha256": "a4b759ceede26a9bb175842fee1f84d8b4965f4bc3b6e58d67cdbf854a03370d",
+   "bytes": 6816,
+   "sha256": "366587b0d0e2bc084f4643e6200f5cfda7fc3e8231d6135f605e80e62004ed3a"
+  },
+  {
+   "path": "tests/account-deletion/http.test.mjs",
+   "previous_sha256": "48665462f923c5a1b44fc2522e46177bc391970a7050e3233a0cf48b292156d6",
+   "bytes": 2792,
+   "sha256": "5158ee151e3b70ffe2ae2f22ce7b33745a67ef9cd062eba8c07d77c7e4112413"
+  },
+  {
+   "path": "tests/account-deletion/request-composition.test.mjs",
+   "previous_sha256": "cfa8300fc2af12db0b82fb6f940e79cbc380fae91df78683308af3c0993b8a50",
+   "bytes": 7125,
+   "sha256": "c773cd88f2d164c7de9e064c1237303665983c6afd6a46aa3307b60800d25fe9"
+  },
+  {
+   "path": "tests/account-deletion/rows.test.mjs",
+   "previous_sha256": "1fc1052926fa0aeee7e9ece7dbf9184a3f41876468ca3d0f51e84e8838e020ce",
+   "bytes": 4332,
+   "sha256": "d26193b1181cf18623540b6b40bdbcca1dde3ab2f5dbdae89764117260c4381f"
+  },
+  {
    "path": "tests/clerk-auth/provider-adapter.test.mjs",
    "previous_sha256": "3877fa15c70e5288c22477f443492e3c099ecfc840e1fbfa5222650e0138a11b",
    "bytes": 23211,
@@ -234,6 +324,12 @@
    "previous_sha256": "0cd4918952b587929d0e4e446b5e1d7a4772ec039d7f401c23e34d99f5293c42",
    "bytes": 10463,
    "sha256": "8488f188ff66f4262771fb5158cf23f4cc95baa2e6c26725e05046d34630a376"
+  },
+  {
+   "path": "tests/cloudflare/production-config.test.mjs",
+   "previous_sha256": "cb1fd8fe59da928e77b375d90be70f8e99925607bb48a536c3b43bcecf64a822",
+   "bytes": 2343,
+   "sha256": "14bfb3b29b1d5420b90230b83a54e09c9f781cd19e4335f2a691174cd115ec94"
   },
   {
    "path": "tests/teacher-local-pilot/browser.py",
@@ -293,6 +389,12 @@
    "path": "vercel.json",
    "previous_sha256": "a26b2b7311f50d5e13c055178fc06aa383fce5d9a10eb1b51208d5b6429f08f4",
    "removed": true
+  },
+  {
+   "path": "wrangler.api.registration-only.jsonc",
+   "previous_sha256": "0ac8297d4dea7768c4f32502e37c119ab30a524f83b9f9fdf3522dd82c5ad963",
+   "bytes": 2417,
+   "sha256": "28df0440793bbf3732bda3af5d9a97a3a9ccc02ddb6f026a97bc54d86a24e33d"
   }
  ]
 }

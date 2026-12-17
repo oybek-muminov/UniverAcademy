@@ -30,11 +30,11 @@ export function createDeletionHttpPort(config: {
   const base = origin.origin + '/api/v1/me/deletion';
   const defaults = {credentials: 'omit', redirect: 'error', cache: 'no-store', referrerPolicy: 'no-referrer'} as const;
   return {
-    async submit({requestId, receipt, confirmation, clerkToken}) {
+    async submit({requestId, receipt, confirmation, initData}) {
       return bounded(async signal => {
       const response = await request(base, {...defaults, signal, method:'POST', headers:{
-        Authorization: 'Bearer ' + config.appBearer, 'x-clerk-token':clerkToken, 'Content-Type':'application/json', Accept:'application/json',
-      }, body: JSON.stringify({requestId, receipt, confirmation})});
+        Authorization: 'Bearer ' + config.appBearer, 'Content-Type':'application/json', Accept:'application/json',
+      }, body: JSON.stringify({requestId, receipt, confirmation, initData})});
       // Backend guarantees these are authentication failures before accepting work.
       // Other statuses, malformed bodies and transport failures are ambiguous.
       if (response.status === 401 || response.status === 403) throw new DefiniteDeletionRejection(response.status);

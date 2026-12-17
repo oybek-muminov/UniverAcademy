@@ -1,8 +1,8 @@
 import {useEffect,useMemo,useRef,useState,useSyncExternalStore} from 'react';
 import type {ReactNode} from 'react';
-import {useClerk,useSession,useReverification} from '@clerk/react';
-import {reverificationError} from '@clerk/shared/authorization-errors';
-import {createDeletionController,browserDeletionReceiptStore} from './controller.ts';
+import {useClerk,useSession} from '@clerk/react';
+import {createDeletionController,browserDeletionReceiptStore,DeletionProofStale} from './controller.ts';
+import {readTelegramBridge} from '../telegram-bridge.ts';
 import type {DeletionPort,Scope} from './controller.ts';
 import {createRecoveryIndex,withRecoveryIndex} from './recovery.ts';
 import {SavedDeletionRecoveryLink} from './recovery-link.tsx';
@@ -13,14 +13,18 @@ type Props={binding:AccountDeletionBinding|null;enabled:boolean;cabinetDisplayId
 function ReadyHost({binding,enabled,scope,children,cabinetDisplayId}:{binding:AccountDeletionBinding;enabled:boolean;scope:Scope;cabinetDisplayId?:string;children:Props['children']}){
   const clerk=useClerk();const latest=useRef(clerk);latest.current=clerk;
   const currentScope=()=>{const session=latest.current.session;return binding.isCurrent()&&session?.status==='active'&&!session.currentTask?{personId:binding.personId,clerkUserId:session.user.id,clerkSessionId:session.id}:null};
-  const verify=useReverification(async()=>{
+  // Telegram-registered students have no password/email, so Clerk cannot re-verify them. The signed Telegram
+  // launch data is sent instead; the server checks its signature and that it is at most 15 minutes old.
+  const verify=async()=>{
     const session=latest.current.session;
     if(!session||session.user.id!==scope.clerkUserId||session.id!==scope.clerkSessionId||!binding.isCurrent())throw Error('Identity changed');
-    if(!session.checkAuthorization({reverification:{level:'first_factor',afterMinutes:4}}))return reverificationError({level:'first_factor',afterMinutes:4});
-    const token=await session.getToken({skipCache:true});
-    if(!token||latest.current.session!==session||session.status!=='active'||session.currentTask||!binding.isCurrent())throw Error('Identity changed');
+    const token=readTelegramBridge(window)?.initData;
+    if(!token)throw Error('Telegram launch data missing');
+    const authDate=Number(new URLSearchParams(token).get('auth_date'));
+    // shortcut: client clock decides the hint only; the server re-checks with its own clock.
+    if(!Number.isSafeInteger(authDate)||Date.now()/1000-authDate>14*60)throw new DeletionProofStale();
     return{token,clerkUserId:session.user.id,clerkSessionId:session.id};
-  });
+  };
   const verifyRef=useRef(verify);verifyRef.current=verify;
   const [controller]=useState(()=>createDeletionController({enabled,scope,currentScope,
     reverify:async()=>{const proof=await verifyRef.current();return proof&&'token'in proof?proof:null},

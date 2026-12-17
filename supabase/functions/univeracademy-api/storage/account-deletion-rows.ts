@@ -47,9 +47,8 @@ export class AccountDeletionRequests implements DeletionRequestStore {
    await requireRole(c,this.role);await setTrustedPhase(c,'auth');
    const located=await query(c,'ua_delete_locate_access','SELECT person_id::text FROM ua_private.locate_student_access($1::text)',[access]);
    if(located.rows.length!==1||!canonicalPersonId(located.rows[0].person_id))fail('UNAUTHORIZED',401);
-   const p=input.identity;
-   const rows=await query(c,'ua_delete_prepare','SELECT job_id::text,state FROM ua_private.prepare_account_deletion($1::uuid,$2::uuid,$3::text,$4::text,$5::text,$6::text,$7::text,$8::bigint)',
-    [input.requestId,located.rows[0].person_id,access,p.issuer,p.userId,p.sessionId,input.receiptHash,input.verifiedAfter]);
+   const rows=await query(c,'ua_delete_prepare_telegram','SELECT job_id::text,state FROM ua_private.prepare_account_deletion_telegram($1::uuid,$2::uuid,$3::text,$4::bigint,$5::text,$6::bigint)',
+    [input.requestId,located.rows[0].person_id,access,input.proof.telegramUserId,input.receiptHash,input.proof.authDate]);
    if(rows.rows.length!==1||rows.rows[0].job_id!==input.requestId||!['pending','provider_deleted','completed'].includes(String(rows.rows[0].state)))fail('SERVICE_UNAVAILABLE',503);
   });
  }

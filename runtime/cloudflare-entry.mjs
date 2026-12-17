@@ -138,7 +138,7 @@ export function createCloudflareEntrypoint({loadClient=async()=>(await import("p
       publics=publicBindings(env);
       if(new URL(request.url).origin!==publics.apiOrigin)return response("MALFORMED_REQUEST",400);
       if(isDeletionRequestPath(new URL(request.url).pathname))
-        return await createDeletionApi({allowedOrigins:publics.allowedOrigins,loadClient,makeClerk,transport,now}).fetch(request,env);
+        return await createDeletionApi({allowedOrigins:publics.allowedOrigins,loadClient,now}).fetch(request,env);
       if(new URL(request.url).pathname.replace(/\/$/,"")===REGISTER_PATH||new URL(request.url).pathname.replace(/\/$/,"")===RENEW_PATH)
         return await createTelegramRegisterApi({allowedOrigins:publics.allowedOrigins,getBindings:env=>privateBindings(env,true),loadClient,transport,now}).fetch(request,env);
       if([TELEGRAM_ENTRY_PATH,TELEGRAM_RECOVERY_PATH].includes(new URL(request.url).pathname))
