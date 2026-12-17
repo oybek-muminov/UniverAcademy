@@ -810,7 +810,7 @@ export function mountOwnerCabinet(host, options) {
       h('ul.nav', null, SECTIONS.map(([k, label]) => { const a = h('a', { href: '#' + k }, icon(k), label,
         k === 'oqituvchilar' ? h('span.cnt', null, m.snap.teachers.length || '') : k === 'guruhlar' ? h('span.cnt', null, m.activeGroups.length || '') :
         k === 'oquvchilar' ? h('span.cnt', null, ov.allStudents || '') : k === 'testlar' ? h('span.cnt', null, m.snap.tests.filter(t => !t.archived).length || '') :
-        k === 'sorovlar' && ov.pendingGroups ? h('span.cnt.alert', null, ov.pendingGroups) : null); navLinks.set(k, a); return h('li', null, a); })),
+        k === 'sorovlar' && ov.requests ? h('span.cnt.alert', null, ov.requests) : null); navLinks.set(k, a); return h('li', null, a); })),
       h('ul.nav.nav-bottom', null, h('li', null, (() => { const a = h('a', { href: '#sozlamalar' }, icon('sozlamalar'), 'Sozlamalar'); navLinks.set('sozlamalar', a); return a; })())),
       // Re-reads everything from the server and returns to the same section (the section lives in the address).
       h('div.side-foot', null, h('div.who', null, h('b', null, data.name), h('span', null, 'Ega')), button('Yangilash', () => { notice = ''; void open(); }), button('Chiqish', signout)));

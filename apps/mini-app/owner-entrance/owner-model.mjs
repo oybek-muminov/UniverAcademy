@@ -132,6 +132,8 @@ export function overview(m) {
     submittedWeek: m.snap.results.filter(r => r.completedAt !== null && r.completedAt >= weekAgo).length,
     groupsWithoutOpen: m.activeGroups.filter(g => !m.assignmentsOf(g.id).some(m.isOpen)).length,
     pendingGroups: m.snap.groups.filter(g => g.status === 'pending').length,
+    // Everything waiting in "So'rovlar": groups to approve and account deletion requests.
+    requests: m.snap.groups.filter(g => g.status === 'pending').length + m.snap.teachers.filter(t => t.deletionRequested).length,
   };
 }
 
