@@ -5,7 +5,7 @@ import type {MixedAnswer,MixedAttempt,MixedCommands,MixedQuestion,MixedSaveComma
 type OpenAttempt=(PilotAttempt & {format?:undefined})|MixedAttempt;
 import {readStagingInvite} from './staging-student-port.ts';
 import type {EntryGroupDashboard, PilotAttempt, PilotCommands, PilotDashboard, PilotResult, QuestionBlock, StagingStudentPort} from './staging-student-port.ts';
-import {openingLabel,nextScheduleDelay} from './group-test-schedule.mjs';
+import {openingLabel,nextScheduleDelay,tashkentTime} from './group-test-schedule.mjs';
 import {isTransient,failureOutcome,remainingSeconds,resyncDelay,clockText} from './staging-panel-policy.mjs';
 import {renderBlocks} from './rich-blocks.mjs';
 import {asFailure, createOperationJournal, failureMessage, StudentFailure} from './transport.ts';
@@ -455,7 +455,6 @@ export default function StagingStudentPanel({port,person,groupId=null,onAuthLost
     const url = new URL(location.href); url.searchParams.delete('invite'); history.replaceState(null,'',url);
     setInvite(null); setNotice('Siz «'+joined.group.name+'» guruhiga qo‘shildingiz.');
   });
-  const untilText = (ms:number) => new Intl.DateTimeFormat('uz-UZ',{timeZone:'Asia/Tashkent',day:'numeric',month:'long',hour:'2-digit',minute:'2-digit'}).format(ms);
   const facts = (exam:PilotDashboard['assignments'][number]) => [exam.subjectName,exam.questionCount && exam.questionCount+' savol',
     exam.durationSeconds && Math.round(exam.durationSeconds/60)+' daqiqa'].filter(Boolean).join(' · ');
   const card = (key:string, title:string, meta:string, badge:ReactNode, body:ReactNode, tone:'new'|'done'|'wait') =>
@@ -467,7 +466,7 @@ export default function StagingStudentPanel({port,person,groupId=null,onAuthLost
     {dashboard && !grouped && !invites.length && <article className="test-card"><h3>{dashboard.group?.name ?? 'Hozircha guruhga biriktirilmagansiz.'}</h3>
       {invite && <button className="primary" disabled={busy} onClick={()=>void accept(invite)}>Taklifni qabul qilish</button>}</article>}
     {invites.map(row => <article className="test-card" key={row.token}><h3>{row.groupName}</h3>
-      <p>Ustoz {row.teacherName} sizni guruhga taklif qildi. Taklif {untilText(row.expiresAt)} gacha amal qiladi.</p>
+      <p>Ustoz {row.teacherName} sizni guruhga taklif qildi. Taklif {tashkentTime(row.expiresAt)} gacha (Toshkent vaqti) amal qiladi.</p>
       <button className="primary" disabled={busy} onClick={()=>void accept(row.token)}>Taklifni qabul qilish</button></article>)}
     <div className="section-head">{dashboard && grouped && <h2>Guruh testlari</h2>}
       <button className="refresh-button" disabled={busy} onClick={()=>void run(refresh)}>{refreshIcon}Yangilash</button></div>
