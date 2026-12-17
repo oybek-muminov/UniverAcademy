@@ -416,7 +416,8 @@ export function parseTestTextV2(text, { subjectName = null, defaultSeconds = 180
         prompt_blocks: q.stem ? blocksOf(q.stem, q.line) : [], parts } });
     }
   }
-  if (keyOptions.length) invalidText(keyLine, `Kalitda yetishmayapti: ${keyOptions.join(', ')}.`);
+  // A question can be reported twice (no key line, then no answer): name each once.
+  if (keyOptions.length) invalidText(keyLine, `Kalitda yetishmayapti: ${[...new Set(keyOptions)].join(', ')}.`);
   if (answers.size) invalidText([...answers.values()][0].line, `Kalitda ortiqcha yozuv: ${[...answers.keys()][0]}.`);
   if (!rows.length) invalidText(source.length, 'Kamida bitta to‘liq savol kiriting.');
 

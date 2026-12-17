@@ -51,7 +51,7 @@ test('ordinary-only v2 file stays on the classic import path', () => {
 
 test('errors name the line: key problems, numbering, option counts, formula, subject', async () => {
   const base = await sample();
-  throwsLine(() => parseTestTextV2(base.replace('5: B\n', ''), opts), /Kalitda yetishmayapti: 5/);
+  throwsLine(() => parseTestTextV2(base.replace('5: B\n', ''), opts), /Kalitda yetishmayapti: 5\./, 'each missing question is named once');
   throwsLine(() => parseTestTextV2(base + '\n9: A', opts), /ortiqcha/);
   throwsLine(() => parseTestTextV2(base.replace('1: B', '1: E'), opts), /varianti yo‘q/);
   throwsLine(() => parseTestTextV2(base.replace('\n2. 2 kg', '\n9. 2 kg'), opts), /Savol raqami 2 bo‘lishi kerak edi/);
@@ -116,4 +116,9 @@ test('a broken JSON file is refused at preview, naming the question and the reas
   assert.match(detail({ title: 'T', questions: [ok], extra: 1 }), /ortiqcha maydon bor: extra/);
   assert.match(detail({ title: 'T', questions: [] }), /1 tadan 200 tagacha savol.*topildi: 0/);
   assert.equal(detail({ title: 'T', questions: [ok] }), 'accepted');
+});
+
+test('a file with no answer key names each unanswered question once', () => {
+  const text = 'Kalitsiz test\n\nFan: Fizika\nVaqt: 10 daqiqa\n\n1. Birinchi?\nA) a\nB) b\nC) c\nD) d\n\n2. Ikkinchi?\nA) a\nB) b\nC) c\nD) d\n';
+  throwsLine(() => parseTestTextV2(text, opts), /Kalitda yetishmayapti: 1, 2\.$/);
 });
