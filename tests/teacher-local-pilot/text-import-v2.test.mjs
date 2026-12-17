@@ -7,7 +7,9 @@ import { validateMixedDraftRows } from '../../packages/test-content/mixed-draft-
 import { validatePilotFormulas } from '../../packages/test-content/validate-formula.mjs';
 import { validate } from '../../runtime/teacher-staging-contract.mjs';
 
-const sample = () => readFile(new URL('../../apps/teacher-web/local-pilot/sample-v2.txt', import.meta.url), 'utf8');
+const rawSample = () => readFile(new URL('../../apps/teacher-web/local-pilot/sample-v2.txt', import.meta.url), 'utf8');
+// The sample opens with a teacher's guide in # lines; edits below target the test itself, so drop the guide first.
+const sample = async () => (await rawSample()).replace(/^#.*\n/gm, '');
 const opts = { subjectName: 'Fizika', defaultSeconds: 5400, allowWritten: true };
 const formulaOk = block => { try { validatePilotFormulas([{ prompt_blocks: [block], options: [], explanation_blocks: [] }]); return true; } catch { return false; } };
 const throwsLine = (fn, pattern) => assert.throws(fn, e => e.code === 'INVALID_TEXT_IMPORT' && pattern.test(e.detail));
@@ -121,4 +123,14 @@ test('a broken JSON file is refused at preview, naming the question and the reas
 test('a file with no answer key names each unanswered question once', () => {
   const text = 'Kalitsiz test\n\nFan: Fizika\nVaqt: 10 daqiqa\n\n1. Birinchi?\nA) a\nB) b\nC) c\nD) d\n\n2. Ikkinchi?\nA) a\nB) b\nC) c\nD) d\n';
   throwsLine(() => parseTestTextV2(text, opts), /Kalitda yetishmayapti: 1, 2\.$/);
+});
+
+test('the downloadable sample with its # guide reads exactly as the bare test, with no warning', async () => {
+  const shape = r => ({ title: r.preview.title, questionCount: r.preview.questionCount, scoreSlots: r.preview.scoreSlots, warnings: r.preview.warnings,
+    questions: r.preview.questions.map(({ number, label, kind, text, answer }) => ({ number, label, kind, text, answer })) });
+  const raw = await rawSample();
+  assert.ok(raw.split('\n').filter(line => line.startsWith('#')).length > 40, 'the guide is in the sample');
+  assert.match(raw, /\.docx\) YUKLANMAYDI/); assert.match(raw, /RASMLAR — DIQQAT/);
+  assert.deepEqual(shape(parseTestTextV2(raw, opts)), shape(parseTestTextV2(await sample(), opts)));
+  assert.deepEqual(parseTestTextV2(raw, opts).preview.warnings, []);
 });

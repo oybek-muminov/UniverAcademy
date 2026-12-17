@@ -1,3 +1,70 @@
+# =====================================================================
+# UNIVERACADEMY — TEST FAYLINI TAYYORLASH QO‘LLANMASI
+# "#" belgisi bilan boshlangan qatorlar izoh: kabinet ularni o‘qimaydi.
+# Qo‘llanmani o‘chirishingiz shart emas. Pastdagi namuna testni
+# o‘z testingiz bilan almashtiring.
+# =====================================================================
+#
+# 1. QAYERDA YOZISH VA QANDAY SAQLASH
+#    Testni Word, Bloknot (Notepad) yoki boshqa matn dasturida yozing.
+#    MUHIM: kabinet faqat .txt faylni qabul qiladi.
+#    Word fayli (.docx) YUKLANMAYDI — uni .txt qilib saqlash kerak:
+#      Word:    Fayl → Boshqacha saqlash (Save As) → fayl turi
+#               "Oddiy matn (*.txt)" → Saqlash → chiqqan oynada
+#               "Unicode (UTF-8)" ni tanlang → OK.
+#      Bloknot: Fayl → Saqlash → Kodlash: UTF-8.
+#
+# 2. TEST BOSHI
+#    1-qator — test nomi. Undan keyin (har biri alohida qatorda):
+#      Fan: Fizika            — kabinetda tanlangan fan bilan bir xil
+#      Vaqt: 40 daqiqa        — yozilmasa, standart vaqt qo‘yiladi
+#      Ko‘rsatma: ...         — ixtiyoriy, o‘quvchiga test boshida ko‘rinadi
+#
+# 3. SAVOL TURLARI
+#    Savollar 1 dan boshlab ketma-ket raqamlanadi: 1. 2. 3. ...
+#    Bo‘lim sarlavhasi ixtiyoriy: "I. 4 variantli savollar".
+#    a) 4 variantli savol: savol matni, keyin har bir variant yangi
+#       qatorda: A) B) C) D) — aynan 4 ta variant.
+#    b) Moslashtirish: "Umumiy shart:" qatori, keyin harfli javoblar
+#       (A) B) C) ...), keyin raqamli bandlar (3. 4. 5.). Bo‘lim
+#       sarlavhasida oraliq yozilsa, u bandlar raqamiga mos bo‘lsin:
+#       "II. Moslashtirish bloki (3–5)".
+#    c) Yozma javob: savol matni, keyin qismlar: 6(a). 6(b).
+#       O‘quvchi javobni o‘zi yozadi.
+#
+# 4. JAVOBLAR KALITI (fayl oxirida, majburiy)
+#    "Javoblar kaliti" qatori, keyin har bir javob alohida qatorda:
+#      1: B        3: C        6(a): 10 m/s
+#    Bir nechta to‘g‘ri javob bo‘lsa, "|" bilan ajrating:
+#      6(b): 25 m | 25 metr
+#    Har bir savol kalitda bo‘lishi shart, ortiqcha raqam bo‘lmasin.
+#
+# 5. FORMULALAR
+#    Formulani $...$ ichida yozing: $F = ma$, $\frac{a}{b}$, $x^2$, $\sqrt{2}$.
+#    Word'dagi "Tenglama" (Equation) vositasi .txt ga O‘TMAYDI —
+#    formulalarni albatta $...$ bilan yozing.
+#
+# 6. RASMLAR — DIQQAT!
+#    .txt faylga rasm qo‘yib bo‘lmaydi. Rasmli savol uchun:
+#      1) faylni rasmsiz yuklang va "Fayldan qoralama saqlash" ni bosing;
+#      2) "Qoralamalar" bo‘limida testni tanlang → "Qoralamani tahrirlash";
+#      3) kerakli savolda "Rasm qo‘shish" ni bosing va saqlang.
+#    Faqat PNG (2 MB gacha) yoki SVG (256 KB gacha). JPG rasmni avval
+#    PNG ga aylantiring (masalan, Paint'da: Boshqacha saqlash → PNG).
+#    Rasmlarni NASHR QILISHDAN OLDIN qo‘shing: nashrdan keyin test o‘zgarmaydi.
+#
+# 7. YUKLASH VA TEKSHIRISH
+#    Kabinetda: Testlar → Yangi test → Fayldan yuklash → Fayl tanlash.
+#    Xato bo‘lsa, kabinet qaysi qatorda nima xato ekanini aytadi —
+#    faylni tuzatib, qayta tanlang.
+#    "Savollar va javoblarni ko‘rish" orqali har bir javobni tekshiring,
+#    keyin "Fayldan qoralama saqlash" ni bosing.
+#    Savol yoki variantni "#" bilan boshlamang — u izoh deb o‘tkazib yuboriladi.
+#
+# =====================================================================
+# NAMUNA TEST (shu holicha yuklasangiz ham ishlaydi)
+# =====================================================================
+
 Fizika: namunaviy test
 
 Fan: Fizika

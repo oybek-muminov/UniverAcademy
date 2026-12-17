@@ -137,7 +137,6 @@ test('restricted native mixed save/reload, receipt, rollback and lock ordering',
   await http('foreign-import-read',()=>other.command('readDraft',{format,testId:newId}),404,'NOT_FOUND');
   await http('ordinary-import-read-denied',()=>own.command('readDraft',{testId:newId}),422,'VALIDATION_ERROR');
   await http('import-publish-denied',()=>own.command('publishTest',{testId:newId}),422,'VALIDATION_ERROR');
-  await http('import-delete-denied',()=>own.command('deleteTest',{testId:newId}),409,'VERSION_FROZEN');
   equalSafe(await totals(),afterImport);
   await http('edit-import',()=>own.command('updateDraft',{format,testId:newId,expectedRevision:0,draft:{...importedDraft,duration_seconds:150}}));
   const importEdited=await http('reopen-edited-import',()=>own.command('readDraft',{format,testId:newId}));
@@ -272,4 +271,13 @@ test('restricted native mixed save/reload, receipt, rollback and lock ordering',
   await http('archive-denial',()=>own.command('updateDraft',input(old.revision),key),404,'NOT_FOUND');
   assert.equal(calls,callsBefore);
   equalSafe(await snapshot(),archived);
+
+  // Owner decision 2026-12-17: an unassigned mixed draft is deleted like an ordinary one, rows and all.
+  const spare=await http('typed-import-for-delete',()=>own.command('importTest',importInput,uuid()));
+  const count=async(table,column)=>(await admin.query(`SELECT count(*)::int n FROM ${table} WHERE ${column}=$1`,[spare.id])).rows[0].n;
+  assert.ok(await count('ua_private.draft_questions','version_id')>0);
+  equalSafe(await http('typed-delete',()=>own.command('deleteTest',{testId:spare.id},uuid())),{id:spare.id,outcome:'deleted'});
+  for(const [table,column] of [['ua_private.draft_questions','version_id'],['ua_private.test_versions','id'],['ua_cabinet.test_owners','version_id']])
+    assert.equal(await count(table,column),0,table+' keeps nothing of the deleted draft');
+  await http('typed-delete-gone',()=>own.command('readDraft',{format,testId:spare.id}),404,'NOT_FOUND');
 });

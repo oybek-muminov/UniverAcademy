@@ -497,8 +497,8 @@ export function mountTeacherWorkspace(root, options) {
       Math.round(test.duration_seconds / 60) + ' daqiqa'].join(' · ');
     el('publish-button').hidden = published;
     const assignedAny = dashboard.assignments.some(row => row.testId === test.id);
-    el('test-delete').hidden = typed || deletingTest === test.id;
-    el('test-delete-confirm').hidden = typed || deletingTest !== test.id;
+    el('test-delete').hidden = deletingTest === test.id;
+    el('test-delete-confirm').hidden = deletingTest !== test.id;
     el('test-delete-text').textContent = assignedAny
       ? 'Bu testni o‘quvchilar ishlagan. Test arxivga olinadi: natijalar saqlanadi, lekin test ro‘yxatdan yo‘qoladi. Davom etasizmi?'
       : 'Test butunlay o‘chiriladi. Davom etasizmi?';
