@@ -3,6 +3,11 @@ const tashkent = new Intl.DateTimeFormat('uz-UZ', {
   hourCycle:'h23', timeZone:'Asia/Tashkent',
 });
 
+// Digits only: browsers lack Uzbek month names (a long month renders as "M12").
+export function tashkentTime(ms) {
+  return tashkent.format(ms);
+}
+
 export function openingLabel(opensAt) {
   return 'Boshlanishi: ' + tashkent.format(opensAt) + ' (Toshkent vaqti)';
 }

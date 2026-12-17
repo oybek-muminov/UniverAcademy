@@ -8,6 +8,18 @@
    "removed": true
   },
   {
+   "path": "apps/mini-app/src/group-test-schedule.d.mts",
+   "previous_sha256": "49dde01f73e1dad31427fc9a7c5537dd48fa3093af17a4feecfe949d666cfba1",
+   "bytes": 255,
+   "sha256": "034bc53ab489efcdfd46a3d8c4a387eef0fdf6d871131e23ed42236b2e19e31b"
+  },
+  {
+   "path": "apps/mini-app/src/group-test-schedule.mjs",
+   "previous_sha256": "e5bbdc8bd8b2de555d2c8d6a689660ea4e561d74deaa05505864db11e8c926ff",
+   "bytes": 1006,
+   "sha256": "81f8f376265dfcfa046a859241b178c7594c041fc62b81125e510ab2861efe7d"
+  },
+  {
    "path": "apps/mini-app/src/owner-port.ts",
    "previous_sha256": "5b8d4f2b2b5d41c7ac914212b692870dbc9c9840f5f4563e3a3e2256d158dd2d",
    "bytes": 16565,
@@ -22,8 +34,8 @@
   {
    "path": "apps/mini-app/src/staging-student-panel.tsx",
    "previous_sha256": "569bfcc02d2aa87941f22296d017016f4469ae5d7175736fe3a6cf2648161d67",
-   "bytes": 36956,
-   "sha256": "83fe02cfbbbc1ab4849149c6a448e79d1efdc3ea4da72f2198e9758bd231d4fc"
+   "bytes": 36823,
+   "sha256": "b802a91b140344729c097a45d9bdec51b6d4c34ad3ae907e33639c46a70a52df"
   },
   {
    "path": "apps/mini-app/src/staging-student-port.ts",
