@@ -52,7 +52,8 @@ test('UI ID confirmation does not replace fresh Telegram launch data or enter re
  const host=await readFile(new URL('../src/account-deletion-candidate/host.tsx',import.meta.url),'utf8');
  assert.doesNotMatch(host,/useReverification|getToken/);assert.match(host,/readTelegramBridge\(window\)\?\.initData/);
  assert.match(host,/DeletionProofStale/);assert.match(host,/cabinetDisplayId=\{cabinetDisplayId\}/);
- assert.match(host,/<SavedDeletionRecoveryLink\/>/);
+ // The whole flow stays in one window: no recovery link under the cabinet, the result shows in the window.
+ assert.doesNotMatch(host,/SavedDeletionRecoveryLink|account-deletion-status/);assert.match(host,/onDone=\{done\}/);
  const port=await readFile(new URL('../src/account-deletion-candidate/http-port.ts',import.meta.url),'utf8');
  assert.doesNotMatch(port,/cabinetDisplayId|entered/);
 });

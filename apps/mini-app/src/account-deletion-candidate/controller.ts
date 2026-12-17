@@ -59,9 +59,9 @@ export function createDeletionController(options: {
       if (result.status === 'completed') {
         // Keep completed receipt until removal succeeds; failures must not claim undo.
         try { options.store.remove(target, 'completed'); } catch { /* confirmed remote completion is authoritative */ }
-        set('completed', 'Hisob o‘chirildi. Yangidan ro‘yxatdan o‘tishingiz mumkin.');
+        set('completed', 'Hisobingiz o‘chirildi. Qayta boshlash uchun botga /start yuboring.');
         if (matches()) { try { options.onCompleted(); } catch { /* local cleanup cannot negate confirmed deletion */ } }
-      } else if (result.status === 'pending') set('pending', 'O‘chirish davom etmoqda.');
+      } else if (result.status === 'pending') set('pending', 'O‘chirilmoqda…');
       else set('status_unavailable', 'Natija tasdiqlanmadi. Qayta tekshiring.');
     } catch (error) {
       if (!disposed) set(error instanceof DeletionStatusMissing ? 'status_unavailable' : 'pending',
@@ -76,7 +76,7 @@ export function createDeletionController(options: {
       set('confirming');
     },
     cancel() {
-      if (disposed || !['confirming', 'verifying'].includes(state.phase)) return;
+      if (disposed || !['confirming', 'verifying', 'rejected'].includes(state.phase)) return;
       generation++; set('idle');
     },
     async confirm(confirmation: 'delete-account-v1') {
@@ -103,7 +103,7 @@ export function createDeletionController(options: {
       try {
         const result = await options.port.submit({...next, initData: proof.token, confirmation});
         if (disposed) return;
-        set('pending', result.status === 'pending' ? 'O‘chirish davom etmoqda.' : 'Natija tasdiqlanmadi. Qayta tekshiring.');
+        set('pending', result.status === 'pending' ? 'O‘chirilmoqda…' : 'Natija tasdiqlanmadi. Qayta tekshiring.');
       } catch (error) {
         if (error instanceof DefiniteDeletionRejection) {
           try { options.store.remove(next, 'rejected'); receipt = null; }

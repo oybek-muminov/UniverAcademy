@@ -5,7 +5,6 @@ import {createDeletionController,browserDeletionReceiptStore,DeletionProofStale}
 import {readTelegramBridge} from '../telegram-bridge.ts';
 import type {DeletionPort,Scope} from './controller.ts';
 import {createRecoveryIndex,withRecoveryIndex} from './recovery.ts';
-import {SavedDeletionRecoveryLink} from './recovery-link.tsx';
 import {DeletionUnavailableDialog} from './unavailable-dialog.tsx';
 import {AccountDeletionPanel} from './panel.tsx';
 export type AccountDeletionBinding={personId:string;port:DeletionPort;isCurrent():boolean;clearMatching():void};
@@ -32,18 +31,21 @@ function ReadyHost({binding,enabled,scope,children,cabinetDisplayId}:{binding:Ac
       read:()=>withRecoveryIndex(browserDeletionReceiptStore(localStorage,scope),createRecoveryIndex(localStorage)).read(),
       write:value=>withRecoveryIndex(browserDeletionReceiptStore(localStorage,scope),createRecoveryIndex(localStorage)).write(value),
       remove:(value,outcome)=>withRecoveryIndex(browserDeletionReceiptStore(localStorage,scope),createRecoveryIndex(localStorage)).remove(value,outcome),
-    },port:binding.port,onCompleted:()=>{if(currentScope()?.clerkSessionId===scope.clerkSessionId){binding.clearMatching();location.assign('/account-deletion-status')}},
+    },port:binding.port,onCompleted:()=>{},
   }));
   useEffect(()=>()=>controller.dispose(),[controller]);
   const state=useSyncExternalStore(controller.subscribe,controller.snapshot);
+  // The server finishes in seconds; ask for the result until it is known instead of waiting for a tap.
+  useEffect(()=>{if(state.phase!=='pending')return;void controller.refresh();const timer=setInterval(()=>void controller.refresh(),2000);return()=>clearInterval(timer)},[controller,state.phase]);
+  // After a confirmed deletion: forget this device's session and close the Mini App; /start begins again.
+  const done=()=>{if(currentScope()?.clerkSessionId===scope.clerkSessionId)binding.clearMatching();readTelegramBridge(window)?.close?.()};
   const busy=['verifying','submitting','pending','status_unavailable','completed'].includes(state.phase);
-  return <>{children({onDeleteAccount:()=>controller.request(),deletionBusy:busy})}<AccountDeletionPanel controller={controller} cabinetDisplayId={cabinetDisplayId} hideRequestButton/>{['pending','status_unavailable'].includes(state.phase)?<a href="/account-deletion-status">O‘chirish natijasini alohida tekshirish</a>:<SavedDeletionRecoveryLink/>}</>;
+  return <>{children({onDeleteAccount:()=>controller.request(),deletionBusy:busy})}<AccountDeletionPanel controller={controller} cabinetDisplayId={cabinetDisplayId} hideRequestButton onDone={done}/></>;
 }
 function UnavailableHost({enabled,children}:{enabled:boolean;children:Props['children']}) {
   const [notice,setNotice]=useState('');
   return <>{children({onDeleteAccount:()=>setNotice(!enabled?'Hisobni o‘chirish hali yoqilmagan.':'Hisobni o‘chirish uchun Clerk hisobingizga qayta kirishingiz kerak.'),deletionBusy:false})}
     {notice&&<DeletionUnavailableDialog message={notice} onClose={()=>setNotice('')}/>}
-    <SavedDeletionRecoveryLink/>
   </>;
 }
 export function AccountDeletionHost({binding,enabled,children,cabinetDisplayId}:Props){
