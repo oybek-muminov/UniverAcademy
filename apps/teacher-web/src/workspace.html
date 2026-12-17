@@ -85,8 +85,13 @@
             <summary><h3 id="available-heading">Guruhga kirmagan o‘quvchilar</h3></summary>
             <p id="available-status" class="hint" role="status"></p>
             <form id="available-form" class="line-form">
-              <label id="available-label" hidden>O‘quvchini tanlang<select id="available-list" size="5" required></select></label>
-              <button id="available-add" type="submit" disabled hidden>Tanlangan o‘quvchini qo‘shish</button>
+              <label id="available-label" hidden>O‘quvchilarni tanlang<select id="available-list" size="8" multiple required></select></label>
+              <p id="available-hint" class="hint" hidden>Bir nechtasini tanlash uchun Ctrl (Mac’da ⌘) tugmasini bosib turing yoki «Hammasini belgilash»ni bosing. Bot faqat botni ochgan o‘quvchiga yozadi; taklif 24 soat amal qiladi va muddati tugashi yoki qabul qilinishi bilan botdan o‘chiriladi.</p>
+              <div class="actions">
+                <button id="available-all" type="button" hidden>Hammasini belgilash</button>
+                <button id="available-add" type="submit" value="add" disabled hidden>Tanlanganlarni guruhga qo‘shish</button>
+                <button id="available-send" type="submit" value="send" disabled hidden>Tanlanganlarga bot orqali taklif yuborish</button>
+              </div>
             </form>
             <div class="actions">
               <button id="available-previous" type="button" hidden>Oldingi sahifa</button>

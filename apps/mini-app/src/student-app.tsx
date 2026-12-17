@@ -3,7 +3,6 @@ import { StaffBrowserEntry } from './staff-browser-entry.tsx';
 import { AccountDashboard } from './account-dashboard.tsx';
 import { localizeServerDisplay, historySummary } from './display.ts';
 import type { ReactNode } from 'react';
-import {readStagingInvite} from './staging-student-port.ts';
 import { StudentFailure } from './transport.ts';
 import type { StudentFlow } from './flow.ts';
 
@@ -133,8 +132,9 @@ function StudentCabinet({ studentFlow: flow, state: s, mode, onEnter, onLogout, 
       <button className="primary" disabled={s.busy}>Davom etish →</button>
     </form>}
 
-    {s.screen === 'exams' && (pilot && s.student && (s.student.activeGroupId || readStagingInvite()) ?
-      <Suspense fallback={<section className="card"><p role="status">Testlar yuklanmoqda…</p></section>}><StagingStudentPanel key={s.student.person} port={pilot} person={s.student.person} onSummary={setSummary}
+    {/* Without a group too: the panel lists bot invitations addressed to the student. */}
+    {s.screen === 'exams' && (pilot && s.student ?
+      <Suspense fallback={<section className="card"><p role="status">Testlar yuklanmoqda…</p></section>}><StagingStudentPanel key={s.student.person} port={pilot} person={s.student.person} groupId={s.student.activeGroupId ?? null} onSummary={setSummary}
         takeEntryDashboard={() => flow.port.takeEntryDashboard?.(s.exams, s.student!.person)}
         ordinaryExams={ordinaryExams} onJoined={()=>flow.enter()} onAuthLost={()=>flow.fail(new StudentFailure('auth','FRESH_LAUNCH_REQUIRED'))}/>
       </Suspense> : ordinaryExams())}

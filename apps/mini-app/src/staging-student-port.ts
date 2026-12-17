@@ -15,6 +15,8 @@ export type PilotDashboard = {
   role:'student'; person_id:string; univeracademy_id:string; name:string; group:{id:string;name:string;status:string}|null;
   serverNow?:number;
   assignments:{id:string;title:string;attemptId:string|null;status:string;subjectId?:string|null;subjectName?:string|null;opensAt?:number;closesAt?:number;format?:typeof MATCHING_FORMAT;durationSeconds?:number;questionCount?:number}[]; results:PilotResult[];
+  // Bot invitations still open for a student without a group (absent when there are none).
+  invites?:{token:string;groupName:string;teacherName:string;expiresAt:number}[];
 };
 export type EntryGroupDashboard = {dashboard:PilotDashboard; receivedAt:number};
 export type PilotCommands = {
@@ -88,6 +90,9 @@ export function createStagingStudentPort(config: {
           [row.durationSeconds,row.questionCount].some(n => n !== undefined && !(Number.isSafeInteger(n) && n! > 0))) ||
           value.results.some(row => !row || typeof row.earned !== 'string' || typeof row.maximum !== 'string' || typeof row.percentage !== 'string' ||
           (row.title !== undefined && typeof row.title !== 'string') || (row.attemptId !== undefined && typeof row.attemptId !== 'string'))) throw invalid();
+      if (value.invites !== undefined && (!Array.isArray(value.invites) || value.invites.some(row => !row ||
+          typeof row.token !== 'string' || !/^grp_[A-Za-z0-9_-]{32}$/.test(row.token) || typeof row.groupName !== 'string' || !row.groupName ||
+          typeof row.teacherName !== 'string' || !validTime(row.expiresAt)))) throw invalid();
       return value;
     },
     command<K extends keyof PilotCommands>(action:K, body:PilotCommands[K][0], key:string):Promise<PilotCommands[K][1]> {

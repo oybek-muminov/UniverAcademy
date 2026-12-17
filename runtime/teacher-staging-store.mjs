@@ -288,6 +288,11 @@ async function accept(tx,actor,{token},key){
   if(prior && prior.invite_digest!==digest)fail('IDEMPOTENCY_CONFLICT',409);
   const out=await enroll(tx,g,actor.personId);
   await query(tx,'INSERT INTO ua_cabinet.redemptions(invite_digest,student_id,command_key) VALUES($1,$2,$3) ON CONFLICT DO NOTHING',[digest,actor.personId,key]);
+  // The student now has a group: every bot invitation message still in their chat is due for removal at once.
+  if((await query(tx,"SELECT to_regclass('ua_cabinet.invite_messages') IS NOT NULL AS ok"))[0].ok)
+    await query(tx,`UPDATE ua_cabinet.invite_messages m SET delete_after=clock_timestamp()
+      FROM ua_cabinet.invite_delivery d JOIN ua_private.people p ON p.telegram_id=d.telegram_id AND p.id=$1
+      WHERE m.delivery_id=d.id AND m.state IN ('sent','delete_retry') AND m.delete_after>clock_timestamp()`,[actor.personId]);
   return out;
 }
 async function media(tx,actor,action,input){

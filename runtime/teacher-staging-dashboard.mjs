@@ -183,7 +183,19 @@ export async function dashboard(tx,actor,matchingDashboard=false,assignmentReady
     const known=new Map([['physics','Fizika'],['math','Matematika'],['mathematics','Matematika']]);
     if(assignments.some(a=>a.subjectId&&!known.has(a.subjectId)))
       for(const s of await subjectCatalog(tx)??[])known.set(s.id,s.title);
+    // A student without a group also sees the bot invitations addressed to them that are still open and unused
+    // (newest per group), so the cabinet can accept one without the Telegram message. Absent when there are none.
+    const invites=groups.length?[]:(await query(tx,`SELECT DISTINCT ON (i.group_id) d.token,r.name AS "groupName",
+        ${profileNameSql} AS "teacherName",(extract(epoch FROM i.expires_at)*1000)::bigint AS "expiresAt"
+      FROM ua_cabinet.invites i JOIN ua_cabinet.invite_delivery d ON d.invite_digest=i.digest
+      JOIN ua_private.groups g ON g.id=i.group_id AND g.status='active'
+      JOIN ua_cabinet.group_requests r ON r.active_group_id=g.id
+      JOIN ua_private.people p ON p.id=i.created_by
+      WHERE i.recipient_id=$1 AND i.expires_at>clock_timestamp()
+        AND NOT EXISTS(SELECT FROM ua_cabinet.redemptions x WHERE x.invite_digest=i.digest AND x.student_id=$1)
+      ORDER BY i.group_id,i.expires_at DESC`,[person])).map(row=>({...row,expiresAt:Number(row.expiresAt)}));
     return {...base,univeracademy_id:actor.cabinetId,group:groups.length?groupView(groups[0]):null,serverNow:tx.now,
+      ...(invites.length?{invites}:{}),
       assignments:assignments.filter(({format})=>!format||matchingDashboard&&format==='mixed-assignment-v1')
         .map(({cancelled,format,durationSeconds,questionCount,subjectId,...row})=>({...row,...(format?{format:'mixed-v1'}:{}),
           subjectId:subjectId??null,subjectName:subjectId?(known.get(subjectId)??subjectId):null,

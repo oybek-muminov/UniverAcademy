@@ -191,7 +191,18 @@ test('the teacher can use a new group immediately and the staff browser keeps ea
   assert(el('available-add').disabled);
   el('available-list').value = studentId;
   el('available-list').dispatchEvent(new window.Event('change'));
-  assert(!el('available-add').disabled);
+  assert(!el('available-add').disabled && !el('available-send').disabled);
+  // The same chosen students can be sent a bot invitation instead: one command each, one summary.
+  submit('available-form', el('available-send'));
+  await until(() => settled() && el('notice').textContent.includes('taklif'));
+  assert.equal(el('notice').textContent, '1 ta o‘quvchiga taklif yuborish navbatga qo‘yildi.');
+  // The list is read again from the first page; nobody stays selected.
+  await until(() => settled() && el('available-list').options[0]?.value === otherId && !el('available-next').hidden);
+  assert(el('available-send').disabled);
+  el('available-next').click();
+  await until(() => !el('available-previous').hidden && el('available-list').options[0]?.value === studentId);
+  el('available-list').value = studentId;
+  el('available-list').dispatchEvent(new window.Event('change'));
   assert(!calls.some(([path]) => path.endsWith('/addMember')));
   submit('available-form');
   await until(() => settled() && el('members').textContent.includes(studentId) && el('available-list').options[0]?.value === otherId);
@@ -259,7 +270,7 @@ test('the teacher can use a new group immediately and the staff browser keeps ea
   assert.match(el('assignment-info').textContent,/15:30.*18:00.*Toshkent vaqti/);
   assert.equal(el('assignment-end').value,'','the form is cleared for the next assignment');
   assert.deepEqual(calls.filter(([path])=>path.includes('/commands/')).map(([path])=>path.split('/').at(-1)),
-    ['createGroup','addMember','addMember','createInvite','sendInvite','removeMember','assignTest']);
+    ['createGroup','sendInvite','addMember','addMember','createInvite','sendInvite','removeMember','assignTest']);
   assert(!calls.some(([path])=>path.includes('/admin/')));
 
   assert.equal(host.querySelector('a[href="/admin"]'),null,'an ordinary teacher sees no admin link');

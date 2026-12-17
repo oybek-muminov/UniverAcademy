@@ -90,8 +90,8 @@ const messages: Record<string,string> = {
 };
 const testsLoading = <section className="card"><p role="status">Testlar yuklanmoqda…</p></section>;
 
-export default function StagingStudentPanel({port,person,onAuthLost,onJoined,ordinaryExams,takeEntryDashboard,onSummary}:{
-  takeEntryDashboard?(): EntryGroupDashboard | undefined; onSummary?(summary:GroupSummary|null):void;
+export default function StagingStudentPanel({port,person,groupId=null,onAuthLost,onJoined,ordinaryExams,takeEntryDashboard,onSummary}:{
+  groupId?:string|null; takeEntryDashboard?(): EntryGroupDashboard | undefined; onSummary?(summary:GroupSummary|null):void;
   port:StagingStudentPort;person:string;onAuthLost():void;onJoined():Promise<void>;ordinaryExams(groupAssignments?:ReadonlySet<string>):ReactNode;
 }) {
   const [dashboard,setDashboard] = useState<PilotDashboard|null>(null);
@@ -190,6 +190,14 @@ export default function StagingStudentPanel({port,person,onAuthLost,onJoined,ord
     void run(() => refresh(takeEntryDashboard?.()));
     return () => { mounted.current = false; };
   },[port]);
+  // The profile's group changed outside this panel (joined or removed elsewhere): read the group content again.
+  // Accepting an invitation here already read it, so the same group causes no second request.
+  const seenGroup = useRef(groupId);
+  useEffect(() => {
+    if (seenGroup.current === groupId) return;
+    seenGroup.current = groupId;
+    if (dashboard && (dashboard.group?.status === 'active' ? dashboard.group.id : null) !== groupId) void run(() => refresh());
+  },[groupId]);
   useEffect(() => {
     if (!dashboard || busy || attempt || result || startIntent) return;
     const delay = nextScheduleDelay(dashboard, performance.now() - dashboardReceived.current);
@@ -428,13 +436,26 @@ export default function StagingStudentPanel({port,person,onAuthLost,onJoined,ord
       <button className="primary" disabled={busy} onClick={()=>void run(refresh)}>Kabinetga qaytish</button></section>;
   }
   const grouped = dashboard?.group?.status === 'active';
-  if (!grouped && !invite && !previouslyGrouped) return <>{notice && feedback}{firstLoad ? testsLoading : ordinaryExams()}</>;
+  const invites = !grouped && !invite ? dashboard?.invites ?? [] : [];
+  if (!grouped && !invite && !previouslyGrouped && !invites.length) return <>{notice && feedback}{firstLoad ? testsLoading : ordinaryExams()}</>;
   const assignedAttempts = new Set(dashboard?.assignments.map(exam => exam.attemptId));
   const resultByAttempt = new Map<string,PilotResult>();
   for (const row of dashboard?.results ?? []) {
     const id = row.attemptId;
     if (id !== undefined && !resultByAttempt.has(id)) resultByAttempt.set(id, row);
   }
+  // One path for a link invitation and for one listed in the cabinet: the server joins the group, the list is read again.
+  const accept = (token:string) => run(async()=>{
+    const group = await command('acceptInvite',{token});
+    const joined = await refresh();
+    if (!mounted.current) return;
+    if (joined?.group?.id !== group.id || joined.group.status !== 'active') throw new StudentFailure('protocol','RESPONSE_INVARIANT_FAILED');
+    await onJoined();
+    if (!mounted.current) return;
+    const url = new URL(location.href); url.searchParams.delete('invite'); history.replaceState(null,'',url);
+    setInvite(null); setNotice('Siz «'+joined.group.name+'» guruhiga qo‘shildingiz.');
+  });
+  const untilText = (ms:number) => new Intl.DateTimeFormat('uz-UZ',{timeZone:'Asia/Tashkent',day:'numeric',month:'long',hour:'2-digit',minute:'2-digit'}).format(ms);
   const facts = (exam:PilotDashboard['assignments'][number]) => [exam.subjectName,exam.questionCount && exam.questionCount+' savol',
     exam.durationSeconds && Math.round(exam.durationSeconds/60)+' daqiqa'].filter(Boolean).join(' · ');
   const card = (key:string, title:string, meta:string, badge:ReactNode, body:ReactNode, tone:'new'|'done'|'wait') =>
@@ -443,17 +464,11 @@ export default function StagingStudentPanel({port,person,onAuthLost,onJoined,ord
         <div><h3>{title}</h3>{meta && <span>{meta}</span>}</div>{badge}</div>
       {body}</article>;
   return <><section className="group-tests">{feedback}
-    {dashboard && !grouped && <article className="test-card"><h3>{dashboard.group?.name ?? 'Hozircha guruhga biriktirilmagansiz.'}</h3>
-      {invite && <button className="primary" disabled={busy} onClick={()=>void run(async()=>{
-        const group = await command('acceptInvite',{token:invite});
-        const joined = await refresh();
-        if (!mounted.current) return;
-        if (joined?.group?.id !== group.id || joined.group.status !== 'active') throw new StudentFailure('protocol','RESPONSE_INVARIANT_FAILED');
-        await onJoined();
-        if (!mounted.current) return;
-        const url = new URL(location.href); url.searchParams.delete('invite'); history.replaceState(null,'',url);
-        setInvite(null); setNotice('Siz «'+joined.group.name+'» guruhiga qo‘shildingiz.');
-      })}>Taklifni qabul qilish</button>}</article>}
+    {dashboard && !grouped && !invites.length && <article className="test-card"><h3>{dashboard.group?.name ?? 'Hozircha guruhga biriktirilmagansiz.'}</h3>
+      {invite && <button className="primary" disabled={busy} onClick={()=>void accept(invite)}>Taklifni qabul qilish</button>}</article>}
+    {invites.map(row => <article className="test-card" key={row.token}><h3>{row.groupName}</h3>
+      <p>Ustoz {row.teacherName} sizni guruhga taklif qildi. Taklif {untilText(row.expiresAt)} gacha amal qiladi.</p>
+      <button className="primary" disabled={busy} onClick={()=>void accept(row.token)}>Taklifni qabul qilish</button></article>)}
     <div className="section-head">{dashboard && grouped && <h2>Guruh testlari</h2>}
       <button className="refresh-button" disabled={busy} onClick={()=>void run(refresh)}>{refreshIcon}Yangilash</button></div>
     {dashboard && grouped && <>
@@ -487,5 +502,6 @@ export default function StagingStudentPanel({port,person,onAuthLost,onJoined,ord
         <button className="primary" autoFocus disabled={busy} onClick={()=>void run(async()=>adopt(await (startIntent.format===MATCHING_FORMAT
           ?matchingCommand('startAttempt',{assignmentId:startIntent.id}):command('startAttempt',{assignmentId:startIntent.id})),startIntent.title))}>Boshlash</button></div>
     </div></div>}
-    {ordinaryExams(grouped ? new Set(dashboard!.assignments.map(exam => exam.id)) : undefined)}</>;
+    {/* With invitations listed, an empty "no tests" card would contradict them: an empty set keeps only real exams. */}
+    {ordinaryExams(grouped ? new Set(dashboard!.assignments.map(exam => exam.id)) : invites.length ? new Set<string>() : undefined)}</>;
 }

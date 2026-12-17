@@ -4,6 +4,7 @@ import {teacherNotifications} from './teacher-notification-store.mjs';
 import {readPlatformSettings} from './platform-settings.mjs';
 
 export function createStagingInviteDeliveryStore({pool}){
+  const messagesInstalled=async q=>(await q("SELECT to_regclass('ua_cabinet.invite_messages') IS NOT NULL AS ok"))[0].ok;
   async function transaction(fn){
     const client=await pool.connect();
     let discard=false,committing=false;
@@ -79,14 +80,49 @@ export function createStagingInviteDeliveryStore({pool}){
         return row?{id:row.id,token:row.token,telegramUserId:Number(row.telegram_id)}:null;
       });
     },
-    finishInviteDelivery(id,{status,retryAfterMs=0}){
+    finishInviteDelivery(id,{status,retryAfterMs=0,chatId,messageId}){
       if(!['sent','unconfirmed','rejected','retry'].includes(status)||!Number.isSafeInteger(retryAfterMs)||retryAfterMs<0)throw Error('INVALID_DELIVERY_OUTCOME');
+      const message=status==='sent'&&[chatId,messageId].every(n=>Number.isSafeInteger(n)&&n>0);
       return transaction(async q=>{
         const rows=await q(`UPDATE ua_cabinet.invite_delivery d SET status=CASE WHEN $2='retry' AND
           clock_timestamp()+($3::bigint*interval '1 millisecond')>=i.expires_at THEN 'rejected' ELSE $2 END,
           available_at=clock_timestamp()+($3::bigint*interval '1 millisecond')
           FROM ua_cabinet.invites i WHERE d.invite_digest=i.digest AND d.claim_id=$1 AND d.status='claimed' RETURNING d.id`,[id,status,Math.min(retryAfterMs,86400000)]);
         if(!rows.length)throw Error('DELIVERY_CLAIM_LOST');
+        // With invite-messages installed the sent message is kept for removal when the invitation expires
+        // (Telegram allows a bot to delete it for 48 hours). Before that migration nothing is recorded, as before.
+        if(message&&await messagesInstalled(q))
+          await q(`INSERT INTO ua_cabinet.invite_messages(delivery_id,chat_id,message_id,sent_at,delete_after,delete_until)
+            SELECT d.id,$2,$3,c.ts,LEAST(i.expires_at,c.ts+interval '24 hours'),c.ts+interval '48 hours'
+            FROM ua_cabinet.invite_delivery d JOIN ua_cabinet.invites i ON i.digest=d.invite_digest,
+              (SELECT clock_timestamp() AS ts) c WHERE d.id=$1 ON CONFLICT (delivery_id) DO NOTHING`,[rows[0].id,chatId,messageId]);
+      });
+    },
+    // One recorded invitation message that is due for removal: its invitation expired or the student joined a group.
+    // A claim left by a crashed run is taken again after five minutes; a message past Telegram's 48-hour limit is
+    // marked expired instead of attempted.
+    claimInviteMessageDelete(){
+      return transaction(async q=>{
+        if(!await messagesInstalled(q))return null;
+        await q(`UPDATE ua_cabinet.invite_messages SET state='expired',claim_id=NULL,claimed_at=NULL
+          WHERE state IN ('sent','deleting','delete_retry') AND delete_until<=clock_timestamp()`);
+        const claim=randomUUID();
+        const [row]=await q(`WITH next AS (SELECT delivery_id FROM ua_cabinet.invite_messages
+            WHERE ((state IN ('sent','delete_retry') AND delete_after<=clock_timestamp())
+              OR (state='deleting' AND claimed_at<=clock_timestamp()-interval '5 minutes'))
+            ORDER BY delete_after,delivery_id LIMIT 1 FOR UPDATE SKIP LOCKED)
+          UPDATE ua_cabinet.invite_messages m SET state='deleting',claim_id=$1,claimed_at=clock_timestamp()
+          FROM next WHERE m.delivery_id=next.delivery_id RETURNING m.claim_id,m.chat_id,m.message_id`,[claim]);
+        return row?{claim:row.claim_id,chatId:Number(row.chat_id),messageId:Number(row.message_id)}:null;
+      });
+    },
+    finishInviteMessageDelete(claim,{status,delay=300000}){
+      if(!['deleted','delete_retry'].includes(status)||!Number.isSafeInteger(delay)||delay<0)throw Error('INVALID_DELETE_OUTCOME');
+      return transaction(async q=>{
+        const rows=await q(`UPDATE ua_cabinet.invite_messages SET state=$2,claim_id=NULL,claimed_at=NULL,
+            delete_after=CASE WHEN $2='delete_retry' THEN LEAST(delete_until,clock_timestamp()+($3::bigint*interval '1 millisecond')) ELSE delete_after END
+          WHERE claim_id=$1 AND state='deleting' RETURNING delivery_id`,[claim,status,Math.min(delay,86400000)]);
+        if(!rows.length)throw Error('DELETE_CLAIM_LOST');
       });
     }
   };

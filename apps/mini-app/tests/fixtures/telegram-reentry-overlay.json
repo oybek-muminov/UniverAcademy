@@ -22,14 +22,20 @@
   {
    "path": "apps/mini-app/src/staging-student-panel.tsx",
    "previous_sha256": "569bfcc02d2aa87941f22296d017016f4469ae5d7175736fe3a6cf2648161d67",
-   "bytes": 35524,
-   "sha256": "c88e2a20fd5bd0827c4b59db79fdfd8ffc97af3955ee8846d6a037c153c16a6c"
+   "bytes": 36956,
+   "sha256": "83fe02cfbbbc1ab4849149c6a448e79d1efdc3ea4da72f2198e9758bd231d4fc"
+  },
+  {
+   "path": "apps/mini-app/src/staging-student-port.ts",
+   "previous_sha256": "dfe6e984abaa03d4cd5927137aaf536b25bdd358b989f8d582dc799a1bcf8b86",
+   "bytes": 9316,
+   "sha256": "08dd63b13211395e75558ca5c7d84ee1144e1240f3c70727e8d9aef3f90e8db0"
   },
   {
    "path": "apps/mini-app/src/student-app.tsx",
    "previous_sha256": "1d75b029a22bd09755215343fe4f6b759f45c1c19a8a9112d15810766ad09256",
-   "bytes": 19931,
-   "sha256": "0d444098f3be94a497d774910f5d9a8cd214fa9465fd29c075ca87748bca3208"
+   "bytes": 19951,
+   "sha256": "5835989d1a091614dfae4450ecb6872b85547639710e502d8ab79b4e2e93a08f"
   },
   {
    "path": "apps/mini-app/src/telegram-quick-register-entry.tsx",
@@ -88,20 +94,32 @@
   {
    "path": "apps/teacher-web/src/workspace.html",
    "previous_sha256": "57412c3faf9940e3529a425bd46c5301f2dce6432fb9da6e7ed426b90b882bee",
-   "bytes": 16860,
-   "sha256": "18455ffdea3887d503d0b26bf1bcc4d361299c16c54d89faa330f9cc701c3c00"
+   "bytes": 17485,
+   "sha256": "cd309326e31bb4c0e4cd8da25495834c09945091cb577c83dad5b10aa817b7f4"
   },
   {
    "path": "apps/teacher-web/src/workspace.mjs",
    "previous_sha256": "5a76645a3c83790c9991f032b4225a2a29d895a1584cf7944a5c6fa0d99be09a",
-   "bytes": 50774,
-   "sha256": "fdb19cb49da266b2bf0fb91f63a267883aed5444507b04698b3496d40847c217"
+   "bytes": 52645,
+   "sha256": "032274d274ecc2679b0fae2d46e2e58974cbc1f65b658a165892b580ab1f9359"
+  },
+  {
+   "path": "apps/telegram-bot/tests/staging-invite.test.mjs",
+   "previous_sha256": "d508e2ef7e0a5a747eb8f42ca6698238f4760e74b9df465b7c6ffb176847693d",
+   "bytes": 7103,
+   "sha256": "989aa9bd52daaf0d8b5729f186cef0c7976dc8c20d8b3dc1184e525b34f4182b"
   },
   {
    "path": "docs/teacher-staging-pilot.md",
    "previous_sha256": "e1f050d79d81b47f7d1f32ed2efdd2df444b437cfb87cfd8998e438c05f91ed3",
    "bytes": 15158,
    "sha256": "bb3b5af6e9c2adc8b973a436a5334e35dd72332fa662b8f708481e4a2d8137c6"
+  },
+  {
+   "path": "runtime/cloudflare-invite-schedule.mjs",
+   "previous_sha256": "914d9742b6b28c2075d3d2fb184308bd14ab1971f475aaad51923c26fed9d8d5",
+   "bytes": 2236,
+   "sha256": "66bf078372b566ca9fdc845a9043afbf032a953be9dce255d9b6ba88436ab89b"
   },
   {
    "path": "runtime/teacher-assignment-schedule.mjs",
@@ -142,14 +160,20 @@
   {
    "path": "runtime/teacher-staging-dashboard.mjs",
    "previous_sha256": "1d3ab9cc964cf0e6686ab35fbe1acfaa4f050c3fabfdb2b90ddbed53987501e2",
-   "bytes": 18268,
-   "sha256": "50566dac3caf9ac190b0b0d05ee771e6b6a9f212a06350da7dcb3a1ca307cb45"
+   "bytes": 19326,
+   "sha256": "39fd544173f0c7cd1952ee2a752b77ade11758c1496b0a1b9d0d9d55bf153d07"
+  },
+  {
+   "path": "runtime/teacher-staging-delivery.mjs",
+   "previous_sha256": "33aae5deb5926b13bf6fb9bfdf958c3f90435363ad09cf644fdc9bd674bc6e73",
+   "bytes": 9053,
+   "sha256": "1ab17cd76bff1009338dcc63c1cb30352fa3b10f07e0a12e8793878d9dd206ac"
   },
   {
    "path": "runtime/teacher-staging-store.mjs",
    "previous_sha256": "dba9817f40ccc04c3d99c5e3e96f1d986301dbd9724d279e9622bd0779954839",
-   "bytes": 46483,
-   "sha256": "424e0dc87486574e1cd305a0106071132c4698db5d6e2741d898cd1e5a5546a9"
+   "bytes": 47019,
+   "sha256": "2fd8d6ebcdb16f42e7fe48a43b12bfd7eada1a3117836723a832ae7c2c8e4e3b"
   },
   {
    "path": "supabase/functions/univeracademy-api/clerk-provider.ts",
@@ -202,8 +226,14 @@
   {
    "path": "tests/teacher-staging-pilot/staff-browser.test.mjs",
    "previous_sha256": "1796f973cbb568325472e8ad056750eee21a31ca8af172637e718844cfd12dc1",
-   "bytes": 40211,
-   "sha256": "02d3d436c71b64fc5a20fcf7fb603f7c4a1f8150b5ecd99deb79907d588afd78"
+   "bytes": 41068,
+   "sha256": "7bf6222ef2e651efa017f7afb2030b3a7d247eecdb4526dfe5cb7b94b6e837c5"
+  },
+  {
+   "path": "tests/teacher-staging-pilot/student-browser.test.mjs",
+   "previous_sha256": "d4a59da2e9fecd8c4843ba8e9576288d61c201f5619625a8f1dcd694538fc3d3",
+   "bytes": 13249,
+   "sha256": "98b08453a855e00cb418f31e72d0e9d09c3e2410abe4056c38593f49949e1bb5"
   },
   {
    "path": "tests/vercel-node/adapter.test.mjs",
