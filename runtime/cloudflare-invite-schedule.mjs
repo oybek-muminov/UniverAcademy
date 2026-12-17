@@ -1,4 +1,4 @@
-import { dispatchStagingInvite } from '../apps/telegram-bot/src/staging-invite-dispatch.mjs';
+import { dispatchStagingInvites } from '../apps/telegram-bot/src/staging-invite-dispatch.mjs';
 import { dispatchTeacherNotices } from '../apps/telegram-bot/src/teacher-notice.mjs';
 import { createTelegramDelivery } from '../apps/telegram-bot/src/telegram-delivery.mjs';
 import { createCloudflarePostgres } from './cloudflare-postgres.mjs';
@@ -24,7 +24,7 @@ async function runInvites(env, fetcher) {
   if (typeof origin !== 'string' || !Array.isArray(allowed) || !allowed.includes(origin))
     throw Error('INVITE_DISPATCH_CONFIG_INVALID');
   return withDeliveryStore(env,fetcher,(store,deliver) =>
-    dispatchStagingInvite(store,deliver,{cabinet:origin+'/',signIn:origin+'/sign-in'}));
+    dispatchStagingInvites(store,deliver,{cabinet:origin+'/',signIn:origin+'/sign-in'}));
 }
 
 export function createInviteSchedule({ fetcher } = {}) {

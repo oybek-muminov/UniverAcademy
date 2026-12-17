@@ -53,8 +53,10 @@ export function groupStatusLabel(status) {
   return 'Guruh faol emas';
 }
 
-function mountStudentPicker(el, readAvailableStudents, addMember) {
-  const list = el('available-list'), add = el('available-add');
+function mountStudentPicker(el, readAvailableStudents, addMembers, sendInvites) {
+  const list = el('available-list'), add = el('available-add'), send = el('available-send'), all = el('available-all');
+  const chosen = () => [...list.selectedOptions].map(option => ({id:option.value, name:option.dataset.name}));
+  const sync = () => { add.disabled = send.disabled = !list.selectedOptions.length; };
   const previous = el('available-previous'), next = el('available-next'), retry = el('available-retry');
   const status = el('available-status');
   let group = null, pages = [null], nextCursor = null, controller, fetching = false;
@@ -65,8 +67,8 @@ function mountStudentPicker(el, readAvailableStudents, addMember) {
     el('available-form').removeAttribute('aria-busy');
     nextCursor = null;
     list.replaceChildren();
-    el('available-label').hidden = add.hidden = true;
-    add.disabled = true;
+    el('available-label').hidden = el('available-hint').hidden = add.hidden = send.hidden = all.hidden = true;
+    add.disabled = send.disabled = true;
     previous.hidden = next.hidden = retry.hidden = true;
     status.textContent = '';
   }
@@ -86,10 +88,14 @@ function mountStudentPicker(el, readAvailableStudents, addMember) {
         data.nextCursor !== null && (typeof data.nextCursor !== 'string' || !/^[0-9]{10}$/.test(data.nextCursor) || data.nextCursor <= (after ?? ''))) {
         throw Error('O‘quvchilar ro‘yxatini o‘qib bo‘lmadi.');
       }
-      const options = data.students.map(row => new Option(row.name + ' · ' + row.univeracademy_id, row.univeracademy_id));
+      const options = data.students.map(row => {
+        const option = new Option(row.name + ' · ' + row.univeracademy_id, row.univeracademy_id);
+        option.dataset.name = row.name;
+        return option;
+      });
       list.replaceChildren(...options);
       list.selectedIndex = -1;
-      el('available-label').hidden = add.hidden = !options.length;
+      el('available-label').hidden = el('available-hint').hidden = add.hidden = send.hidden = all.hidden = !options.length;
       nextCursor = data.nextCursor;
       next.hidden = nextCursor === null;
       status.textContent = options.length ? 'Bu sahifada ' + options.length + ' ta o‘quvchi.' :
@@ -116,10 +122,13 @@ function mountStudentPicker(el, readAvailableStudents, addMember) {
   previous.onclick = () => { if (pages.length > 1) { pages.pop(); void readPage(); } };
   next.onclick = () => { if (nextCursor) { pages.push(nextCursor); void readPage(); } };
   retry.onclick = readPage;
-  list.onchange = () => { add.disabled = !list.value; };
+  list.onchange = sync;
+  all.onclick = () => { for (const option of list.options) option.selected = true; sync(); };
   el('available-form').onsubmit = event => {
     event.preventDefault();
-    if (group && !add.disabled && list.value) void addMember(group, list.value);
+    const rows = chosen();
+    if (!group || !rows.length) return;
+    void (event.submitter?.value === 'send' ? sendInvites : addMembers)(group, rows);
   };
   return { show, refresh(afterMutation = false) {
     if (group && (afterMutation || !fetching || pages.length > 1)) show(group, true);
@@ -243,7 +252,9 @@ export function mountTeacherWorkspace(root, options) {
   let writing = false, refreshing, editor, matchingPane;
   const retries = new Map();
   const invites = new Map();
-  const picker = mountStudentPicker(el, readAvailableStudents, addStudent);
+  const picker = mountStudentPicker(el, readAvailableStudents,
+    (groupId, rows) => bulk(groupId, rows, 'addMember', ' guruhga qo‘shildi.'),
+    (groupId, rows) => bulk(groupId, rows, 'sendInvite', 'ga taklif yuborish navbatga qo‘yildi.'));
   // Only on a phone the two long lists fold (they start folded). On a computer they always stay open.
   const phone = typeof window.matchMedia === 'function' ? window.matchMedia('(max-width: 860px)') : null;
   const folds = [el('members-card'), el('available-students')];
@@ -605,6 +616,27 @@ export function mountTeacherWorkspace(root, options) {
       if (el('member-group').value === groupId) el('student-number').value = '';
     });
     if (!disposed && el('member-group').value === groupId) picker.refresh(true);
+  }
+  // Several students at once: one command each, then the lists reload once. A failure names the student and its reason.
+  async function bulk(groupId, rows, action, done) {
+    if (disposed || writing || !dashboard || groupId !== el('member-group').value) return;
+    writing = true;
+    el('main').setAttribute('aria-busy', 'true');
+    const failed = [];
+    try {
+      for (const row of rows) {
+        try { await request('commands/' + action, { groupId, univeracademy_id: row.id }, crypto.randomUUID()); }
+        catch (error) { failed.push(row.name + ' — ' + (error.message || 'bajarilmadi')); }
+        if (disposed) return;
+      }
+      try { await load({}); } catch { /* The lists are re-read on the next refresh. */ }
+    } finally {
+      writing = false;
+      el('main').removeAttribute('aria-busy');
+    }
+    const ok = rows.length - failed.length;
+    notice(ok ? ok + ' ta o‘quvchi' + done : '', failed.length ? failed.length + ' ta bajarilmadi: ' + failed.join('; ') : '');
+    if (el('member-group').value === groupId) picker.refresh(true);
   }
   async function removeStudent(groupId, id) {
     if (disposed || writing || groupId !== el('member-group').value) return;

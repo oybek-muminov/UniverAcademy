@@ -112,3 +112,56 @@ test('normal ready StudentApp accepts a scoped invitation and saves and submits 
   await click('Testlar ro‘yxatini yangilash');await until(()=>document.body.textContent.includes('Guruh testlari'));
   assert(!location.search.includes('invite'));
 });
+
+test('a student without a group sees a bot invitation in the cabinet and accepts it there, without the Telegram link',async t=>{
+  const token='grp_'+'k'.repeat(32), other='grp_'+'m'.repeat(32), person='person-two';
+  const dom=new JSDOM('<!doctype html><div id="root"></div>',{url:'https://mini.example.org/'});
+  let mountedRoot;
+  dom.window.HTMLDialogElement.prototype.close = function () { this.removeAttribute('open'); };
+  const originals=new Map();
+  for(const name of ['window','document','location','history','navigator','HTMLElement','MutationObserver']){
+    originals.set(name,Object.getOwnPropertyDescriptor(globalThis,name));
+    Object.defineProperty(globalThis,name,{configurable:true,value:name==='window'?dom.window:dom.window[name]});
+  }
+  const hooks=registerHooks({load(url,context,next){
+    if(url.endsWith('.css'))return {format:'module',source:'export {};',shortCircuit:true};
+    if(url.endsWith('.tsx'))return {format:'module',source:ts.transpileModule(readFileSync(new URL(url),'utf8'),{
+      compilerOptions:{jsx:ts.JsxEmit.ReactJSX,target:ts.ScriptTarget.ES2022,module:ts.ModuleKind.ESNext}
+    }).outputText,shortCircuit:true};
+    return next(url,context);
+  }});
+  t.after(async()=>{mountedRoot?.unmount();await delay(20);hooks.deregister();dom.window.close();for(const [name,value] of originals){if(value)Object.defineProperty(globalThis,name,value);else delete globalThis[name];}});
+  const {createElement}=mini('react'),{createRoot}=mini('react-dom/client');
+  const {StudentApp}=await import('../../apps/mini-app/src/student-app.tsx');
+  const {StudentFlow}=await import('../../apps/mini-app/src/flow.ts');
+  const group={id:'g2',name:'Fizika 1-guruh',status:'active'};
+  const expiresAt=Date.now()+3600000;
+  const data={role:'student',person_id:person,univeracademy_id:'0123456780',name:'Vali',group:null,assignments:[],results:[],
+    invites:[{token,groupName:'Fizika 1-guruh',teacherName:'Oybek Mominov',expiresAt},{token:other,groupName:'Matematika',teacherName:'Ustoz M',expiresAt}]};
+  const seen=[];
+  const port=createStagingStudentPort({baseUrl:'https://api.example.org/api/v1',person,current:()=>person,access:fn=>fn('proof'),
+    fetcher: async req=>{
+      const path=new URL(req.url).pathname.split('/').at(-1);seen.push(path);
+      if(path==='dashboard')return Response.json({data});
+      const body=await req.json();
+      assert.equal(path,'acceptInvite');assert.deepEqual(body,{token},'the chosen card\'s invitation is accepted');
+      data.group=group;delete data.invites;data.assignments=[{id:'as',title:'Mexanika',attemptId:null,status:'available'}];
+      return Response.json({data:group});
+    }});
+  const student=()=>({person,activeGroupId:data.group?.id??null,displayId:'0123456780',firstName:'Vali',lastName:'S',registrationComplete:true});
+  const flow=new StudentFlow({stagingPilot:()=>port,profile:async()=>student(),exams:async()=>[]});
+  flow.patch({screen:'exams',exams:[],student:student()});
+  const root=createRoot(document.querySelector('#root'));mountedRoot=root;
+  root.render(createElement(StudentApp,{studentFlow:flow,mode:'telegram',stagingPilot:true}));
+  async function until(read){for(let i=0;i<250;i++){const found=read();if(found)return found;await delay(10);}throw Error('Student DOM timeout: '+document.body.textContent);}
+  await until(()=>document.body.textContent.includes('Ustoz Oybek Mominov sizni guruhga taklif qildi'));
+  assert(document.body.textContent.includes('Matematika'),'every open invitation is listed');
+  assert(!document.body.textContent.includes('Hozircha test yo‘q'));
+  const cards=[...document.querySelectorAll('article')].filter(a=>a.textContent.includes('taklif qildi'));
+  assert.equal(cards.length,2);
+  cards.find(a=>a.textContent.includes('Fizika 1-guruh')).querySelector('button').click();
+  await until(()=>document.body.textContent.includes('Siz «Fizika 1-guruh» guruhiga qo‘shildingiz.'));
+  await until(()=>document.body.textContent.includes('Guruh testlari')&&document.body.textContent.includes('Mexanika'));
+  assert(!document.body.textContent.includes('taklif qildi'),'the invitations disappear once the student has a group');
+  assert.equal(seen.filter(p=>p==='acceptInvite').length,1);
+});
