@@ -47,25 +47,40 @@ export function mountAuthenticatedWorkspace(host, options) {
   function snooze() {
     try { win.localStorage.setItem('ua-teacher-email-reminder:' + expected.userId, String(Date.now() + EMAIL_SNOOZE_MS)); } catch {}
   }
-  function showEmailReminder() {
+  const emailReady = () => {
     const reminder = options.emailReminder;
-    if (role !== 'teacher' || !reminder || !Array.isArray(reminder.verifiedEmails) ||
-        reminder.verifiedEmails.length || typeof reminder.addEmail !== 'function' || snoozed()) return;
+    return role === 'teacher' && reminder && Array.isArray(reminder.verifiedEmails) && typeof reminder.addEmail === 'function';
+  };
+  function showEmailReminder() {
+    if (emailReady() && !options.emailReminder.verifiedEmails.length && !snoozed()) emailDialog('ask');
+  }
+  // The email steps open in a dialog above the page (like an alert), never pushing the cabinet down.
+  // 'ask' is the reminder's first question; the Profile's "Email qo'shish" starts at the address.
+  function emailDialog(startStage, onDone = () => {}) {
+    const reminder = options.emailReminder;
+    if (host.querySelector('.alert-layer')) return;
+    const layer = doc.createElement('div');
+    layer.className = 'alert-layer';
     const box = doc.createElement('section');
     box.className = 'card email-reminder';
+    box.setAttribute('role', 'dialog'); box.setAttribute('aria-modal', 'true'); box.setAttribute('aria-label', 'Email');
+    layer.append(box);
+    const close = () => { layer.remove(); doc.removeEventListener('keydown', onKey); };
+    const onKey = event => { if (event.key === 'Escape' && !busy) { if (stage === 'ask') snooze(); close(); } };
+    doc.addEventListener('keydown', onKey);
     const text = doc.createElement('p'); text.setAttribute('role', 'status');
     const row = doc.createElement('div'); row.className = 'email-reminder-row';
     const field = doc.createElement('label'); field.className = 'email-reminder-field';
     const input = doc.createElement('input'); input.type = 'email'; input.autocomplete = 'email'; input.required = true;
     const codeInput = doc.createElement('input'); codeInput.inputMode = 'numeric'; codeInput.autocomplete = 'one-time-code'; codeInput.required = true;
-    let stage = 'ask', busy = false, emailValue = '', flash = null;
+    let stage = startStage, busy = false, emailValue = '', flash = null;
     const render = () => {
       row.replaceChildren();
       field.hidden = stage === 'ask';
       if (stage === 'ask') {
         text.textContent = 'Email kiritilmagan. Email qo‘shsangiz, kompyuterdan ham shu email bilan kira olasiz.';
         row.append(button(doc, 'Email qo‘shish', () => { stage = 'email'; render(); }),
-          button(doc, 'Keyinroq', () => { snooze(); box.remove(); }));
+          button(doc, 'Keyinroq', () => { snooze(); close(); }));
       } else if (stage === 'email') {
         text.textContent = 'Email manzilini kiriting. Shu manzilga tasdiqlash kodi yuboriladi.';
         field.replaceChildren('Elektron pochta ', input);
@@ -80,7 +95,7 @@ export function mountAuthenticatedWorkspace(host, options) {
       } else {
         field.hidden = true;
         text.textContent = 'Email qo‘shildi. Kompyuterda kirganda aynan shu emailni ishlating (Google bilan kirsangiz ham shu email bo‘lsin). Diqqat: boshqa email bilan kirsangiz, bo‘sh yangi hisob ochiladi va kabinet uni kiritmaydi.';
-        row.append(button(doc, 'Yopish', () => box.remove()));
+        row.append(button(doc, 'Yopish', close));
       }
       if (flash) { text.textContent = flash; flash = null; }
     };
@@ -105,7 +120,7 @@ export function mountAuthenticatedWorkspace(host, options) {
       const code = codeInput.value.trim();
       if (!code) return;
       busy = true;
-      try { await reminder.verifyEmail(code); stage = 'done'; reminder.verifiedEmails.push(emailValue); }
+      try { await reminder.verifyEmail(code); stage = 'done'; reminder.verifiedEmails.push(emailValue); onDone(); }
       catch { flash = 'Kod mos kelmadi. Yuborilgan kodni tekshirib, qayta kiriting.'; }
       finally { busy = false; render(); }
     }
@@ -113,11 +128,29 @@ export function mountAuthenticatedWorkspace(host, options) {
       if (busy) return;
       busy = true;
       try { await reminder.cancelEmail?.(); } catch { /* an unverified address may already be gone */ }
-      busy = false; stage = 'ask'; render();
+      busy = false;
+      if (startStage === 'ask') { stage = 'ask'; render(); } else close();
     }
     box.append(text, field, row);
     render();
-    host.prepend(box);
+    host.append(layer);
+    (box.querySelector('input:not([hidden])') ?? box.querySelector('button'))?.focus();
+  }
+  // Profile: the teacher's email, and a way to add one through the same dialog.
+  function showProfileEmail() {
+    const page = host.querySelector('#profil'), account = host.querySelector('#profile-account');
+    if (!emailReady() || !page || !account || page.querySelector('#profile-email')) return;
+    const card = doc.createElement('div'); card.className = 'card'; card.id = 'profile-email';
+    const heading = doc.createElement('h2'); heading.textContent = 'Email';
+    const value = doc.createElement('p'); const actions = doc.createElement('div'); actions.className = 'actions';
+    const draw = () => {
+      const emails = options.emailReminder.verifiedEmails;
+      value.textContent = emails.length ? emails.join(', ') : 'Email kiritilmagan. Email qo‘shsangiz, kompyuterdan ham shu email bilan kira olasiz.';
+      actions.replaceChildren(...(emails.length ? [] : [button(doc, 'Email qo‘shish', () => emailDialog('email', draw))]));
+    };
+    draw();
+    card.append(heading, value, actions);
+    page.insertBefore(card, account);
   }
   function notify(text, action) {
     if (!text) { note?.remove(); note = null; return; }
@@ -184,6 +217,7 @@ export function mountAuthenticatedWorkspace(host, options) {
       check = verify;
       const lifecycle = {signal, dashboard, signout};
       cleanup = role === 'teacher' ? views.teacherView(host, port, data, lifecycle) : views.adminView(host, data, lifecycle);
+      showProfileEmail();
       showEmailReminder();
     } catch {
       if (!signal.aborted) { clear(); panel('Kabinetni yuklab bo‘lmadi.', [button(doc, 'Qayta urinish', open)]); }

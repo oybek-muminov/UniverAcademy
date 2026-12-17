@@ -13,7 +13,7 @@ import {installed,ownerCreateReady,teachersOf,roleIn,subjectTeacher,supervisorOf
 import {readOwnerSnapshot} from './owner-cabinet-read.mjs';
 import {readPlatformSettings} from './platform-settings.mjs';
 const hash=s=>createHash('sha256').update(s).digest('hex');
-const actions={teacher:new Set(['dashboard','previewText','availableStudents','createGroup','addMember','removeMember','createInvite','sendInvite','importTest','readDraft','updateDraft','appendMatching','removeMatching','publishMatching','assignMatching','previewTest','publishTest','assignTest','deleteGroup','deleteTest','readMedia','putMedia','requestAccountDeletion']),
+const actions={teacher:new Set(['dashboard','previewText','availableStudents','createGroup','addMember','removeMember','createInvite','sendInvite','importTest','readDraft','updateDraft','appendMatching','removeMatching','publishMatching','assignMatching','previewTest','publishTest','assignTest','deleteGroup','deleteTest','readMedia','putMedia','requestAccountDeletion','updateName']),
  student:new Set(['dashboard','acceptInvite','startAttempt','saveAnswer','submitAttempt','resumeAttempt','readMedia']),admin:new Set(['dashboard','approveGroup']),owner:new Set(['dashboard','ownerGroups','ownerSnapshot','ownerQuestions','ownerTelegram','readMedia','findStudent','assignTeacher','addSubject',
   'assignTest','addMember','removeMember','moveMember','deleteGroup','deleteTest','approveGroup',
   'setStudentAccess','releaseTeacher','removeTeacher','changeTeacherSubject','setGroupSupervisor','clearGroupSupervisor',
@@ -25,6 +25,27 @@ async function withDefaultDuration(tx,file){
   if(!file||typeof file!=='object'||Array.isArray(file)||Object.hasOwn(file,'duration_seconds'))return file;
   const minutes=(await readPlatformSettings((text,values)=>query(tx,text,values)))?.defaultTestMinutes;
   return minutes?{...file,duration_seconds:minutes*60}:file;
+}
+// The teacher's own name follows the student registration rule: letters (any script), single inner spaces, hyphens, Uzbek apostrophes.
+const NAME_APOSTROPHES="'‘’ʻʼ",NAME=new RegExp("^[\\p{L}\\p{M}]+(?:[ \\-"+NAME_APOSTROPHES+"]+[\\p{L}\\p{M}]+)*["+NAME_APOSTROPHES+"]?$","u");
+function personName(value){
+  if(typeof value!=='string'||/[\p{Cc}\p{Cf}\p{Cs}\p{Co}\p{Cn}\u2028\u2029]/u.test(value))fail('NAME_INVALID',422);
+  const name=value.normalize('NFC').trim().replace(/\s+/gu,' '),length=Array.from(name).length;
+  if(length<1||length>64||!NAME.test(name))fail('NAME_INVALID',422);
+  return name;
+}
+async function updateName(tx,actor,input){
+  if(Object.keys(input).sort().join(',')!=='first_name,last_name')fail('VALIDATION_ERROR',422);
+  const first=personName(input.first_name),last=personName(input.last_name);
+  try{await query(tx,'SELECT ua_cabinet.teacher_set_name($1,$2,$3)',[actor.personId,first,last]);}
+  catch(error){
+    if(error?.code==='42883')fail('NAME_UNAVAILABLE',503);
+    const message=String(error?.message??'').trim();
+    if(message==='NAME_INVALID')fail('NAME_INVALID',422);
+    if(message==='NAME_FORBIDDEN')fail('FORBIDDEN',403);
+    throw error;
+  }
+  return {id:actor.personId,first_name:first,last_name:last};
 }
 const attemptActions=new Set(['startAttempt','saveAnswer','submitAttempt','resumeAttempt']);
 function canonical(v){return JSON.stringify(v,(_,x)=>x && typeof x==='object'&&!Array.isArray(x)?Object.fromEntries(Object.keys(x).sort().map(k=>[k,x[k]])):x);}
@@ -361,6 +382,7 @@ async function effect(tx,actor,action,input,subjectId,g){
     case 'requestAccountDeletion':{
       return {id:actor.personId,requested:true,repeated:actor.deletionRequested};
     }
+    case 'updateName':return updateName(tx,actor,input);
     case 'createInvite':return invite(tx,actor,g,null,false);
     case 'sendInvite':return invite(tx,actor,g,await byCabinet(tx,input.univeracademy_id),true);
     case 'importTest':{const {subjectId:_,...file}=input;return createDraft(tx,actor,await withDefaultDuration(tx,file),subjectId);}

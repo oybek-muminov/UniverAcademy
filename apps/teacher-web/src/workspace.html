@@ -194,6 +194,12 @@
             <div><dt>Rol</dt><dd id="profile-role">O‘qituvchi</dd></div>
             <div><dt>Fan</dt><dd id="profile-subjects"></dd></div>
           </dl>
+          <div class="actions"><button type="button" id="name-edit">Ism-familiyani o‘zgartirish</button></div>
+          <form id="name-form" hidden>
+            <label>Ism<input id="name-first" name="first_name" maxlength="64" required autocomplete="given-name"></label>
+            <label>Familiya<input id="name-last" name="last_name" maxlength="64" required autocomplete="family-name"></label>
+            <div class="actions"><button type="submit" id="name-save">Saqlash</button><button type="button" id="name-cancel">Bekor qilish</button></div>
+          </form>
         </div>
         <div class="card" id="profile-account">
           <h2>Hisob</h2>

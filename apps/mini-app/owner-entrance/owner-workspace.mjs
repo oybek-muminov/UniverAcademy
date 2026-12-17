@@ -192,8 +192,13 @@ export function mountOwnerCabinet(host, options) {
         const body = h('div.content.d-body' + (dir ? '.' + dir : ''), null, ...top.body());
         workspace.replaceChildren(h('div.toolbar.dbar', null, h('div.dhead', null, button('‹ ' + label, back, 'backbtn'), h('h1', null, top.title))), body);
       }
-      // The result of the last command is shown once, on the page it reopened.
-      if (flash) { workspace.insertBefore(h('p.flash.top', { role: 'status' }, flash), workspace.children[1] ?? null); flash = ''; }
+      // The result of the last command floats above the page once (like an alert) and fades by itself.
+      if (flash) {
+        const toast = h('p.flash.top', { role: 'status' }, flash);
+        (workspace.parentElement ?? workspace).append(toast);
+        doc.defaultView.setTimeout(() => toast.remove(), 5000);
+        flash = '';
+      }
       workspace.scrollTop = 0;
     }
     const onHash = () => { if (active()) { fromHash(); draw(); } };
