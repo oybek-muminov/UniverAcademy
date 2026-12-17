@@ -16,8 +16,8 @@
   {
    "path": "apps/mini-app/owner-entrance/owner.css",
    "previous_sha256": "3f21602cc25221e855c233a728fd2e0a565d495cc9d8bb797bbcdd6cd45ad947",
-   "bytes": 20307,
-   "sha256": "8e4beae4a79c86ac5778c980ad2ee76e858ab208df908a49c1f102fe7b8ff5c9"
+   "bytes": 20314,
+   "sha256": "41533e1836f3d6ba1d0d6c513c567cbd1da43514ee381f57a23dcc602712a50e"
   },
   {
    "path": "apps/mini-app/src/group-test-schedule.d.mts",
