@@ -563,6 +563,15 @@ export function mountTeacherWorkspace(root, options) {
     if (asked) el('delete-confirm').hidden = true;
     el('delete-request').hidden = asked || !el('delete-confirm').hidden;
   }
+  // The name is checked by the server (same rule as students); the form only collects it.
+  const nameForm = el('name-form');
+  const showNameForm = open => { nameForm.hidden = !open; el('name-edit').hidden = open; };
+  el('name-edit').onclick = () => { el('name-first').value = ''; el('name-last').value = ''; showNameForm(true); el('name-first').focus(); };
+  el('name-cancel').onclick = () => { showNameForm(false); el('name-edit').focus(); };
+  nameForm.onsubmit = event => {
+    event.preventDefault();
+    void command('updateName', { first_name: el('name-first').value, last_name: el('name-last').value }, 'Ism-familiya saqlandi.', () => showNameForm(false));
+  };
   el('profile-account').hidden = typeof signOut !== 'function';
   if (typeof signOut === 'function') el('profile-signout').onclick = () => signOut();
   el('delete-request').onclick = () => { el('delete-confirm').hidden = false; el('delete-request').hidden = true; el('delete-no').focus(); };

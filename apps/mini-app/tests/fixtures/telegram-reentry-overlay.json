@@ -76,8 +76,8 @@
   {
    "path": "apps/mini-app/teacher-entrance/staff-transport.mjs",
    "previous_sha256": "aa80086c372764d02b66001f6101082ad91f62f24cf2e53ba15925711dfacddd",
-   "bytes": 8980,
-   "sha256": "e0cc58f66976f4c4f6871594fc7ede32e0dc691d04485ac9b0e7b8b046643985"
+   "bytes": 9222,
+   "sha256": "e178bb5fccb439af978ab4db4c60ecb60457e4d90eecea8821b0218fb15b3ff1"
   },
   {
    "path": "apps/mini-app/teacher-entrance/staff-views.mjs",
@@ -124,14 +124,14 @@
   {
    "path": "apps/teacher-web/src/workspace.html",
    "previous_sha256": "57412c3faf9940e3529a425bd46c5301f2dce6432fb9da6e7ed426b90b882bee",
-   "bytes": 18273,
-   "sha256": "ced39e5211f4a226fad11d9352d48c31563c9cdf8117da5fb8973623ae8b3986"
+   "bytes": 18844,
+   "sha256": "5ec68da335857e322e3c6be886189ceb9dcf2db735f61ab79f07c16f1b3601c3"
   },
   {
    "path": "apps/teacher-web/src/workspace.mjs",
    "previous_sha256": "5a76645a3c83790c9991f032b4225a2a29d895a1584cf7944a5c6fa0d99be09a",
-   "bytes": 53989,
-   "sha256": "d80c1120747de1bac67e20fd94ebf68e68d1869054adc41bb7c558cd25f6d3c4"
+   "bytes": 54662,
+   "sha256": "8c3f1b6e0c3cbff5e2f892f5f574fb96b0cb7b992a4b4723abcabe68bef438c5"
   },
   {
    "path": "apps/telegram-bot/tests/staging-invite.test.mjs",
@@ -156,6 +156,12 @@
    "previous_sha256": "81c4dea57ad608a0441a9a635daa86ff4a507f84e7d022a8ae37cd333d315af6",
    "bytes": 2714,
    "sha256": "2df4704e1fb60b8aa5d7497051d4269c5c606f0aa7f1066a4d226fd6920b0164"
+  },
+  {
+   "path": "runtime/teacher-cabinet-api.mjs",
+   "previous_sha256": "da46fdb4bafa1b810b577d3837a3b0b83a20219a8545c009748729bfb5259267",
+   "bytes": 18881,
+   "sha256": "6bc3fd58d560fb7e4ad2e4dd7c2a2b1b94bd6a6f3d04e5e35de8156760d8241b"
   },
   {
    "path": "runtime/teacher-local-pilot.mjs",
@@ -202,8 +208,8 @@
   {
    "path": "runtime/teacher-staging-store.mjs",
    "previous_sha256": "dba9817f40ccc04c3d99c5e3e96f1d986301dbd9724d279e9622bd0779954839",
-   "bytes": 46800,
-   "sha256": "7441d4ff8cc4e57e3ced591698a4bdb11ba5df1aa87fda88abd81c3ff1739f5a"
+   "bytes": 48124,
+   "sha256": "f5c5d9389e2b3bf4d331bd236277d03920866ab679934216df765ef544100859"
   },
   {
    "path": "supabase/functions/univeracademy-api/clerk-provider.ts",
@@ -262,8 +268,8 @@
   {
    "path": "tests/teacher-staging-pilot/staff-browser.test.mjs",
    "previous_sha256": "1796f973cbb568325472e8ad056750eee21a31ca8af172637e718844cfd12dc1",
-   "bytes": 41583,
-   "sha256": "d3704de2d1b50528af0cc5096c6a894af545deae54dcf6aa4269422e2f0eb428"
+   "bytes": 42557,
+   "sha256": "8e54499886f017aea66f454e057e17d2fba6fc28f7328b8e73a852ce57ee6a43"
   },
   {
    "path": "tests/teacher-staging-pilot/student-browser.test.mjs",

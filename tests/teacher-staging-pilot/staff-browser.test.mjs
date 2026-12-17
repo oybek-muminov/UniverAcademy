@@ -58,7 +58,7 @@ test('the teacher can use a new group immediately and the staff browser keeps ea
   const newGroup = {id:newId,name:'8-A',subjectId:'physics',status:'active',teacherName:'Ustoz',members:[]};
   const tests = [{id:testId,title:'Kuch',status:'published',subjectId:'physics',duration_seconds:60,questionCount:1}];
   const archived = [], assignments = [], calls = [], issuedTokens = new Set();
-  let deletionRequested = false;
+  let deletionRequested = false, teacherName = 'Ustoz';
   const user = {current:()=>identity,subscribe(fn){notify=fn;return ()=>{};},async signOut(){identity=null;notify();}};
   const dispose = mountAuthenticatedWorkspace(host,{
     origin,identity:user,
@@ -74,7 +74,7 @@ test('the teacher can use a new group immediately and the staff browser keeps ea
       assert.equal(options.credentials,'omit'); assert.equal(options.redirect,'error');assert.equal(options.cache,'no-store');
       calls.push([path,options]);
       const admin = path.includes('/admin/');
-      if (path.endsWith('/dashboard')) return located(success({role:admin?'admin':'teacher',person_id:person,name:'Ustoz',
+      if (path.endsWith('/dashboard')) return located(success({role:admin?'admin':'teacher',person_id:person,name:teacherName,
         groups:admin ? [newGroup] : groups,archivedGroups:archived,subjects:[{id:'physics',title:'Fizika'}],tests,results:assignments.map(()=>({attemptId:'a',assignmentId:'b',groupId:newId,title:'Kuch',studentName:'Ali',earned:'1.0',maximum:'1.0',percentage:'100.00',ended:'expired'})),assignments,deletionRequested}),url);
       if (path.endsWith('/available-students')) {
         assert(!admin);
@@ -114,6 +114,10 @@ test('the teacher can use a new group immediately and the staff browser keeps ea
           assert.deepEqual(data,{groupId:newId,univeracademy_id:studentId});
           newGroup.members.splice(newGroup.members.findIndex(row => row.univeracademy_id === studentId),1);
           return located(success(newGroup),url);
+        case 'updateName':
+          assert.deepEqual(data,{first_name:'Oybek',last_name:'Mo‘minov'});
+          teacherName = 'Oybek Mo‘minov';
+          return located(success({id:person,first_name:'Oybek',last_name:'Mo‘minov'}),url);
         case 'requestAccountDeletion':
           assert.deepEqual(data,{});
           deletionRequested = true;
@@ -320,6 +324,18 @@ test('the teacher can use a new group immediately and the staff browser keeps ea
   assert.equal(el('profile-name').textContent,'Ustoz');
   assert.equal(el('profile-role').textContent,'O‘qituvchi');
   assert.equal(el('profile-subjects').textContent,'Fizika');
+  // Name: the form opens empty, cancel sends nothing, saving shows the new name.
+  assert(el('name-form').hidden && !el('name-edit').hidden);
+  el('name-edit').click();
+  assert(!el('name-form').hidden && el('name-edit').hidden);
+  el('name-cancel').click();
+  assert(el('name-form').hidden && !calls.some(([path]) => path.endsWith('/updateName')));
+  el('name-edit').click();
+  el('name-first').value = 'Oybek'; el('name-last').value = 'Mo‘minov';
+  el('name-form').requestSubmit();
+  await until(() => settled() && el('notice').textContent === 'Ism-familiya saqlandi.');
+  assert.equal(el('profile-name').textContent,'Oybek Mo‘minov');
+  assert(el('name-form').hidden && !el('name-edit').hidden);
   assert.equal(el('delete-request').textContent,'Ega’ga so‘rov yuborish');
   el('delete-request').click();
   assert(!el('delete-confirm').hidden && el('delete-request').hidden);

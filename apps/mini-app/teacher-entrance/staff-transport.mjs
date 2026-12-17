@@ -1,7 +1,7 @@
 // One mounted staff session. Token lookup happens inside every request, including private image reads.
 const limits = { json: 1024 * 1024, media: 2 * 1024 * 1024 };
 const permitted = {
-  teacher: new Set(['createGroup','addMember','removeMember','deleteGroup','deleteTest','requestAccountDeletion','createInvite','sendInvite','importTest','previewTest','readDraft','updateDraft','appendMatching','removeMatching','publishMatching','assignMatching','publishTest','assignTest']),
+  teacher: new Set(['createGroup','addMember','removeMember','deleteGroup','deleteTest','requestAccountDeletion','updateName','createInvite','sendInvite','importTest','previewTest','readDraft','updateDraft','appendMatching','removeMatching','publishMatching','assignMatching','publishTest','assignTest']),
   admin: new Set(),
 };
 const messages = {
@@ -32,6 +32,8 @@ const messages = {
   GROUP_WITHOUT_SUPERVISOR: 'Guruhga hali rahbar ustoz tayinlanmagan. Egaga murojaat qiling.',
   SUBJECT_REQUIRED: 'Testning fanini tanlang.',
   IMAGE_TYPE_REQUIRED: 'Rasm faqat PNG yoki SVG formatida bo‘lishi kerak.',
+  NAME_INVALID: 'Ism va familiyada faqat harflar, bo‘sh joy, chiziqcha (-) va tutuq belgisi (‘) bo‘lsin; har biri 64 belgigacha.',
+  NAME_UNAVAILABLE: 'Ismni o‘zgartirish hozircha yoqilmagan. Keyinroq urinib ko‘ring.',
 };
 const fail = (message = 'Kabinetdan ma’lumot olib bo‘lmadi.', info = {}) => Object.assign(new Error(message), info);
 export const uuid = value => typeof value === 'string' && /^[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}$/i.test(value);
