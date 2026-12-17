@@ -264,6 +264,8 @@ test('names are shown as text, never as markup', async t => {
 test('requests are read-only for now: a pending group and a deletion request, with no decision buttons', async t => {
   const p = pilot(), s = setup(t, { answer: server({ data: { ...p.snapshot, teachers: [{ ...p.teacher, deletionRequested: true }] } }) });
   await ready(s);
+  // The menu counts both waiting items: one group and one deletion request.
+  assert.equal(s.host.querySelector('.nav .cnt.alert')?.textContent, '2');
   go(s, 'sorovlar'); await s.until(() => /Olimpiada/.test(s.host.textContent));
   assert.match(s.host.textContent, /Madina Yusupova/);
   assert(!buttons(s).some(b => /tasdiqlash|rad etish/i.test(b.textContent)));
