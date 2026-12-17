@@ -243,6 +243,14 @@ test('the teacher can use a new group immediately and the staff browser keeps ea
   await until(() => [...el('available-list').options].some(option => option.value === studentId));
   host.querySelector('nav a[href="#testlar"]').click();
   assert(!el('testlar').hidden && !el('tests-new').hidden);
+  // A new test starts on the file upload; the manual editor stays closed until chosen. Only one is open at a time.
+  assert(!el('file-card').hidden && el('new-editor-slot').hidden);
+  assert.equal(el('mode-file').getAttribute('aria-selected'),'true');
+  el('mode-manual').click();
+  assert(el('file-card').hidden && !el('new-editor-slot').hidden);
+  assert.equal(el('mode-manual').getAttribute('aria-selected'),'true');
+  el('mode-file').click();
+  assert(!el('file-card').hidden && el('new-editor-slot').hidden);
   el('tab-new').dispatchEvent(new window.KeyboardEvent('keydown', {key:'ArrowRight', cancelable:true}));
   assert.equal(document.activeElement,el('tab-drafts'));
   assert(!el('tests-drafts').hidden && !el('tests-empty').hidden);

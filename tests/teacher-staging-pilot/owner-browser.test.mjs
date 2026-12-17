@@ -610,3 +610,14 @@ test('Settings stay read-only until the settings list is installed, and say when
   assert.match(s2.host.textContent, /Kanal sozlanmagan/);
   assert(!buttons(s2).some(b => ['Yoqish', 'O‘chirish'].includes(b.textContent)));
 });
+
+test('the sidebar refresh reads the dashboard and snapshot again and stays in the same section', async t => {
+  const p = pilot(), s = setup(t, { answer: server({ data: p.snapshot }) });
+  await ready(s);
+  go(s, 'fanlar'); await s.until(() => s.host.querySelector('.open'));
+  const before = s.calls.length;
+  press(s, 'Yangilash');
+  await s.until(() => s.calls.length >= before + 2 && s.host.querySelector('.open'));
+  assert.deepEqual(s.calls.slice(before).map(c => c.target), [endpoint, snapshotUrl], 'one fresh dashboard and snapshot read');
+  assert.equal(location.hash, '#fanlar', 'the same section opens again');
+});

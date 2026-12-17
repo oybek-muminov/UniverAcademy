@@ -258,3 +258,10 @@ body:has(#student-dialog[open]) { overflow: hidden; }
   background: #fff7e0; color: #5a4300; border-left: 4px solid #d6a516; border-radius: 5px; }
 #restore-banner[hidden] { display: none; }
 #restore-banner p { flex: 1 1 100%; margin: 0; }
+/* New test: file upload or manual editor, one open at a time. */
+.mode-choice { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; margin-bottom: 18px; }
+.mode-choice button { display: flex; flex-direction: column; align-items: flex-start; gap: 4px; text-align: left; padding: 16px 18px; border-radius: 14px; background: var(--glass); }
+.mode-choice button span { font-size: 13px; color: #62796a; }
+.mode-choice [aria-selected="true"] { background: #fff; border-color: var(--green); box-shadow: 0 2px 8px rgb(23 63 50 / 12%); }
+@media (max-width: 760px) { .mode-choice { grid-template-columns: 1fr; } }
+.preview-questions summary { cursor: pointer; font-weight: 600; margin: 8px 0; }

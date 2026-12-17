@@ -728,7 +728,11 @@ export function mountTeacherWorkspace(root, options) {
       const label = q.label ? `${q.number}(${q.label})` : String(q.number);
       list.append(node('li', `${label}. ${kindLabel(q.kind)}: ${q.text} — ${q.answer}`));
     }
-    box.append(list);
+    // The question list stays folded so the page stays short on a phone; the summary line above is always visible.
+    const fold = node('details');
+    fold.className = 'preview-questions';
+    fold.append(node('summary', 'Savollar va javoblarni ko‘rish (' + list.children.length + ' ta)'), list);
+    box.append(fold);
     el('view-file').disabled = false;
     box.hidden = false;
     el('edit-file').disabled = previewKind === 'mixed' && !unifiedEditor;
@@ -854,7 +858,7 @@ export function mountTeacherWorkspace(root, options) {
     if (['bosh', 'guruhlar', 'testlar', 'natijalar', 'profil'].includes(page)) currentPage = page;
     // The local pilot mounts on `document` itself, whose ownerDocument is null.
     if (changed) (root.ownerDocument ?? root).documentElement.scrollTop = 0;
-    if (currentPage === 'testlar' && !editor) editor = createEditor();
+    if (currentPage === 'testlar' && !editor) { editor = createEditor(); showRestoreOffer(); }
     if (dashboard) {
       renderGroup();
       if (currentPage === 'natijalar') renderResults();
@@ -893,6 +897,14 @@ export function mountTeacherWorkspace(root, options) {
     else void modal.open(el('view-file'), () => preview);
   };
 
+  // The editor offers an unsaved browser copy of a new test inside itself; when that offer appears, show the editor.
+  function showRestoreOffer() {
+    const banner = root.querySelector('#restore-banner');
+    if (!banner) return;
+    const check = () => { if (!banner.hidden && el('new-editor-slot').contains(banner)) testMode('manual'); };
+    new (root.ownerDocument ?? root).defaultView.MutationObserver(check).observe(banner, {attributes:true, attributeFilter:['hidden']});
+    check();
+  }
   function createEditor() {
     return mountTeacherEditor(el('question-editor'), {
       renderBlocks, mountVisualFormula, uploadImage: upload, notify: notice, previewStudent: modal.open, drafts,unified:unifiedEditor,
@@ -941,7 +953,18 @@ export function mountTeacherWorkspace(root, options) {
       modal.open(el('view-saved'), () => preview);
     } catch (error) { notice('', error.message); }
   };
-  el('edit-file').onclick = () => { if (preview) editor.openFile(preview); };
+  // New test: the file upload and the manual editor are two choices; only the chosen one is shown.
+  function testMode(mode) {
+    for (const [id, panel] of [['mode-file', 'file-card'], ['mode-manual', 'new-editor-slot']]) {
+      const on = id === 'mode-' + mode;
+      el(id).setAttribute('aria-selected', String(on));
+      el(id).tabIndex = on ? 0 : -1;
+      el(panel).hidden = !on;
+    }
+  }
+  el('mode-file').onclick = () => testMode('file');
+  el('mode-manual').onclick = () => testMode('manual');
+  el('edit-file').onclick = () => { if (preview) { editor.openFile(preview); testMode('manual'); } };
   if(!unifiedEditor&&Object.getOwnPropertyDescriptor(options,'matchingAppendEnabled')?.value===true){
     void import('./matching-append-panel.mjs').then(({mountMatchingAppend})=>{
       if(disposed)return;

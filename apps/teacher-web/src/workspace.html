@@ -111,14 +111,18 @@
         </div>
         <section id="tests-new" role="tabpanel" aria-labelledby="tab-new">
           <label id="test-subject-label" hidden>Test fani<select id="test-subject" required disabled></select></label>
-          <div id="new-editor-slot">
+          <div class="mode-choice" role="tablist" aria-label="Test qo‘shish usuli">
+            <button type="button" role="tab" id="mode-file" aria-selected="true" aria-controls="file-card"><strong>Fayldan yuklash</strong><span>Word yoki Bloknotda yozilgan testni yuklang</span></button>
+            <button type="button" role="tab" id="mode-manual" aria-selected="false" aria-controls="new-editor-slot" tabindex="-1"><strong>Qo‘lda tuzish</strong><span>Savollarni shu yerda birma-bir yozing</span></button>
+          </div>
+          <div id="new-editor-slot" role="tabpanel" aria-labelledby="mode-manual" hidden>
             <button type="button" id="start-new" hidden>Yangi test tuzish</button>
             <div class="card" id="editor-card">
               <h2 id="editor-heading">Test tuzish</h2>
               <div id="question-editor"></div>
             </div>
           </div>
-          <div class="card">
+          <div class="card" id="file-card" role="tabpanel" aria-labelledby="mode-file">
             <div class="card-head"><h2>Test faylini yuklash</h2><span class="pilot-links"><a href="./sample-v2.txt" download="univeracademy-test-namunasi.txt">TXT namunasi</a><a href="./sample.json" download="univeracademy-test-namunasi.json">JSON namunasi</a></span></div>
             <form id="test-form">
               <label class="file-field">Test fayli (TXT yoki JSON)<input id="test-file" type="file" accept=".txt,.json,text/plain,application/json" required aria-describedby="test-format"><span class="file-pick" aria-hidden="true"><span class="file-button">Fayl tanlash</span><span id="test-file-name">Fayl tanlanmagan</span></span></label>
