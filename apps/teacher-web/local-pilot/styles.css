@@ -272,3 +272,8 @@ body:has(#student-dialog[open]) { overflow: hidden; }
 #delete-dialog h2 { margin: 0 0 8px; }
 #delete-dialog input { display: block; width: 100%; margin: 8px 0 16px; box-sizing: border-box; }
 body:has(#delete-dialog[open]) .bottom-nav { display: none; }
+/* Group and test deletion confirmations: a separate window over the page. */
+.confirm-window:not([hidden]) { position: fixed; inset: 0; z-index: 100; display: grid; place-items: center; padding: 16px; background: rgb(13 34 26 / 62%); }
+.confirm-card { width: min(28rem, 100%); padding: 24px; border-radius: 16px; background: white; color: #183e33; text-align: left; }
+.confirm-card h2 { margin: 0 0 8px; }
+body:has(.confirm-window:not([hidden])) .bottom-nav { display: none; }

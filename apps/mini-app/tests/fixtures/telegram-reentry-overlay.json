@@ -160,8 +160,8 @@
   {
    "path": "apps/teacher-web/local-pilot/styles.css",
    "previous_sha256": "577ccf2a9672b565cc1a88709cd300756a25ba8e0b911da79d0ad72ed6f68e32",
-   "bytes": 21730,
-   "sha256": "5146cfaa90e235a741c2f6d8679001ce591e20df3f435ba6e69a883be070f929"
+   "bytes": 22208,
+   "sha256": "04d8ed11864d84d100240f3df7a466b09aeb7a6db1add10295ad99f355b01333"
   },
   {
    "path": "apps/teacher-web/local-pilot/teacher.mjs",
@@ -172,8 +172,8 @@
   {
    "path": "apps/teacher-web/src/workspace.html",
    "previous_sha256": "57412c3faf9940e3529a425bd46c5301f2dce6432fb9da6e7ed426b90b882bee",
-   "bytes": 19199,
-   "sha256": "34b1298ceeff4043d0e96eab2c3d9f154abb130954d35e74e4cf45a2431341e3"
+   "bytes": 19618,
+   "sha256": "18f99f500e75fb9490a424e6a42670f25f0a1f9351576701bb55394b2d093efa"
   },
   {
    "path": "apps/teacher-web/src/workspace.mjs",
