@@ -1,8 +1,8 @@
-/** Review-only, unmounted client flow. Identity and freshness checks are UX guards;
- * the API must verify the Clerk JWT, recent fva and matching app session itself. */
+/** Client deletion flow. Identity and freshness checks are UX guards; the API verifies
+ * the signed Telegram launch data, its freshness and the matching app session itself. */
 export type Scope = Readonly<{personId: string; clerkUserId: string; clerkSessionId: string}>;
 export type Receipt = Readonly<{requestId: string; receipt: string}>;
-export type DeleteRequest = Receipt & {clerkToken: string; confirmation: 'delete-account-v1'};
+export type DeleteRequest = Receipt & {initData: string; confirmation: 'delete-account-v1'};
 export type Phase = 'disabled' | 'idle' | 'confirming' | 'verifying' | 'submitting' | 'pending' | 'completed' | 'rejected' | 'status_unavailable';
 export type Snapshot = Readonly<{phase: Phase; message: string}>;
 export type DeletionPort = {
@@ -15,6 +15,8 @@ export class DefiniteDeletionRejection extends Error {
   constructor(status: 401 | 403) { super('Deletion was not accepted'); this.status = status; }
 }
 export class DeletionStatusMissing extends Error {}
+/** Telegram launch data is too old for the server; reopening the Mini App renews it. */
+export class DeletionProofStale extends Error {}
 export type ReceiptStore = {read(): Receipt | null; write(value: Receipt): void; remove(expected: Receipt, outcome?: 'completed' | 'rejected'): void};
 export type DeletionController = ReturnType<typeof createDeletionController>;
 const equal = (a: Scope | null, b: Scope) => !!a && a.personId === b.personId && a.clerkUserId === b.clerkUserId && a.clerkSessionId === b.clerkSessionId;
@@ -27,8 +29,7 @@ export function createDeletionController(options: {
   enabled?: boolean;
   scope: Scope;
   currentScope(): Scope | null;
-  // Must invoke the real Clerk reverification UI and fetch a fresh non-cached token.
-  // null means cancellation. Never substitute getToken alone for reverification.
+  // Returns the current Telegram launch data (token) for the captured identity; null means cancellation.
   reverify(): Promise<{clerkUserId: string; clerkSessionId: string; token: string} | null>;
   store: ReceiptStore;
   port: DeletionPort;
@@ -83,7 +84,11 @@ export function createDeletionController(options: {
       const current = ++generation; set('verifying');
       let proof;
       try { proof = await options.reverify(); }
-      catch { if (!disposed && current === generation) set('rejected', 'Hisob egasini tasdiqlab bo‘lmadi.'); return; }
+      catch (error) {
+        if (!disposed && current === generation) set('rejected', error instanceof DeletionProofStale
+          ? 'Tasdiqlash muddati o‘tdi. Ilovani yopib, qayta oching va yana urinib ko‘ring.' : 'Hisob egasini tasdiqlab bo‘lmadi.');
+        return;
+      }
       if (disposed || current !== generation) return;
       if (!proof) { set('idle'); return; }
       if (!matches() || proof.clerkUserId !== scope.clerkUserId || proof.clerkSessionId !== scope.clerkSessionId || typeof proof.token !== 'string' || !proof.token) {
@@ -96,7 +101,7 @@ export function createDeletionController(options: {
       receipt = next; set('submitting');
       // Cancellation after this point cannot promise the request was undone.
       try {
-        const result = await options.port.submit({...next, clerkToken: proof.token, confirmation});
+        const result = await options.port.submit({...next, initData: proof.token, confirmation});
         if (disposed) return;
         set('pending', result.status === 'pending' ? 'O‘chirish davom etmoqda.' : 'Natija tasdiqlanmadi. Qayta tekshiring.');
       } catch (error) {

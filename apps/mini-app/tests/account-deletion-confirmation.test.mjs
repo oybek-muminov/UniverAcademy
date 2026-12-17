@@ -48,10 +48,10 @@ test('cancel is non-destructive and remounted confirmation starts empty',async()
  h.reset();form=h.render(displayId);
  assert.equal(nodes(form).find(n=>n.props?.type==='submit').props.disabled,true);
 });
-test('UI ID confirmation does not replace fresh Clerk proof or enter request body',async()=>{
+test('UI ID confirmation does not replace fresh Telegram launch data or enter request body',async()=>{
  const host=await readFile(new URL('../src/account-deletion-candidate/host.tsx',import.meta.url),'utf8');
- assert.match(host,/useReverification\(async/);assert.match(host,/getToken\(\{skipCache:true\}\)/);
- assert.match(host,/afterMinutes:4/);assert.match(host,/cabinetDisplayId=\{cabinetDisplayId\}/);
+ assert.doesNotMatch(host,/useReverification|getToken/);assert.match(host,/readTelegramBridge\(window\)\?\.initData/);
+ assert.match(host,/DeletionProofStale/);assert.match(host,/cabinetDisplayId=\{cabinetDisplayId\}/);
  assert.match(host,/<SavedDeletionRecoveryLink\/>/);
  const port=await readFile(new URL('../src/account-deletion-candidate/http-port.ts',import.meta.url),'utf8');
  assert.doesNotMatch(port,/cabinetDisplayId|entered/);
