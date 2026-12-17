@@ -209,10 +209,8 @@ test('real loopback PostgreSQL publishes, assigns, attempts, grades and expires 
   assert.equal(response.revision,added.revision+1);
   assert.deepEqual(await run(),response);
   assert.deepEqual(await readRows(),rows);
-  for(const action of ['previewTest','deleteTest']){
-    const denied=await own.command(action,{testId});
-    assert.equal(denied.status,409);
-  }
+  // The ordinary preview stays refused for a mixed test; its deletion is checked at the end, once it was given and taken.
+  assert.equal((await own.command('previewTest',{testId})).status,409);
   const published=await info();
   assert.equal(published.status,'published');
   assert.deepEqual(published.published_snapshot.learner_asset_ids,[graph]);
@@ -407,4 +405,11 @@ test('real loopback PostgreSQL publishes, assigns, attempts, grades and expires 
   assert.deepEqual(final.result,{earned:'4.0',maximum:'40.0',percentage:'10.00'});
   assert.deepEqual((await storage()).slice(0,32),oldRows);
 
+  // Owner decision 2026-12-17: a mixed test that was given to a group is archived on delete; every attempt and result stays.
+  const kept=async()=> (await admin.query(`SELECT (SELECT count(*)::int FROM ua_private.attempts) AS attempts,
+    (SELECT count(*)::int FROM ua_private.ordinary_results) AS results,(SELECT count(*)::int FROM ua_private.assignments) AS assignments`)).rows[0];
+  const keptBefore=await kept();
+  assert.deepEqual(await good(own.command('deleteTest',{testId})),{id:testId,outcome:'archived'});
+  assert.deepEqual(await kept(),keptBefore);
+  assert.equal((await admin.query('SELECT count(*)::int n FROM ua_cabinet.test_archive WHERE version_id=$1',[testId])).rows[0].n,1);
 });

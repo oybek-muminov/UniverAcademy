@@ -233,15 +233,12 @@ async function retireGroup(tx,g){
 // Deleting a test: never given to a group → gone for good. Already given to a group → archived, so students'
 // results and the finished assignments stay intact; the teacher just stops seeing and editing it.
 async function lockRetireTest(tx,actor,id){
-  const [row]=await query(tx,`SELECT v.demo_id,(COALESCE(v.published_snapshot ? 'format',false)) AS typed_publication FROM ua_private.test_versions v JOIN ua_cabinet.test_owners t ON t.version_id=v.id
+  const [row]=await query(tx,`SELECT v.demo_id FROM ua_private.test_versions v JOIN ua_cabinet.test_owners t ON t.version_id=v.id
     JOIN ua_private.demos d ON d.id=v.demo_id WHERE v.id=$1 AND t.teacher_id=$2 AND d.subject_id=ANY($3::text[]) FOR UPDATE OF v`,
     [needId(id),actor.personId,actor.approvedSubjectIds]);
-  if(!row)return null;
-  if(row.typed_publication===true)fail('VERSION_FROZEN',409);
-  // Use a fresh statement after the version lock; neither authored content nor keys are needed.
-  if((await query(tx,`SELECT 1 FROM ua_private.draft_questions WHERE version_id=$1
-    AND (record ? 'type' OR record ? 'version') LIMIT 1`,[id])).length)fail('VERSION_FROZEN',409);
-  return row;
+  // Mixed (typed) tests follow the same rule as ordinary ones (owner decision 2026-12-17): never given to a group →
+  // deleted with their rows; given to a group → archived, so attempts and results stay.
+  return row??null;
 }
 async function retireTest(tx,actor,id,row){
   if(!row)fail('NOT_FOUND',404);

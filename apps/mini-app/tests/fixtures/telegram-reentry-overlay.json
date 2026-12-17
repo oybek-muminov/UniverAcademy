@@ -130,8 +130,8 @@
   {
    "path": "apps/teacher-web/src/workspace.mjs",
    "previous_sha256": "5a76645a3c83790c9991f032b4225a2a29d895a1584cf7944a5c6fa0d99be09a",
-   "bytes": 54007,
-   "sha256": "ad3dd24909328e06e02a1d4db19f33864cc305a93eb4adc2d84ab2e04df11faf"
+   "bytes": 53989,
+   "sha256": "d80c1120747de1bac67e20fd94ebf68e68d1869054adc41bb7c558cd25f6d3c4"
   },
   {
    "path": "apps/telegram-bot/tests/staging-invite.test.mjs",
@@ -202,8 +202,8 @@
   {
    "path": "runtime/teacher-staging-store.mjs",
    "previous_sha256": "dba9817f40ccc04c3d99c5e3e96f1d986301dbd9724d279e9622bd0779954839",
-   "bytes": 47019,
-   "sha256": "2fd8d6ebcdb16f42e7fe48a43b12bfd7eada1a3117836723a832ae7c2c8e4e3b"
+   "bytes": 46800,
+   "sha256": "7441d4ff8cc4e57e3ced591698a4bdb11ba5df1aa87fda88abd81c3ff1739f5a"
   },
   {
    "path": "supabase/functions/univeracademy-api/clerk-provider.ts",
