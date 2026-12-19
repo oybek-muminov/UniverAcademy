@@ -88,8 +88,8 @@
   {
    "path": "apps/mini-app/src/staging-student-panel.tsx",
    "previous_sha256": "569bfcc02d2aa87941f22296d017016f4469ae5d7175736fe3a6cf2648161d67",
-   "bytes": 41511,
-   "sha256": "bf8c27467cb3512158834834de1c272ec8c3f9df5015cfa6ddf2a1ec84c425a2"
+   "bytes": 43402,
+   "sha256": "7c2972e20dfc822140307ef676ca7173f6598737841718b39bd2d803107476cc"
   },
   {
    "path": "apps/mini-app/src/staging-student-port.ts",
@@ -106,8 +106,8 @@
   {
    "path": "apps/mini-app/src/style.css",
    "previous_sha256": "abd37eee1d19d579d4281598f61f1b2da39aa4c56e927f8099b66cd477c4644f",
-   "bytes": 22661,
-   "sha256": "a8150b8035bbe13e763ffa5ef0b48d4d48aa0e2593b08e33034e5de99f1d1892"
+   "bytes": 27128,
+   "sha256": "61bba786b02e925c1cdc179993d44b9770ca98ba206dcac6267e9f0ccd299a25"
   },
   {
    "path": "apps/mini-app/src/telegram-quick-register-entry.tsx",

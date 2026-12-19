@@ -90,6 +90,8 @@ const messages: Record<string,string> = {
 };
 const testsLoading = <section className="card"><p role="status">Testlar yuklanmoqda…</p></section>;
 
+// Mark icon of a review cell (correct / wrong / blank); the cell itself carries the aria-label.
+const CellIcon = ({kind}:{kind:string}) => <svg viewBox="0 0 12 12" width="12" height="12" aria-hidden="true" focusable="false"><path fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" d={kind==='correct'?'M2.5 6.4l2.3 2.3 4.7-5':kind==='wrong'?'M3.2 3.2l5.6 5.6M8.8 3.2L3.2 8.8':'M3 6h6'}/></svg>;
 export default function StagingStudentPanel({port,person,groupId=null,onAuthLost,onJoined,ordinaryExams,takeEntryDashboard,onSummary}:{
   groupId?:string|null; takeEntryDashboard?(): EntryGroupDashboard | undefined; onSummary?(summary:GroupSummary|null):void;
   port:StagingStudentPort;person:string;onAuthLost():void;onJoined():Promise<void>;ordinaryExams(groupAssignments?:ReadonlySet<string>):ReactNode;
@@ -434,42 +436,50 @@ export default function StagingStudentPanel({port,person,groupId=null,onAuthLost
     </div>;
   }
   const openAnalysis = (attemptId:string) => run(async()=>setAnalysis(await command('attemptAnalysis',{attemptId})));
-  if (result && analysis) { const open = detail === null ? null : analysis.items[detail] ?? null, cur = open ? reviewCell(open.result) : null;
+  if (result && analysis) { const open = detail === null ? null : analysis.items[detail] ?? null, last = analysis.items.length-1, closeSheet = ()=>setDetail(null);
     return <section className="review-analysis">{feedback}
-    <h2>{result.title || 'Tahlil'}</h2>
-    <div className="review-grid" role="list" aria-label="Savollar tahlili">
+    <button type="button" className="back-link" onClick={()=>{setDetail(null); setAnalysis(null);}}>‹ Natija</button>
+    <div><p className="result-kicker">Tahlil</p><h2>{result.title || 'Tahlil'}</h2></div>
+    <div className="review-card"><div className="review-grid" role="list" aria-label="Savollar tahlili">
       {analysis.items.map((item,index) => { const cell = reviewCell(item.result);
-        return <button type="button" role="listitem" key={item.label} className={'review-cell '+cell.className} aria-label={item.label+'-savol, '+cell.word} onClick={()=>setDetail(index)}><small>{item.label}</small>{cell.mark}</button>; })}</div>
-    <p className="review-legend">✓ to‘g‘ri · ✗ xato · — javob berilmagan</p>
-    <button className="secondary" onClick={()=>{setDetail(null); setAnalysis(null);}}>Natijaga qaytish</button>
-    {open && cur && <div className="exam-modal"><div role="dialog" aria-modal="true" aria-labelledby="analysis-title" className="analysis-item">
-      <h3 id="analysis-title"><span className={'review-cell '+cur.className}>{cur.mark}</span> {open.label}-savol</h3>
+        return <button type="button" role="listitem" key={item.label} className={'review-cell tap '+cell.className+(index===detail?' sel':'')} aria-label={item.label+'-savol, '+cell.word} onClick={()=>setDetail(index)}><b>{item.label}</b><CellIcon kind={cell.className}/></button>; })}</div></div>
+    <p className="review-hint">Savolni ko‘rish uchun raqamni bosing</p>
+    {open && <div className="sheet-backdrop" onClick={closeSheet}><div role="dialog" aria-modal="true" aria-labelledby="analysis-title" className="sheet" onClick={e=>e.stopPropagation()}>
+      <div className="sheet-grab" aria-hidden="true"/>
+      <div className="sheet-head"><b id="analysis-title">{open.label}-savol</b><span>{(detail ?? 0)+1} / {analysis.items.length}</span>
+        <button type="button" className="sheet-close" aria-label="Yopish" onClick={closeSheet}>×</button></div>
       {open.group_prompt_blocks.length > 0 && <div className="analysis-block"><Rich blocks={open.group_prompt_blocks} port={port}/></div>}
-      <div className="analysis-block"><Rich blocks={open.prompt_blocks} port={port}/></div>
-      <p className="analysis-answer"><strong>Sizning javobingiz{open.your_answer.label ? ': '+open.your_answer.label+(open.result==='correct'?' ✓':' ✗') : ''}</strong>{open.your_answer.label===null && ' — Javob berilmagan'}</p>
-      {open.your_answer.blocks.length > 0 && <div className="analysis-block"><Rich blocks={open.your_answer.blocks} port={port}/></div>}
-      <p className="analysis-answer"><strong>To‘g‘ri javob: {open.correct_answer.label}</strong></p>
-      {open.correct_answer.blocks.length > 0 && <div className="analysis-block"><Rich blocks={open.correct_answer.blocks} port={port}/></div>}
-      {open.explanation_blocks.length > 0 && <div className="analysis-explanation"><strong>Ustoz izohi</strong><Rich blocks={open.explanation_blocks} port={port}/></div>}
-      <div className="exam-modal-actions"><button className="secondary" disabled={detail === 0} onClick={()=>setDetail(stepIndex(detail!,-1,analysis.items.length))}>‹ Oldingi</button>
-        <button className="secondary" disabled={detail === analysis.items.length-1} onClick={()=>setDetail(stepIndex(detail!,1,analysis.items.length))}>Keyingi ›</button></div>
-      <button className="primary" onClick={()=>setDetail(null)}>Yopish</button></div></div>}</section>; }
+      <div className="analysis-block sheet-q"><Rich blocks={open.prompt_blocks} port={port}/></div>
+      <div className="answer-group">
+        <div className="answer-row"><span className={'chip '+(open.result==='correct'?'correct':open.result==='wrong'?'wrong':'blank')}>{open.your_answer.label ?? '—'}</span>
+          <div><small>Sizning javobingiz</small>{open.your_answer.label===null ? <span>Javob berilmagan</span> : open.your_answer.blocks.length > 0 && <Rich blocks={open.your_answer.blocks} port={port}/>}</div>
+          {open.your_answer.label!==null && <span className={'chip tail '+(open.result==='correct'?'correct':'wrong')} aria-label={open.result==='correct'?'to‘g‘ri':'xato'}><CellIcon kind={open.result==='correct'?'correct':'wrong'}/></span>}</div>
+        <div className="answer-row"><span className="chip correct">{open.correct_answer.label}</span>
+          <div><small>To‘g‘ri javob</small>{open.correct_answer.blocks.length > 0 && <Rich blocks={open.correct_answer.blocks} port={port}/>}</div>
+          <span className="chip tail correct" aria-hidden="true"><CellIcon kind="correct"/></span></div></div>
+      {open.explanation_blocks.length > 0 && <div className="analysis-explanation"><small>Ustoz izohi</small><Rich blocks={open.explanation_blocks} port={port}/></div>}
+      <div className="sheet-nav"><button type="button" className="circle" aria-label="Oldingi savol" disabled={detail === 0} onClick={()=>setDetail(stepIndex(detail!,-1,analysis.items.length))}>‹</button>
+        <button type="button" className="primary wide" onClick={()=>detail === last ? closeSheet() : setDetail(stepIndex(detail!,1,analysis.items.length))}>{detail === last ? 'Yopish' : 'Keyingi savol ›'}</button></div>
+    </div></div>}</section>; }
   if (result) {
     const percent = Math.max(0, Math.min(100, Number(result.percentage) || 0)), shown = Math.round(percent), level = resultLevel(shown);
+    const count = (kind:string) => review?.items.filter(item => reviewCell(item.result).className === kind).length ?? 0;
     return <section className="result-screen">{feedback}
-      <p className="result-kicker">Test yakunlandi</p><h2>{result.title}</h2>
+      <div><p className="result-kicker">Test yakunlandi</p><h2>{result.title}</h2></div>
       <div className={'result-card '+level.className}>
-        <div className="result-ring"><svg viewBox="0 0 200 200" role="img" aria-label={'Natija: '+shown+' foiz, '+level.word}>
-          <circle cx="100" cy="100" r="80"/><circle className="result-ring-fill" cx="100" cy="100" r="80" strokeDasharray="502.7" strokeDashoffset={502.7*(1-percent/100)}/></svg>
-          <div><strong>{shown}%</strong></div></div>
-        <div className="result-facts"><div><span>To‘plangan ball</span><strong>{points(result.earned)} / {points(result.maximum)}</strong></div>
-          <div><span>Natija holati</span><strong className="result-level">{level.word}</strong></div></div>
+        <div className="result-ring"><svg viewBox="0 0 120 120" role="img" aria-label={'Natija: '+shown+' foiz, '+level.word}>
+          <defs><linearGradient id={'ring-'+level.className} x1="0" y1="0" x2="1" y2="1"><stop offset="0" className="g1"/><stop offset="1" className="g2"/></linearGradient></defs>
+          <circle className="result-ring-track" cx="60" cy="60" r="50"/><circle className="result-ring-fill" stroke={'url(#ring-'+level.className+')'} cx="60" cy="60" r="50" strokeDasharray="314.2" strokeDashoffset={314.2*(1-percent/100)}/></svg>
+          <div><strong>{shown}%</strong><span>natija</span></div></div>
+        <div className="result-facts"><div><small>To‘plangan ball</small><strong>{points(result.earned)} <em>/ {points(result.maximum)}</em></strong></div>
+          <div><small>Natija holati</small><span className="result-level"><i/>{level.word}</span></div></div>
       </div>
-      {review && <div className="review-grid-box"><div className="review-grid" role="list" aria-label="Savollar natijasi">
+      {review && <><div className="review-head"><h3>Savollar</h3><span>{count('correct')} to‘g‘ri · {count('wrong')} xato · {count('blank')} javobsiz</span></div>
+        <div className="review-card"><div className="review-grid" role="list" aria-label="Savollar natijasi">
         {review.items.map(item => { const cell = reviewCell(item.result);
-          return <span role="listitem" key={item.label} className={'review-cell '+cell.className} aria-label={item.label+'-savol, '+cell.word}><small>{item.label}</small>{cell.mark}</span>; })}</div>
-        <p className="review-legend">✓ to‘g‘ri · ✗ xato · — javob berilmagan</p></div>}
-      {(review?.analysisAvailable || result.analysisAvailable) && result.attemptId && <button className="secondary" disabled={busy} onClick={()=>void openAnalysis(result.attemptId!)}>Tahlil</button>}
+          return <span role="listitem" key={item.label} className={'review-cell '+cell.className} aria-label={item.label+'-savol, '+cell.word}><b>{item.label}</b><CellIcon kind={cell.className}/></span>; })}</div>
+        <p className="review-legend"><span><i className="correct"/>to‘g‘ri</span><span><i className="wrong"/>xato</span><span><i className="blank"/>javobsiz</span></p></div></>}
+      {(review?.analysisAvailable || result.analysisAvailable) && result.attemptId && <button className="tinted" disabled={busy} onClick={()=>void openAnalysis(result.attemptId!)}>Tahlil</button>}
       <button className="primary" disabled={busy} onClick={()=>void run(refresh)}>Kabinetga qaytish</button></section>;
   }
   const grouped = dashboard?.group?.status === 'active';
