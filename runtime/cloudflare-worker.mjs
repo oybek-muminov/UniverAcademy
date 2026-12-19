@@ -28,6 +28,10 @@ export class TelegramPilotDirectory extends WorkerEntrypoint {
     const { readStagingChannelSwitch } = await import('./staging-private-start.mjs');
     return readStagingChannelSwitch(input, this.env);
   }
+  async readChannelConfig(input) {
+    const { readStagingChannelConfig } = await import('./staging-private-start.mjs');
+    return readStagingChannelConfig(input, this.env);
+  }
   async fetch() { return new Response(null, {status:404}); }
 }
 // The Owner cabinet (its own site) binds only to this entry point. It admits the Owner routes and nothing else.

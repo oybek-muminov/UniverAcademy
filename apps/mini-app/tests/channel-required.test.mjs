@@ -1,30 +1,11 @@
-import test from 'node:test';
 import assert from 'node:assert/strict';
-import { isChannelRequired, CHANNEL_REQUIRED_CODE } from '../src/channel-required.ts';
-import { createAtomicTelegramRuntime } from '../src/telegram-atomic-runtime.ts';
-import { createTelegramReturnLaunch } from '../src/telegram-return-launch.ts';
-import { StudentFailure } from '../src/transport.ts';
+import test from 'node:test';
+import { parseChannels } from '../src/channel-required.ts';
 
-test('faqat "forbidden + CHANNEL_MEMBERSHIP_REQUIRED" kanal ekranini ochadi', () => {
-  assert.equal(CHANNEL_REQUIRED_CODE, 'CHANNEL_MEMBERSHIP_REQUIRED');
-  assert.equal(isChannelRequired(new StudentFailure('forbidden', 'CHANNEL_MEMBERSHIP_REQUIRED')), true);
-  for (const other of [new StudentFailure('forbidden', 'ACCOUNT_DISABLED'), new StudentFailure('conflict', 'CHANNEL_MEMBERSHIP_REQUIRED'),
-    new StudentFailure('temporary', 'SERVICE_UNAVAILABLE'), new Error('CHANNEL_MEMBERSHIP_REQUIRED'), null, undefined, 'x'])
-    assert.equal(isChannelRequired(other), false);
-});
-test('return launch: channel_required alohida holat, "failed" emas', () => {
-  const launch = createTelegramReturnLaunch(() => ({ initData: 'raw' }));
-  launch.beginResume(); launch.channelRequired(); assert.equal(launch.phase(), 'channel_required');
-});
-function atomic(failure) {
-  return createAtomicTelegramRuntime({ readLaunch: () => 'raw', identity: () => null, reverify: async () => null,
-    connect: () => ({ auth: { login: async () => { throw failure; }, person: () => null, clear() {} }, port: {} }) });
-}
-test('atomic oqim: kanal shart -> channel_required, boshqa xato -> blocked', async () => {
-  const a = atomic(new StudentFailure('forbidden', 'CHANNEL_MEMBERSHIP_REQUIRED')); await a.resume();
-  assert.equal(a.snapshot().phase, 'channel_required'); assert.equal(a.snapshot().flow, null);
-  const b = atomic(new StudentFailure('forbidden', 'ACCOUNT_DISABLED')); await b.resume(); assert.equal(b.snapshot().phase, 'blocked');
-});
-test('atomic oqim: yangi o‘quvchi (kabinet yo‘q) kanal ekranini ko‘rmaydi', async () => {
-  const a = atomic(new StudentFailure('conflict', 'TELEGRAM_LINK_REQUIRED')); await a.resume(); assert.equal(a.snapshot().phase, 'choose');
+test('the channel screen accepts only t.me links with a title', () => {
+  const a = { url: 'https://t.me/PhysicsHubUZ', title: 'Physics Hub UZ' }, b = { url: 'https://t.me/MathHubUZ', title: 'Math Hub UZ' };
+  assert.deepEqual(parseChannels({ channels: [a, b] }), [a, b]);
+  assert.deepEqual(parseChannels({ channels: [a, { url: 'https://evil.example/x', title: 'x' }, { url: b.url, title: '' }] }), [a]);
+  for (const bad of [null, {}, { channels: [] }, { channels: 'x' }, { channels: [{ url: 'javascript:alert(1)', title: 'x' }] }])
+    assert.equal(parseChannels(bad), null);
 });

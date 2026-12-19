@@ -238,3 +238,22 @@ dialog h2 { margin-top: 0; }
 .matching-picks { clear: both; display: flex; gap: 8px; overflow-x: auto; padding: 2px 2px 14px; }
 .matching-picks button { flex: none; width: 44px; min-height: 44px; padding: 0; border-radius: 12px; background: #fff; color: #33463b; border: 1.5px solid #d3ddd6; font-weight: 700; }
 .matching-picks button.on { background: #1f7449; border-color: #1f7449; color: #fff; }
+
+/* Natija: savollar jadvali (✓ / ✗ / —) va Tahlil. */
+.card-actions { display: flex; gap: 10px; }
+.card-actions button { flex: 1; }
+.review-grid-box { display: grid; gap: 10px; }
+.review-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(48px, 1fr)); gap: 8px; }
+.review-cell { display: grid; place-items: center; min-height: 48px; border-radius: 12px; font-weight: 700; font-size: 1.1rem; line-height: 1; background: #f1f4f2; color: #5b6b62; }
+.review-cell small { font-size: .7rem; font-weight: 600; opacity: .85; }
+.review-cell.correct { background: #dff3e6; color: #17683f; }
+.review-cell.wrong { background: #fde4e1; color: #b3261e; }
+.review-legend { margin: 0; font-size: .8rem; color: #4a5d52; }
+.review-analysis { display: grid; gap: 14px; }
+.review-analysis h2 { margin: 0; font-size: 1.2rem; }
+.analysis-item { display: grid; gap: 8px; padding: 14px; background: #fff; border: 1px solid #e2e8e3; border-radius: 18px; overflow-wrap: anywhere; }
+.analysis-item h3 { display: flex; align-items: center; gap: 8px; margin: 0; font-size: 1rem; }
+.analysis-item h3 .review-cell { min-height: 32px; min-width: 32px; }
+.analysis-answer { margin: 0; }
+.analysis-block { min-width: 0; }
+.analysis-explanation { padding: 10px 12px; border-radius: 12px; background: #f4f7f5; }

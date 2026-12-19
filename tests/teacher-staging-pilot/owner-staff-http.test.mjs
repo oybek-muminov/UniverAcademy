@@ -57,8 +57,11 @@ test('over HTTP the Owner stops a student, releases and removes teachers, change
   const api = createCabinetApi({ enabled: true, pool, teacherOrigin: party, studentOrigin, apiOrigin, ownerOrigin: ownerParty,
     verifier: clerk.verifier, liveness: clerk.liveness, allowLegacyTelegram: false,
     telegramUsername: async id => (asked.push(id), id === 712300081 ? 'ali_k' : null),
-    channelGate: { channel: '@PhysicsHubUZ', url: 'https://t.me/PhysicsHubUZ', workerEnabled: true } }, async () => { throw new Error('no media'); });
-  const asked = [];
+    channelGate: { workerEnabled: true },
+    checkChannel: async name => (checked.push(name), telegram[name.toLowerCase()] ?? { ok: false, reason: 'not_found' }) }, async () => { throw new Error('no media'); });
+  const asked = [], checked = [];
+  const telegram = { '@physicshubuz': { ok: true, username: '@PhysicsHubUZ', title: 'Physics Hub' }, '@kimyo_uz': { ok: true, username: '@Kimyo_UZ', title: 'Kimyo' },
+    '@oddiy_chat': { ok: false, reason: 'not_channel' }, '@botsiz_kanal': { ok: false, reason: 'bot_not_admin' }, '@uzilgan': { ok: false, reason: 'unavailable' } };
   const ega = routes(api, 'owner', await clerk.sign(owner.subject, { azp: ownerParty }));
   const ta = routes(api, 'teacher', await clerk.sign(a.subject)), tb = routes(api, 'teacher', await clerk.sign(b.subject));
   const enabled = async id => (await db.query('SELECT enabled FROM ua_private.people WHERE id=$1', [id])).rows[0].enabled;
@@ -155,21 +158,67 @@ test('over HTTP the Owner stops a student, releases and removes teachers, change
   const untimed = title => { const { duration_seconds: _, ...file } = plainTest(title); return file; };
   const minutesOf = async id => (await db.query('SELECT (wire->>\'duration_seconds\')::int s FROM ua_private.test_versions WHERE id=$1', [id])).rows[0]?.s;
   const unset = await good(ega.call('snapshot'));
-  assert.deepEqual([unset.settings, unset.channel], [null, { channel: '@PhysicsHubUZ', url: 'https://t.me/PhysicsHubUZ', workerEnabled: true }]);
+  assert.deepEqual([unset.settings, unset.channel], [null, { workerEnabled: true }]);
   await code(ega.command('setPlatformSetting', { key: 'channelGate', value: false }), 503, 'SETTINGS_UNAVAILABLE');
   assert.equal(await minutesOf((await good(ta.command('importTest', untimed('Vaqtsiz 1')))).id), 1800, 'the importer’s own 30 minutes');
   await asOperator('platform-settings/001_up.sql');
-  assert.deepEqual((await good(ega.call('snapshot'))).settings, { channelGate: null, defaultTestMinutes: null });
+  const workerList = []; // No stored list: no channels (the old Worker channel is gone).
+  assert.deepEqual([(await good(ega.call('snapshot'))).settings, (await good(ega.call('snapshot'))).channelsManage], [{ channelGate: null, defaultTestMinutes: null, requiredChannels: workerList }, false]);
   for (const body of [{ key: 'channelGate', value: 'no' }, { key: 'defaultTestMinutes', value: 0 }, { key: 'defaultTestMinutes', value: 1441 }, { key: 'bonus', value: true }])
     await rejected(ega.command('setPlatformSetting', body), 422);
   await rejected(routes(api, 'owner', await clerk.sign(a.subject, { azp: ownerParty })).command('setPlatformSetting', { key: 'channelGate', value: false }), 403);
   await good(ega.command('setPlatformSetting', { key: 'channelGate', value: false }));
   await good(ega.command('setPlatformSetting', { key: 'defaultTestMinutes', value: 45 }));
   const configured = await good(ega.call('snapshot'));
-  assert.deepEqual(configured.settings, { channelGate: false, defaultTestMinutes: 45 });
+  assert.deepEqual(configured.settings, { channelGate: false, defaultTestMinutes: 45, requiredChannels: workerList });
   assert.ok(configured.history.some(h => h.action === 'setPlatformSetting' && h.targetId === owner.id));
   assert.equal(await minutesOf((await good(ta.command('importTest', untimed('Vaqtsiz 2')))).id), 2700);
   assert.equal(await minutesOf((await good(ta.command('importTest', plainTest('Vaqtli')))).id), 300, 'a file’s own duration wins');
+
+  // Required channels: needs platform-settings 002; a check writes nothing; the first add starts from an empty list.
+  const channelBody = username => ({ username });
+  for (const action of ['checkRequiredChannel', 'addRequiredChannel', 'removeRequiredChannel'])
+    await code(ega.command(action, channelBody('@Kimyo_UZ')), 503, 'SETTINGS_UNAVAILABLE');
+  await asOperator('platform-settings/002_up.sql');
+  assert.equal((await good(ega.call('snapshot'))).channelsManage, true);
+  const traces = async () => (await db.query("SELECT (SELECT count(*) FROM ua_private.staff_receipts) r,(SELECT count(*) FROM ua_private.staff_audit) a,(SELECT count(*) FROM ua_cabinet.platform_settings WHERE key='required_channels') c")).rows[0];
+  const before = await traces();
+  for (const action of ['checkRequiredChannel', 'addRequiredChannel', 'removeRequiredChannel'])
+    await rejected(routes(api, 'owner', await clerk.sign(a.subject, { azp: ownerParty })).command(action, channelBody('@Kimyo_UZ')), 403);
+  await rejected(routes(api, 'teacher', await clerk.sign(a.subject)).command('checkRequiredChannel', channelBody('@Kimyo_UZ')), 404);
+  assert.deepEqual(checked, []);
+  for (const bad of ['x', 'https://example.com/kimyo_uz', '', 5, null]) await code(ega.command('checkRequiredChannel', channelBody(bad)), 422, 'CHANNEL_INVALID');
+  for (const [name, status, expected] of [['@yoq_kanal', 422, 'CHANNEL_NOT_FOUND'], ['oddiy_chat', 422, 'CHANNEL_NOT_A_CHANNEL'],
+    ['t.me/botsiz_kanal', 422, 'CHANNEL_BOT_NOT_ADMIN'], ['https://t.me/uzilgan', 503, 'CHANNEL_CHECK_UNAVAILABLE']])
+    await code(ega.command('checkRequiredChannel', channelBody(name)), status, expected);
+  assert.deepEqual(await good(ega.command('checkRequiredChannel', channelBody('kimyo_uz'))), { username: '@Kimyo_UZ', title: 'Kimyo' });
+  assert.deepEqual(await traces(), before, 'a check writes no setting, receipt or history');
+  // First add: the list starts empty; the new channel gets Telegram's own title.
+  assert.deepEqual(await good(ega.command('addRequiredChannel', channelBody('@kimyo_uz'))), { username: '@Kimyo_UZ', title: 'Kimyo' });
+  const stored = async () => (await db.query("SELECT value FROM ua_cabinet.platform_settings WHERE key='required_channels'")).rows[0]?.value;
+  assert.deepEqual(await stored(), [{ username: '@Kimyo_UZ', title: 'Kimyo' }]);
+  assert.deepEqual((await good(ega.call('snapshot'))).settings.requiredChannels, await stored());
+  await code(ega.command('checkRequiredChannel', channelBody('@kimyo_uz')), 409, 'CHANNEL_ALREADY_LISTED');
+  await code(ega.command('addRequiredChannel', channelBody('@KIMYO_UZ')), 409, 'CHANNEL_ALREADY_LISTED');
+  await code(ega.command('addRequiredChannel', channelBody('@botsiz_kanal')), 422, 'CHANNEL_BOT_NOT_ADMIN');
+  assert.ok((await good(ega.call('snapshot'))).history.some(h => h.action === 'addRequiredChannel' && h.targetId === owner.id));
+  // The limit: ten channels.
+  for (let i = 0; i < 9; i++) {
+    const name = '@kanal_' + 'abcdefghi'[i];
+    telegram[name] = { ok: true, username: name, title: 'Kanal ' + i };
+    await good(ega.command('addRequiredChannel', channelBody(name)));
+  }
+  assert.equal((await stored()).length, 10);
+  telegram['@ortiqcha'] = { ok: true, username: '@ortiqcha', title: 'Ortiqcha' };
+  await code(ega.command('checkRequiredChannel', channelBody('@ortiqcha')), 422, 'CHANNEL_LIMIT');
+  await code(ega.command('addRequiredChannel', channelBody('@ortiqcha')), 422, 'CHANNEL_LIMIT');
+  // Removing: an unknown one is refused; the last one turns the switch off in the same step.
+  await code(ega.command('removeRequiredChannel', channelBody('@ortiqcha')), 404, 'CHANNEL_NOT_LISTED');
+  for (let i = 0; i < 9; i++) await good(ega.command('removeRequiredChannel', channelBody('@kanal_' + 'abcdefghi'[i])));
+  await good(ega.command('setPlatformSetting', { key: 'channelGate', value: true }));
+  assert.deepEqual(await good(ega.command('removeRequiredChannel', channelBody('@Kimyo_UZ'))), { username: '@Kimyo_UZ', gateOff: true });
+  const emptied = (await good(ega.call('snapshot'))).settings;
+  assert.deepEqual([emptied.requiredChannels, emptied.channelGate], [[], false]);
 
   // Profiles: the Telegram username (asked live) and, once installed, the first and last sign-in times.
   assert.deepEqual(await good(ega.call('telegram?personId=' + ali.id)), { telegramId: '712300081', username: 'ali_k' });

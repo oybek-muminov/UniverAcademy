@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { isTransient, failureOutcome, remainingSeconds, resyncDelay, clockText, MAX_RESYNC_ATTEMPTS } from '../src/staging-panel-policy.mjs';
+import { isTransient, failureOutcome, remainingSeconds, resyncDelay, clockText, reviewCell, MAX_RESYNC_ATTEMPTS } from '../src/staging-panel-policy.mjs';
 
 // 2) Internet uzilsa javob berish qulflanmaydi; boshqa xatoda avval holat qayta o'qiladi.
 test('tarmoq xatosida javob berish ochiq qoladi, lekin saqlangan holat o‘zi qayta o‘qiladi', () => {
@@ -57,4 +57,11 @@ test('vaqt tugagach manfiy bo‘lmaydi, noto‘g‘ri ma‘lumotda null', () => 
 });
 test('soat matni MM:SS, 60 daqiqadan oshsa ham', () => {
   assert.equal(clockText(5400), '90:00'); assert.equal(clockText(65), '01:05'); assert.equal(clockText(0), '00:00'); assert.equal(clockText(-4), '00:00');
+});
+
+test('natija jadvali: to‘g‘ri ✓, xato ✗, javobsiz —', () => {
+  assert.deepEqual(reviewCell('correct'), { mark: '✓', word: 'to‘g‘ri', className: 'correct' });
+  assert.deepEqual(reviewCell('wrong'), { mark: '✗', word: 'xato', className: 'wrong' });
+  assert.equal(reviewCell('blank').mark, '—');
+  assert.equal(reviewCell('anything-else').className, 'blank');
 });

@@ -74,6 +74,14 @@ test('teacher authors, previews, publishes, invites and reads an ordinary score 
     }
     throw Error(label + ' | ' + el('notice').textContent + ' | ' + el('problem').textContent + ' | ' + JSON.stringify(faults));
   }
+  // A file is saved as a draft first, then edited from the saved list (there is no "open file in editor" button).
+  async function saveFileAndEdit(label) {
+    const known = el('saved-test').value;
+    submit(el('test-form'), el('save-draft'));
+    await until(() => el('saved-test').value && el('saved-test').value !== known && !el('tests-drafts').hidden, label + ' saved from file');
+    el('edit-saved').click();
+    await until(() => !el('editor-controls').disabled && el('save-editor').textContent === 'O‘zgarishlarni saqlash', label + ' opened as draft');
+  }
   async function post(path, data) {
     const response = await browserFetch('/local-pilot/' + path, {
       method: 'POST', headers: { 'Content-Type': 'application/json', 'Idempotency-Key': crypto.randomUUID() },
@@ -89,16 +97,12 @@ test('teacher authors, previews, publishes, invites and reads an ordinary score 
   assert.equal(el('test-file-name').textContent, 'Fayl tanlanmagan');
   selectFile(el('test-file'), new File([txt], 'my.txt', { type: 'text/plain' }));
   assert.equal(el('test-file-name').textContent, 'my.txt');
-  await until(() => !el('edit-file').disabled, 'TXT preview');
-  el('view-file').click();
-  await until(() => el('preview-content').querySelector('input'), 'file in student modal');
-  assert(el('student-dialog').open);
-  assert(!el('preview-content').textContent.includes('To‘g‘ri javob'));
-  assert.equal(document.activeElement, el('close-preview'));
-  el('student-dialog').dispatchEvent(new window.KeyboardEvent('keydown', { key:'Escape', cancelable:true }));
-  assert(!el('student-dialog').open);
-  assert.equal(document.activeElement, el('view-file'));
-  el('edit-file').click();
+  await until(() => !el('save-draft').disabled, 'TXT preview');
+  // Before saving, the file area shows only the summary line; questions are checked in the saved draft.
+  assert.match(el('preview').textContent, /ta savol/);
+  assert.equal(el('preview').querySelector('ol, details'), null);
+  assert.equal(el('view-file'), null);
+  await saveFileAndEdit('TXT');
   assert(el('editor-title').value);
   const prompt = () => group('Savol mazmuni');
   const option = () => group('1-javob');
@@ -107,7 +111,7 @@ test('teacher authors, previews, publishes, invites and reads an ordinary score 
   input(source(), String.raw`\UniverUnknownCommand`);
   submit(el('editor-form'), el('save-editor'));
   await until(() => el('problem').textContent.includes('1-savol'), 'bad LaTeX locates the question');
-  assert.equal(el('saved-test').options.length, 0);
+  assert.equal(el('saved-test').options.length, 1);
   input(source(), String.raw`v=\frac{s}{t}`);
   const display = prompt().querySelector('.formula-editor select');
   display.value = 'inline';
@@ -130,7 +134,7 @@ test('teacher authors, previews, publishes, invites and reads an ordinary score 
   assert.equal(document.activeElement, el('student-preview'));
   input(el('editor-duration'), '1,5');
   el('tab-drafts').click();
-  assert(!el('tests-empty').hidden && el('tests-new').hidden);
+  assert(el('tests-empty').hidden && el('tests-new').hidden);
   el('tab-new').click();
   assert.equal(el('editor-duration').value, '1,5');
   assert.equal(prompt().querySelector('textarea').value, '<b>Bu matn</b>');
@@ -170,6 +174,7 @@ test('teacher authors, previews, publishes, invites and reads an ordinary score 
   el('student-dialog').click();
   assert(!el('student-dialog').open);
   assert.equal(document.activeElement,el('view-saved'));
+  window.confirm = () => true; // publishing asks for confirmation since PR #40
   el('publish-button').click();
   await until(() => el('test-meta').textContent.includes('Nashr qilingan'), 'publish');
 
@@ -228,7 +233,7 @@ test('teacher authors, previews, publishes, invites and reads an ordinary score 
   await until(() => !el('natijalar').hidden, 'open results');
   el('refresh-results').click();
   await until(() => el('results-body').rows.length === 1, 'teacher score');
-  assert.deepEqual([...el('results-body').rows[0].cells].slice(2).map(cell => cell.textContent),
+  assert.deepEqual([...el('results-body').rows[0].cells].slice(2, 4).map(cell => cell.textContent),
     [Number(score.earned) + ' / ' + Number(score.maximum), Math.round(Number(score.percentage)) + '%']);
   assert.equal(Number(score.percentage), 100);
   assert.equal(el('home-stats').lastElementChild.textContent, '100%O‘rtacha natija');
@@ -241,23 +246,20 @@ test('teacher authors, previews, publishes, invites and reads an ordinary score 
     individual_points:'3.500', prompt_blocks:[{type:'formula',latex:'a^2',display:'inline'}], options, correct_option_id:options[1].id, explanation_blocks:[]}]};
   const mixed = {...canonical, duration_hours:1.5};
   selectFile(el('test-file'), new File([JSON.stringify(mixed)], 'mixed.json', {type:'application/json'}));
-  await until(() => el('problem').textContent && el('edit-file').disabled, 'two duration units rejected');
+  await until(() => el('problem').textContent && el('save-draft').disabled, 'two duration units rejected');
   const sample = await (await browserFetch('/teacher/sample.json')).text();
   selectFile(el('test-file'), new File([sample], 'hours.json', {type:'application/json'}));
-  await until(() => !el('edit-file').disabled, 'JSON hours accepted');
-  el('edit-file').click();
-  assert.equal(el('editor-duration').value, String(JSON.parse(sample).duration_hours));
+  await until(() => !el('save-draft').disabled, 'JSON hours accepted');
+  assert(el('preview').textContent.includes(Math.round(JSON.parse(sample).duration_hours * 60) + ' daqiqa'));
   window.confirm = () => true;
   el('new-editor').click();
   selectFile(el('test-file'), new File([JSON.stringify(canonical)], 'source.json', {type:'application/json'}));
-  await until(() => !el('edit-file').disabled && el('preview').textContent.includes('Fayldan'), 'canonical JSON preview');
-  el('edit-file').click();
+  await until(() => !el('save-draft').disabled && el('preview').textContent.includes('Fayldan'), 'canonical JSON preview');
+  await saveFileAndEdit('weighted JSON');
   assert.equal(source().value, 'a^2');
   assert.equal(prompt().querySelector('.formula-editor select').value, 'inline');
   assert(group('2-javob').querySelector('input[type=radio]').checked);
   assert.equal(el('question-points').value, '3.500');
-  submit(el('editor-form'), el('save-editor'));
-  await until(() => el('save-editor').textContent === 'O‘zgarishlarni saqlash' && !el('editor-controls').disabled, 'open saved weighted draft');
   const weightedId = el('saved-test').value;
   el('add-question').click();
   assert.equal(el('question-points').value,'');

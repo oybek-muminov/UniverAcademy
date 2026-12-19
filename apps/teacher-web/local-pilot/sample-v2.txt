@@ -57,8 +57,10 @@
 #    Kabinetda: Testlar → Yangi test → Fayldan yuklash → Fayl tanlash.
 #    Xato bo‘lsa, kabinet qaysi qatorda nima xato ekanini aytadi —
 #    faylni tuzatib, qayta tanlang.
-#    "Savollar va javoblarni ko‘rish" orqali har bir javobni tekshiring,
-#    keyin "Fayldan qoralama saqlash" ni bosing.
+#    Fayl to‘g‘ri bo‘lsa, test nomi, fan, vaqt va savollar soni chiqadi.
+#    "Fayldan qoralama saqlash" ni bosing. Keyin "Qoralamalar" bo‘limida
+#    savollarni "O‘quvchi ko‘rinishi", to‘g‘ri javoblarni
+#    "Qoralamani tahrirlash" orqali tekshiring.
 #    Savol yoki variantni "#" bilan boshlamang — u izoh deb o‘tkazib yuboriladi.
 #
 # =====================================================================

@@ -3,6 +3,8 @@
 // running-test and open-assignment rules, and records the receipt and history under the Owner.
 import {fail} from '../supabase/functions/univeracademy-api/fault.ts';
 import {installed as groupTeachersInstalled,ownerCreateReady} from './group-teachers.mjs';
+import {normalizeChannelInput} from './channel-membership.mjs';
+import {readPlatformSettings} from './platform-settings.mjs';
 
 const rows=async(tx,text,values=[])=>(await tx.client.query({text,values})).rows;
 const uuid=v=>typeof v==='string'&&/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/.test(v);
@@ -31,7 +33,38 @@ async function guarded(tx,sql,values){
     throw error;
   }
 }
-export const ownerStaffActions=new Set(['setStudentAccess','releaseTeacher','removeTeacher','changeTeacherSubject','setGroupSupervisor','clearGroupSupervisor','attachGroupTeacher','detachGroupTeacher','createGroup','setPlatformSetting']);
+// Required Telegram channels (platform-settings 002). The list lives in one setting; with no row there are no channels.
+const channelFaults={not_found:['CHANNEL_NOT_FOUND',422],not_channel:['CHANNEL_NOT_A_CHANNEL',422],bot_not_admin:['CHANNEL_BOT_NOT_ADMIN',422],unavailable:['CHANNEL_CHECK_UNAVAILABLE',503]};
+const sameName=(a,b)=>a.toLowerCase()===b.toLowerCase();
+async function channelsReady(tx){
+  if(!(await rows(tx,"SELECT to_regprocedure('ua_cabinet.valid_required_channels(jsonb)') IS NOT NULL AS ok"))[0].ok)fail('SETTINGS_UNAVAILABLE',503);
+}
+// tx.checkChannel is set by the API layer (Telegram check port). No stored list means no channels.
+async function channelList(tx){
+  return (await readPlatformSettings((text,values)=>rows(tx,text,values)))?.requiredChannels??[];
+}
+const writeSetting=async(tx,owner,key,value)=>{
+  try{await rows(tx,'SELECT ua_cabinet.owner_set_platform_setting($1,$2,$3::jsonb)',[owner.personId,key,JSON.stringify(value)]);}
+  catch(error){
+    if(error?.code==='42883')fail('SETTINGS_UNAVAILABLE',503);
+    const fault=faults[String(error?.message??'').trim()];if(fault)fail(fault[0],fault[1]);
+    throw error;
+  }
+};
+// Read-only (no write, receipt or audit): the Owner's "Tekshirish" step. Add runs it again, so the client is never trusted.
+export async function checkRequiredChannel(tx,input){
+  const username=normalizeChannelInput(input?.username);
+  if(!username)fail('CHANNEL_INVALID',422);
+  await channelsReady(tx);
+  const list=await channelList(tx);
+  if(list.some(c=>sameName(c.username,username)))fail('CHANNEL_ALREADY_LISTED',409);
+  if(list.length>=10)fail('CHANNEL_LIMIT',422);
+  const found=typeof tx.checkChannel==='function'?await tx.checkChannel(username):{ok:false,reason:'unavailable'};
+  if(!found.ok)fail(...(channelFaults[found.reason]??channelFaults.unavailable));
+  if(list.some(c=>sameName(c.username,found.username)))fail('CHANNEL_ALREADY_LISTED',409);
+  return {username:found.username,title:found.title};
+}
+export const ownerStaffActions=new Set(['setStudentAccess','releaseTeacher','removeTeacher','changeTeacherSubject','setGroupSupervisor','clearGroupSupervisor','attachGroupTeacher','detachGroupTeacher','createGroup','setPlatformSetting','addRequiredChannel','removeRequiredChannel']);
 // An assignment of exactly this teacher's subject in this group is still open (or planned).
 async function subjectAssignmentOpen(tx,groupId,teacherId){
   return (await rows(tx,`SELECT 1 FROM ua_private.assignments a JOIN ua_private.demos d ON d.id=a.demo_id
@@ -118,14 +151,25 @@ export async function ownerStaffCommand(tx,owner,action,input,receiptKey,payload
     // platform-settings: the channel switch or the default test minutes; the history names the Owner.
     const key={channelGate:'channel_gate',defaultTestMinutes:'default_test_minutes'}[input.key];
     if(!key||(key==='channel_gate'?typeof input.value!=='boolean':!(Number.isSafeInteger(input.value)&&input.value>=1&&input.value<=1440)))fail('VALIDATION_ERROR',422);
-    try{await rows(tx,'SELECT ua_cabinet.owner_set_platform_setting($1,$2,$3::jsonb)',[owner.personId,key,JSON.stringify(input.value)]);}
-    catch(error){
-      if(error?.code==='42883')fail('SETTINGS_UNAVAILABLE',503);
-      const fault=faults[String(error?.message??'').trim()];if(fault)fail(fault[0],fault[1]);
-      throw error;
-    }
+    await writeSetting(tx,owner,key,input.value);
     target=owner.personId;
     response={key:input.key,value:input.value};
+  }else if(action==='addRequiredChannel'){
+    const found=await checkRequiredChannel(tx,input);
+    await writeSetting(tx,owner,'required_channels',[...await channelList(tx),found]);
+    target=owner.personId;
+    response=found;
+  }else if(action==='removeRequiredChannel'){
+    const username=normalizeChannelInput(input?.username);
+    if(!username)fail('CHANNEL_INVALID',422);
+    await channelsReady(tx);
+    const list=await channelList(tx),left=list.filter(c=>!sameName(c.username,username));
+    if(left.length===list.length)fail('CHANNEL_NOT_LISTED',404);
+    await writeSetting(tx,owner,'required_channels',left);
+    // The last channel gone: nothing to check, so the switch goes off in the same transaction.
+    if(!left.length)await writeSetting(tx,owner,'channel_gate',false);
+    target=owner.personId;
+    response={username:list.find(c=>sameName(c.username,username)).username,gateOff:!left.length};
   }else{
     target=needUuid(input.teacherId);
     if(await groupTeachersInstalled(tx)&&(await rows(tx,'SELECT 1 FROM ua_cabinet.group_teachers WHERE teacher_id=$1 LIMIT 1',[target])).length)

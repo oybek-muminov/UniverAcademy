@@ -278,6 +278,11 @@ test('real loopback PostgreSQL publishes, assigns, attempts, grades and expires 
   finally{await admin.query('DROP TRIGGER synthetic_assignment_abort ON ua_private.staff_audit; DROP FUNCTION ua_cabinet.synthetic_assignment_abort()');}
   assert.deepEqual(await tables(),beforeAssignment);
   const assigned=await assign();
+  // The first question gets a teacher explanation before any student opens the test (read-only fixture edit).
+  await admin.query('ALTER TABLE ua_private.test_versions DISABLE TRIGGER USER');
+  try{await admin.query("UPDATE ua_private.test_versions SET published_snapshot=jsonb_set(published_snapshot,'{content,rows,0,record,explanation_blocks}',$2::jsonb) WHERE id=$1",
+    [testId,JSON.stringify([{type:'text',markdown:'Because of A'}])]);}
+  finally{await admin.query('ALTER TABLE ua_private.test_versions ENABLE TRIGGER USER');}
   assert.equal(assigned.testId,testId);
   assert.equal(assigned.publicationRevision,response.revision);
   assert.deepEqual(await assign(),assigned);
@@ -360,6 +365,36 @@ test('real loopback PostgreSQL publishes, assigns, attempts, grades and expires 
   assert.equal((await dual.image(graph)).status,404);
   const late=await dual.command('saveAnswer',{...commands[2],attemptId:timed.id});
   assert.equal((await late.json()).error.code,'ATTEMPT_EXPIRED');
+
+  // Result review: marks follow the stored score; correct answers wait for the window to close.
+  const marks=await good(dual.command('reviewAttempt',{attemptId:timed.id}));
+  assert.equal(marks.percentage,'2.86');assert.equal(marks.items.length,35);
+  assert.deepEqual(marks.items.slice(0,2),[{label:'1',result:'blank'},{label:'2',result:'blank'}]);
+  assert.deepEqual(marks.items.slice(32),[{label:'33',result:'correct'},{label:'34',result:'blank'},{label:'35',result:'blank'}]);
+  assert.equal(marks.analysisAvailable,false);
+  assert.doesNotMatch(JSON.stringify(marks),/Because of A|correct_answer/);
+  assert.equal((await dual.command('attemptAnalysis',{attemptId:timed.id})).status,409);
+  assert.equal((await external.command('reviewAttempt',{attemptId:timed.id})).status,404);
+  assert.equal((await student.command('reviewAttempt',{attemptId:timed.id})).status,404);
+  const thirty=await good(student.command('reviewAttempt',{attemptId:attempt.id}));
+  assert.deepEqual(thirty.items.slice(0,1),[{label:'1',result:'correct'}]);
+  assert.equal(thirty.items.filter(i=>i.result==='correct').length,3);
+  await admin.query('ALTER TABLE ua_private.assignments DISABLE TRIGGER USER');
+  try{await admin.query("UPDATE ua_private.assignments SET record=jsonb_set(record,'{admission,closesAt}',to_jsonb($2::bigint)) WHERE id=$1",[assigned.id,Date.parse(timed.deadlineAt)]);}
+  finally{await admin.query('ALTER TABLE ua_private.assignments ENABLE TRIGGER USER');}
+  assert.equal((await good(dual.command('reviewAttempt',{attemptId:timed.id}))).analysisAvailable,true);
+  assert.equal((await good(dual.call('dashboard','GET',undefined,capable))).results.find(r=>r.attemptId===timed.id).analysisAvailable,true);
+  const analysis=await good(dual.command('attemptAnalysis',{attemptId:timed.id}));
+  assert.equal(analysis.items.length,35);
+  assert.equal(analysis.items[0].result,'blank');
+  assert.equal(analysis.items[0].your_answer.label,null);
+  assert.equal(analysis.items[0].correct_answer.label,'A');
+  assert.equal(analysis.items[0].explanation_blocks[0].markdown,'Because of A');
+  assert.equal(analysis.items[32].result,'correct');
+  assert.equal(analysis.items[32].group_prompt_blocks.some(b=>b.type==='image'),true);
+  assert.equal(analysis.items[32].your_answer.label,'A');
+  assert.equal((await dual.image(graph)).status,200);
+  assert.equal((await outsider.image(graph)).status,404);
   assert.equal((await admin.query('SELECT count(*)::int n FROM ua_private.ordinary_results')).rows[0].n,2);
   assert.deepEqual(await readRows(),rows);
   const proposal=await readFile(new URL('../../supabase/proposals/teacher-unified-attempts.review.sql',import.meta.url),'utf8');
@@ -394,15 +429,22 @@ test('real loopback PostgreSQL publishes, assigns, attempts, grades and expires 
   const save2=(answer)=>good(upgraded.command('saveAnswer',{format,attemptId:open.id,expectedRevision:0,...answer}));
   await save2({questionId:ordinary.id,itemId:null,optionId:ordinary.correct_option_id});
   await save2({questionId:flexible.id,itemId:flexible.items[0].id,optionId:choices[0].id});
+  await save2({questionId:flexible.id,itemId:flexible.items[1].id,optionId:choices[1].id});
   const [firstPart,secondPart]=writtenRow.parts;
   const values=firstPart.fields.map((f,i)=>({field_id:f.id,value:i===0?'10.5':'21.0'}));
   const answer=await save2({questionId:writtenRow.id,itemId:firstPart.id,writtenValues:values});
   assert.deepEqual(answer.written_values,values);
   await save2({questionId:writtenRow.id,itemId:secondPart.id,writtenValues:[{field_id:secondPart.fields[0].id,value:'RIGHT'}]});
   const resumed=await good(upgraded.command('resumeAttempt',{format,attemptId:open.id}));
-  assert.equal(resumed.answers.length,4);
+  assert.equal(resumed.answers.length,5);
   const final=await good(upgraded.command('submitAttempt',{format,attemptId:open.id}));
   assert.deepEqual(final.result,{earned:'4.0',maximum:'40.0',percentage:'10.00'});
+  // Mixed marks: ordinary, matching items and written parts are numbered as on the test screen.
+  const mixedMarks=await good(upgraded.command('reviewAttempt',{attemptId:open.id}));
+  assert.equal(mixedMarks.percentage,'10.00');assert.equal(mixedMarks.items.length,40);
+  assert.deepEqual(mixedMarks.items.slice(32,40).map(i=>i.label+':'+i.result),
+    ['33:correct','34:wrong','35:blank','36:blank','37:blank','38:blank','39(a):correct','39(b):correct']);
+  assert.equal(mixedMarks.items.filter(i=>i.result==='correct').length,4);
   assert.deepEqual((await storage()).slice(0,32),oldRows);
 
   // Owner decision 2026-12-17: a mixed test that was given to a group is archived on delete; every attempt and result stays.

@@ -319,9 +319,56 @@ test('classroom workflow with restricted logins and the captured PostgreSQL cata
     await rejected(invitee.image(media.id));
   });
 
+  await t.test('result review shows marks at once; analysis, correct answers and test pictures wait for the window to close',async()=>{
+    const code=async(reply,status)=>{const r=await reply;assert.equal(r.status,status);return (await r.json()).error.code;};
+    const review=await good(invitee.command('reviewAttempt',{attemptId:attempt.id}));
+    assert.deepEqual(review,{earned:'1.0',maximum:'1.0',percentage:'100.00',items:[{label:'1',result:'correct'}],analysisAvailable:false});
+    assert.doesNotMatch(JSON.stringify(review),/Maxsus|correct_answer|optionId/);
+    assert.equal(await code(invitee.command('attemptAnalysis',{attemptId:attempt.id}),409),'ANALYSIS_NOT_AVAILABLE');
+    const listed=async()=>(await good(invitee.dashboard())).results.find(r=>r.attemptId===attempt.id).analysisAvailable;
+    assert.equal(await listed(),undefined);
+    await rejected(student.command('reviewAttempt',{attemptId:attempt.id}),404);
+    await rejected(student.command('attemptAnalysis',{attemptId:attempt.id}),404);
+    await rejected(invitee.command('reviewAttempt',{attemptId:randomUUID()}),404);
+    await rejected(invitee.command('reviewAttempt',{attemptId:attempt.id,extra:1}),422);
+    const window=(await db.query("SELECT record#>>'{admission,closesAt}' AS closes FROM ua_private.assignments WHERE id=$1",[assignment.id])).rows[0].closes;
+    const setClose=async value=>{
+      await db.query('ALTER TABLE ua_private.assignments DISABLE TRIGGER USER');
+      try{await db.query("UPDATE ua_private.assignments SET record=jsonb_set(record,'{admission,closesAt}',to_jsonb($2::bigint)) WHERE id=$1",[assignment.id,value]);}
+      finally{await db.query('ALTER TABLE ua_private.assignments ENABLE TRIGGER USER');}
+    };
+    await setClose(Date.now()-1000);
+    try{
+      const closed=await good(invitee.command('reviewAttempt',{attemptId:attempt.id}));
+      assert.equal(closed.analysisAvailable,true);
+      assert.equal(await listed(),true);
+      assert.deepEqual(closed.items,review.items);
+      const analysis=await good(invitee.command('attemptAnalysis',{attemptId:attempt.id}));
+      const item=analysis.items[0];
+      assert.equal(item.result,'correct');
+      assert.equal(item.your_answer.label,item.correct_answer.label);
+      assert.equal(item.correct_answer.blocks.some(b=>b.latex===String.raw`\frac{20}{4}`),true);
+      assert.equal(item.explanation_blocks[0].markdown,'Maxsus o‘qituvchi izohi');
+      assert.equal(item.prompt_blocks.some(b=>b.type==='image'),true);
+      assert.equal((await invitee.image(media.id)).status,200);
+      await rejected(student.image(media.id));
+      await rejected(student.command('attemptAnalysis',{attemptId:attempt.id}),404);
+      // Without any teacher explanation there is nothing to analyse.
+      const blocks=value=>db.query("UPDATE ua_private.test_versions SET published_snapshot=jsonb_set(published_snapshot,'{questions,0,explanation_blocks}',$2::jsonb) WHERE id=$1",[draft.id,JSON.stringify(value)]);
+      await db.query('ALTER TABLE ua_private.test_versions DISABLE TRIGGER USER');
+      try{
+        await blocks([]);
+        assert.equal((await good(invitee.command('reviewAttempt',{attemptId:attempt.id}))).analysisAvailable,false);
+        assert.equal(await listed(),undefined);
+        assert.equal(await code(invitee.command('attemptAnalysis',{attemptId:attempt.id}),409),'ANALYSIS_NOT_AVAILABLE');
+      }finally{await db.query('ALTER TABLE ua_private.test_versions ENABLE TRIGGER USER');}
+    }finally{await setClose(window);}
+  });
+
   await t.test('media access follows the current active group and original grant epoch on every fetch',async()=>{
     const opened=await good(student.command('startAttempt',{assignmentId:assignment.id}));
     assert.equal(opened.status,'in_progress');
+    await rejected(student.command('reviewAttempt',{attemptId:opened.id}),409);
     assert.equal((await student.image(media.id)).status,200);
     // A teacher cannot remove a student while that student's test is running.
     const busyRemoval=await teacher.command('removeMember',{groupId:group.id,univeracademy_id:byId.cabinetId});

@@ -9,7 +9,9 @@ const SECRET = 'offline_channel_gate_fixture';
 const TOKEN = '123456:' + 'A'.repeat(30);
 const CABINET = 'https://mini.example.org/', SIGN_IN = 'https://mini.example.org/sign-in';
 const CHANNEL_URL = 'https://t.me/PhysicsHubUZ';
-const gateEnv = { UA_CHANNEL_GATE_ENABLED: 'true', UA_REQUIRED_CHANNEL: '@PhysicsHubUZ', UA_REQUIRED_CHANNEL_URL: CHANNEL_URL };
+// Kanallarning yagona manbai — bazadagi ro'yxat (API orqali). Cloudflare'dagi UA_REQUIRED_CHANNEL* hech narsa qilmaydi.
+const gateEnv = { UA_CHANNEL_GATE_ENABLED: 'true' };
+const dbConfig = async () => ({ enabled: null, channels: [{ username: '@PhysicsHubUZ', title: 'Physics Hub UZ' }] });
 const start = (id = 42) => ({ update_id: 7, message: { message_id: 8, from: { id, is_bot: false }, chat: { id, type: 'private' }, text: '/start' } });
 const press = (id = 42, extra = {}) => ({ update_id: 9, callback_query: { id: 'cb1', from: { id, is_bot: false }, data: 'channel_check',
   message: { message_id: 3, chat: { id, type: 'private' } }, ...extra } });
@@ -35,14 +37,15 @@ beforeEach(() => {
 });
 after(() => { globalThis.fetch = native; });
 
-function env({ status = 'linked', staff = null, gate = gateEnv } = {}) {
+function env({ status = 'linked', staff = null, gate = gateEnv, config = dbConfig } = {}) {
   return { TELEGRAM_WEBHOOK_SECRET: SECRET, TELEGRAM_BOT_TOKEN: TOKEN, ...gate,
     MINI_CABINET_URL: CABINET, MINI_SIGN_IN_URL: SIGN_IN,
     TELEGRAM_START_LOOKUP: { lookupTelegramStart: async () => ({ status }) },
-    ...(staff ? { TELEGRAM_TEACHER_PILOT_ENABLED: 'true', TELEGRAM_PILOT_DIRECTORY: { readStaffCabinet: async () => staff, recordPilotPrivateStart: async () => {} } } : {}) };
+    TELEGRAM_PILOT_DIRECTORY: { readChannelConfig: config, readStaffCabinet: async () => staff, recordPilotPrivateStart: async () => {} },
+    ...(staff ? { TELEGRAM_TEACHER_PILOT_ENABLED: 'true' } : {}) };
 }
 const prompt = { method: 'sendMessage', chat_id: 42,
-  text: 'Kabinetga kirish uchun avval rasmiy kanalimizga a‘zo bo‘ling, so‘ng “Tekshirish” tugmasini bosing.',
+  text: 'Kabinetga kirish uchun avval quyidagi kanallarga a‘zo bo‘ling, so‘ng “Tekshirish” tugmasini bosing.',
   reply_markup: { inline_keyboard: [[{ text: 'Kanalga o‘tish', url: CHANNEL_URL }], [{ text: 'Tekshirish', callback_data: 'channel_check' }]] } };
 const button = body => body.reply_markup.inline_keyboard[0][0];
 
@@ -75,29 +78,75 @@ for (const reply of ['down', 'api-error', 'throw'])
     const body = await (await worker.fetch(post(start()), env())).json();
     assert.equal(button(body).text, 'Kabinet');
   });
-for (const [label, gate] of [['o‘chiq', {}], ['kanal nomi xato', { ...gateEnv, UA_REQUIRED_CHANNEL: 'not a channel' }],
-  ['havola xato', { ...gateEnv, UA_REQUIRED_CHANNEL_URL: 'http://evil.example/x' }], ['yoqilmagan', { ...gateEnv, UA_CHANNEL_GATE_ENABLED: 'false' }]])
+for (const [label, gate] of [['o‘chiq', {}], ['yoqilmagan', { ...gateEnv, UA_CHANNEL_GATE_ENABLED: 'false' }]])
   test(`tekshiruv ${label}: hech kim to‘xtatilmaydi, Telegram'ga so‘rov yo‘q`, async () => {
     telegram.reply = 'left';
     const body = await (await worker.fetch(post(start()), env({ gate }))).json();
     assert.equal(button(body).text, 'Kabinet'); assert.equal(telegram.getChatMember.length, 0);
   });
+test('faqat Cloudflare kanali (ro‘yxat yo‘q): hech kim to‘xtatilmaydi', async () => {
+  telegram.reply = 'left';
+  const gate = { ...gateEnv, UA_REQUIRED_CHANNEL: '@PhysicsHubUZ', UA_REQUIRED_CHANNEL_URL: CHANNEL_URL };
+  for (const config of [null, async () => ({ enabled: true, channels: null }), async () => ({ enabled: true, channels: [] }), async () => { throw Error('down'); }]) {
+    const e = env({ gate, config }); if (!config) delete e.TELEGRAM_PILOT_DIRECTORY.readChannelConfig;
+    assert.equal(button(await (await worker.fetch(post(start()), e)).json()).text, 'Kabinet');
+  }
+  assert.equal(telegram.getChatMember.length, 0);
+});
 
 // ---- Ega kabinetidagi yoq/o'chir (API orqali) Cloudflare qiymatidan ustun ----
-const withSwitch = (base, readChannelSwitch) => ({ ...base, TELEGRAM_PILOT_DIRECTORY: { readChannelSwitch, readStaffCabinet: async () => null } });
+const listOf = enabled => async () => ({ enabled, channels: [{ username: '@PhysicsHubUZ', title: 'Physics Hub UZ' }] });
 test('Ega o‘chirgan: kanal so‘ralmaydi', async () => {
   telegram.reply = 'left';
-  const body = await (await worker.fetch(post(start()), withSwitch(env(), async () => false))).json();
+  const body = await (await worker.fetch(post(start()), env({ config: listOf(false) }))).json();
   assert.equal(button(body).text, 'Kabinet'); assert.equal(telegram.getChatMember.length, 0);
 });
 test('Ega yoqgan, Cloudflare’da o‘chiq: kirish to‘xtaydi', async () => {
   telegram.reply = 'left'; const seen = [];
-  const body = await (await worker.fetch(post(start()), withSwitch(env({ gate: { ...gateEnv, UA_CHANNEL_GATE_ENABLED: 'false' } }), async input => (seen.push(input), true)))).json();
+  const config = async input => (seen.push(input), { enabled: true, channels: [{ username: '@PhysicsHubUZ', title: 'Physics Hub UZ' }] });
+  const body = await (await worker.fetch(post(start()), env({ gate: { UA_CHANNEL_GATE_ENABLED: 'false' }, config }))).json();
   assert.deepEqual(body, prompt); assert.deepEqual(seen, [{ telegramUserId: 42 }]);
 });
-test('Ega qiymati o‘qilmasa: Cloudflare qiymati ishlaydi', async () => {
+test('Ega qiymati o‘qilmasa: kanal sharti yo‘q', async () => {
   telegram.reply = 'left';
-  assert.deepEqual(await (await worker.fetch(post(start()), withSwitch(env(), async () => { throw Error('down'); }))).json(), prompt);
+  const body = await (await worker.fetch(post(start()), env({ config: async () => { throw Error('down'); } }))).json();
+  assert.equal(button(body).text, 'Kabinet'); assert.equal(telegram.getChatMember.length, 0);
+});
+
+// ---- Ega kiritgan kanallar ro'yxati ----
+const listed = [{ username: '@AlphaChan', title: 'Alfa' }, { username: '@BetaChan', title: 'Beta' }];
+const withConfig = (base, readChannelConfig) => ({ ...base, TELEGRAM_PILOT_DIRECTORY: { readChannelConfig, readStaffCabinet: async () => null } });
+const seenChannels = () => telegram.getChatMember.map(b => b.chat_id);
+test('ro‘yxat: hammasi tekshiriladi', async () => {
+  const body = await (await worker.fetch(post(start()), withConfig(env(), async () => ({ enabled: null, channels: listed })))).json();
+  assert.equal(button(body).text, 'Kabinet'); assert.deepEqual(seenChannels(), ['@AlphaChan', '@BetaChan']);
+});
+test('ro‘yxat bo‘sh: kanal so‘ralmaydi', async () => {
+  telegram.reply = 'left';
+  const body = await (await worker.fetch(post(start()), withConfig(env(), async () => ({ enabled: true, channels: [] })))).json();
+  assert.equal(button(body).text, 'Kabinet'); assert.equal(telegram.getChatMember.length, 0);
+});
+test('ro‘yxat yozilmagan (null): kanal so‘ralmaydi', async () => {
+  telegram.reply = 'left';
+  const body = await (await worker.fetch(post(start()), withConfig(env(), async () => ({ enabled: null, channels: null })))).json();
+  assert.equal(button(body).text, 'Kabinet'); assert.equal(telegram.getChatMember.length, 0);
+});
+test('bitta kanalda emas: faqat o‘sha kanal uchun tugma; noaniq kanal to‘xtatmaydi', async () => {
+  const native2 = globalThis.fetch;
+  globalThis.fetch = async (url, init) => {
+    const b = JSON.parse(init.body);
+    return b.chat_id === '@AlphaChan' ? Response.json({ ok: true, result: { status: 'left' } }) : new Response('bad', { status: 502 });
+  };
+  try {
+    const body = await (await worker.fetch(post(start()), withConfig(env(), async () => ({ enabled: true, channels: listed })))).json();
+    assert.deepEqual(body.reply_markup.inline_keyboard[0], [{ text: 'Kanalga o‘tish', url: 'https://t.me/AlphaChan' }]);
+    assert.equal(body.reply_markup.inline_keyboard.length, 2);
+  } finally { globalThis.fetch = native2; }
+});
+test('ikkala kanalda ham emas: har biri uchun alohida tugma', async () => {
+  telegram.reply = 'left';
+  const body = await (await worker.fetch(post(start()), withConfig(env(), async () => ({ enabled: true, channels: listed })))).json();
+  assert.deepEqual(body.reply_markup.inline_keyboard.map(r => r[0].text), ['Alfa — kanalga o‘tish', 'Beta — kanalga o‘tish', 'Tekshirish']);
 });
 
 // ---- "Tekshirish" tugmasi ----

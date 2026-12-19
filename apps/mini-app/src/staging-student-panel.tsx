@@ -4,9 +4,9 @@ import {MATCHING_FORMAT} from './staging-matching.ts';
 import type {MixedAnswer,MixedAttempt,MixedCommands,MixedQuestion,MixedSaveCommand,WrittenValue} from './staging-matching.ts';
 type OpenAttempt=(PilotAttempt & {format?:undefined})|MixedAttempt;
 import {readStagingInvite} from './staging-student-port.ts';
-import type {EntryGroupDashboard, PilotAttempt, PilotCommands, PilotDashboard, PilotResult, QuestionBlock, StagingStudentPort} from './staging-student-port.ts';
+import type {AttemptAnalysis, AttemptReview, EntryGroupDashboard, PilotAttempt, PilotCommands, PilotDashboard, PilotResult, QuestionBlock, StagingStudentPort} from './staging-student-port.ts';
 import {openingLabel,nextScheduleDelay,tashkentTime} from './group-test-schedule.mjs';
-import {isTransient,failureOutcome,remainingSeconds,resyncDelay,clockText} from './staging-panel-policy.mjs';
+import {isTransient,failureOutcome,remainingSeconds,resyncDelay,clockText,reviewCell} from './staging-panel-policy.mjs';
 import {renderBlocks} from './rich-blocks.mjs';
 import {asFailure, createOperationJournal, failureMessage, StudentFailure} from './transport.ts';
 import './rich-blocks.css';
@@ -97,6 +97,7 @@ export default function StagingStudentPanel({port,person,groupId=null,onAuthLost
   const [dashboard,setDashboard] = useState<PilotDashboard|null>(null);
   const [attempt,setAttempt] = useState<OpenAttempt|null>(null), [result,setResult] = useState<PilotResult|null>(null);
   const [attemptTitle,setAttemptTitle] = useState('');
+  const [review,setReview] = useState<AttemptReview|null>(null), [analysis,setAnalysis] = useState<AttemptAnalysis|null>(null);
   const [startIntent,setStartIntent] = useState<PilotDashboard['assignments'][number]|null>(null);
   const [questionIndex,setQuestionIndex] = useState(0);
   const [pendingWritten,setPendingWritten]=useState<Record<string,WrittenValue[]>>({});
@@ -323,6 +324,16 @@ export default function StagingStudentPanel({port,person,groupId=null,onAuthLost
     }
   }
   useEffect(() => { if (bodyRef.current) bodyRef.current.scrollTop = 0; },[questionIndex,attempt?.id]);
+  // The result screen lists every question with its mark; it is read from the server when the screen opens.
+  const reviewId = result?.attemptId;
+  useEffect(() => {
+    setReview(null); setAnalysis(null);
+    if (!reviewId) return;
+    let live = true;
+    command('reviewAttempt',{attemptId:reviewId}).then(value => { if (live) setReview(value); },
+      error => { if (live && asFailure(error).kind === 'auth') fail(error); });
+    return () => { live = false; };
+  },[reviewId]);
   // A written answer also saves 1.5 s after typing stops, so text typed just before the time runs out is kept.
   useEffect(() => {
     if (!Object.keys(pendingWritten).length) return;
@@ -379,7 +390,7 @@ export default function StagingStudentPanel({port,person,groupId=null,onAuthLost
       if (attempt.format===MATCHING_FORMAT) { await adopt(await matchingCommand('submitAttempt',{attemptId:attempt.id})); return; }
       const score = await command('submitAttempt',{attemptId:attempt.id});
       // The score is on screen as soon as the server confirms; reloading the list afterwards cannot take it away.
-      setAttempt(null); setConfirm(false); setNeedsRead(false); setSyncDue(false); setResult({...score,title:attemptTitle});
+      setAttempt(null); setConfirm(false); setNeedsRead(false); setSyncDue(false); setResult({...score,title:attemptTitle,attemptId:attempt.id});
       try { await refresh(undefined,true); }
       catch (error) { if (!isTransient(asFailure(error).kind)) throw error; setNotice('Natija saqlandi. Ro‘yxatni keyinroq yangilang.'); }
     });
@@ -422,6 +433,22 @@ export default function StagingStudentPanel({port,person,groupId=null,onAuthLost
       </div></div>}
     </div>;
   }
+  const openAnalysis = (attemptId:string) => run(async()=>setAnalysis(await command('attemptAnalysis',{attemptId})));
+  if (result && analysis) return <section className="review-analysis">{feedback}
+    <button className="secondary" onClick={()=>setAnalysis(null)}>Natijaga qaytish</button>
+    <h2>Tahlil{result.title ? ': '+result.title : ''}</h2>
+    {analysis.items.map(item => { const mine = reviewCell(item.result);
+      return <article className="analysis-item" key={item.label}>
+        <h3><span className={'review-cell '+mine.className} aria-label={item.label+'-savol, '+mine.word}>{mine.mark}</span> {item.label}-savol</h3>
+        {item.group_prompt_blocks.length > 0 && <div className="analysis-block"><Rich blocks={item.group_prompt_blocks} port={port}/></div>}
+        <div className="analysis-block"><Rich blocks={item.prompt_blocks} port={port}/></div>
+        <p className="analysis-answer"><strong>Sizning javobingiz{item.your_answer.label ? ': '+item.your_answer.label : ''}</strong>{item.your_answer.label===null && ' — javob berilmagan'}</p>
+        {item.your_answer.blocks.length > 0 && <div className="analysis-block"><Rich blocks={item.your_answer.blocks} port={port}/></div>}
+        <p className="analysis-answer"><strong>To‘g‘ri javob: {item.correct_answer.label}</strong></p>
+        {item.correct_answer.blocks.length > 0 && <div className="analysis-block"><Rich blocks={item.correct_answer.blocks} port={port}/></div>}
+        {item.explanation_blocks.length > 0 && <div className="analysis-explanation"><strong>Izoh</strong><Rich blocks={item.explanation_blocks} port={port}/></div>}
+      </article>; })}
+    <button className="secondary" onClick={()=>setAnalysis(null)}>Natijaga qaytish</button></section>;
   if (result) {
     const percent = Math.max(0, Math.min(100, Number(result.percentage) || 0)), shown = Math.round(percent);
     return <section className="result-screen">{feedback}
@@ -433,6 +460,11 @@ export default function StagingStudentPanel({port,person,groupId=null,onAuthLost
         <div className="result-facts"><div><span>To‘plangan ball</span><strong>{points(result.earned)} / {points(result.maximum)}</strong></div>
           <div><span>Natija</span><strong>{shown}%</strong></div></div>
       </div>
+      {review && <div className="review-grid-box"><div className="review-grid" role="list" aria-label="Savollar natijasi">
+        {review.items.map(item => { const cell = reviewCell(item.result);
+          return <span role="listitem" key={item.label} className={'review-cell '+cell.className} aria-label={item.label+'-savol, '+cell.word}><small>{item.label}</small>{cell.mark}</span>; })}</div>
+        <p className="review-legend">✓ to‘g‘ri · ✗ xato · — javob berilmagan</p></div>}
+      {(review?.analysisAvailable || result.analysisAvailable) && result.attemptId && <button className="secondary" disabled={busy} onClick={()=>void openAnalysis(result.attemptId!)}>Tahlil</button>}
       <button className="primary" disabled={busy} onClick={()=>void run(refresh)}>Kabinetga qaytish</button></section>;
   }
   const grouped = dashboard?.group?.status === 'active';
@@ -484,12 +516,14 @@ export default function StagingStudentPanel({port,person,groupId=null,onAuthLost
           <p className="card-note">Testni boshlash muddati tugagan.</p>,'wait');
         if (result) return card(exam.id,exam.title,facts(exam),<strong className="card-score">{Math.round(Number(result.percentage)||0)}%</strong>,
           <><span className="score-bar"><span style={{width:Math.max(0,Math.min(100,Number(result.percentage)||0))+'%'}}/></span>
-          <button className="secondary" disabled={busy} onClick={()=>setResult(result)}>Natijani ko‘rish</button></>,'done');
+          <div className="card-actions"><button className="secondary" disabled={busy} onClick={()=>setResult(result)}>Natija</button>
+          {result.analysisAvailable && result.attemptId && <button className="secondary" disabled={busy} onClick={()=>{setResult(result); void openAnalysis(result.attemptId!);}}>Tahlil</button>}</div></>,'done');
         return card(exam.id,exam.title,facts(exam),<span className="badge">Yakunlangan</span>,<p className="card-note">Test yakunlangan.</p>,'done');
       })}
       {dashboard.results.filter(row => row.attemptId === undefined || !assignedAttempts.has(row.attemptId)).map((row,i)=>
         card(row.attemptId ?? row.title ?? `result-${i}`,row.title ?? 'Guruh testi','',<strong className="card-score">{Math.round(Number(row.percentage)||0)}%</strong>,
-          <button className="secondary" disabled={busy} onClick={()=>setResult(row)}>Natijani ko‘rish</button>,'done'))}</>}
+          <div className="card-actions"><button className="secondary" disabled={busy} onClick={()=>setResult(row)}>Natija</button>
+          {row.analysisAvailable && row.attemptId && <button className="secondary" disabled={busy} onClick={()=>{setResult(row); void openAnalysis(row.attemptId!);}}>Tahlil</button>}</div>,'done'))}</>}
     </section>
     {startIntent && dashboard && <div className="exam-modal"><div role="dialog" aria-modal="true" aria-labelledby="start-title">
       <h2 id="start-title">Testni boshlaysizmi?</h2>
