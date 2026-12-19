@@ -155,11 +155,14 @@ test('Tekshirish: hali a‘zo emas — ogohlantirish oynasi, kabinet berilmaydi'
   const body = await (await worker.fetch(post(press()), env())).json();
   assert.equal(body.method, 'answerCallbackQuery'); assert.equal(body.callback_query_id, 'cb1'); assert.equal(body.show_alert, true);
   assert.ok(!body.reply_markup);
+  assert.ok(!telegram.other.some(c => c.method === 'deleteMessage'), 'the prompt stays while still not a member');
 });
 test('Tekshirish: a‘zo bo‘ldi — "Kabinet" tugmasi beriladi', async () => {
   const body = await (await worker.fetch(post(press()), env())).json();
   assert.equal(body.method, 'sendMessage'); assert.equal(button(body).web_app.url, CABINET);
-  assert.deepEqual(telegram.other, [{ method: 'answerCallbackQuery', body: { callback_query_id: 'cb1' } }]);
+  // The channel prompt the button sits on is deleted, so the chat stays clean.
+  assert.deepEqual(telegram.other, [{ method: 'answerCallbackQuery', body: { callback_query_id: 'cb1' } },
+    { method: 'deleteMessage', body: { chat_id: 42, message_id: 3 } }]);
 });
 test('Tekshirish: Telegram xatosi — o‘quvchi kiritiladi', async () => {
   telegram.reply = 'down';

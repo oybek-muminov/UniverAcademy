@@ -206,10 +206,16 @@
    "sha256": "6006a8b1ecfd1eb1de5db9cffcaf7053cc0edab8b59d4ec238a613f6195bae7e"
   },
   {
+   "path": "apps/telegram-bot/src/returning-worker.mjs",
+   "previous_sha256": "6e3bc5e9a46b4ed0b4777d27306100b3e97c045ab4575877a9aff479c45ff499",
+   "bytes": 10125,
+   "sha256": "8b4987c68b262af1feddc7e4ed1c218d71898b5f61c3677e462d791ca5d6ee81"
+  },
+  {
    "path": "apps/telegram-bot/tests/channel-gate.test.mjs",
    "previous_sha256": "79a7cf50c37c5f25b7c09508918790a2719898d9b8a566afc60c3b1fae60e872",
-   "bytes": 14690,
-   "sha256": "13a1c4dc83a4cd3e29173b702e5c1ae1e54216e73bab18dec08efe765d9c3ac6"
+   "bytes": 14956,
+   "sha256": "9fe412ef5fc507fad5cb4e787dda8037d5ca9773e276555681acd8fd27697629"
   },
   {
    "path": "apps/telegram-bot/tests/staging-invite.test.mjs",
