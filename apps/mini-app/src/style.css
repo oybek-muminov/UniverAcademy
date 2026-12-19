@@ -248,11 +248,12 @@ dialog h2 { margin-top: 0; }
 .card-actions { display: flex; gap: 10px; }
 .card-actions button { flex: 1; }
 .review-grid-box { display: grid; gap: 10px; }
-.review-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(48px, 1fr)); gap: 8px; }
-.review-cell { display: grid; place-items: center; min-height: 48px; border-radius: 12px; font-weight: 700; font-size: 1.1rem; line-height: 1; background: #f1f4f2; color: #5b6b62; }
-.review-cell small { font-size: .7rem; font-weight: 600; opacity: .85; }
-.review-cell.correct { background: #dff3e6; color: #17683f; }
-.review-cell.wrong { background: #fde4e1; color: #b3261e; }
+.review-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(52px, 1fr)); gap: 10px; }
+.review-cell { display: grid; place-items: center; align-content: center; gap: 2px; min-height: 52px; border: 0; border-radius: 14px; font-weight: 800; font-size: 1.15rem; line-height: 1; background: #e3e8e5; color: #33413a; font-family: inherit; }
+button.review-cell { cursor: pointer; }
+.review-cell small { font-size: .72rem; font-weight: 700; opacity: .95; }
+.review-cell.correct { background: #1f9d55; color: #fff; }
+.review-cell.wrong { background: #d93a30; color: #fff; }
 .review-legend { margin: 0; font-size: .8rem; color: #4a5d52; }
 .review-analysis { display: grid; gap: 14px; }
 .review-analysis h2 { margin: 0; font-size: 1.2rem; }

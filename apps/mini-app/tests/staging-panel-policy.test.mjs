@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { isTransient, failureOutcome, remainingSeconds, resyncDelay, clockText, reviewCell, resultLevel, MAX_RESYNC_ATTEMPTS } from '../src/staging-panel-policy.mjs';
+import { isTransient, failureOutcome, remainingSeconds, resyncDelay, clockText, reviewCell, resultLevel, stepIndex, MAX_RESYNC_ATTEMPTS } from '../src/staging-panel-policy.mjs';
 
 // 2) Internet uzilsa javob berish qulflanmaydi; boshqa xatoda avval holat qayta o'qiladi.
 test('tarmoq xatosida javob berish ochiq qoladi, lekin saqlangan holat o‘zi qayta o‘qiladi', () => {
@@ -69,4 +69,10 @@ test('natija jadvali: to‘g‘ri ✓, xato ✗, javobsiz —', () => {
 test('natija holati: ≤40 yomon, 41–70 o‘rtacha, 71–89 yaxshi, ≥90 a’lo', () => {
   for (const [p, word] of [[0, 'Yomon'], [40, 'Yomon'], [40.4, 'Yomon'], [41, 'O‘rtacha'], [70, 'O‘rtacha'], [71, 'Yaxshi'], [89, 'Yaxshi'], [89.6, 'A’lo'], [90, 'A’lo'], [100, 'A’lo'], ['x', 'Yomon']])
     assert.equal(resultLevel(p).word, word, String(p));
+});
+test('tahlilda oldingi/keyingi savol chegaradan chiqmaydi', () => {
+  assert.equal(stepIndex(0, -1, 5), 0);
+  assert.equal(stepIndex(4, 1, 5), 4);
+  assert.equal(stepIndex(2, 1, 5), 3);
+  assert.equal(stepIndex(2, -1, 5), 1);
 });

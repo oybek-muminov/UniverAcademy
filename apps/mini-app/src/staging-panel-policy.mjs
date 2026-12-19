@@ -40,6 +40,8 @@ export function reviewCell(result) {
   if (result === 'wrong') return { mark: '✗', word: 'xato', className: 'wrong' };
   return { mark: '—', word: 'javobsiz', className: 'blank' };
 }
+// Tahlil: oldingi/keyingi savolga o'tish chegaradan chiqmaydi.
+export const stepIndex = (index, delta, length) => Math.max(0, Math.min(length - 1, index + delta));
 // Natija holati (egasi qarori): ≤40 — yomon, 40<…≤70 — o'rtacha, 70<…<90 — yaxshi, ≥90 — a'lo.
 export function resultLevel(percent) {
   const p = Math.round(Number(percent) || 0);

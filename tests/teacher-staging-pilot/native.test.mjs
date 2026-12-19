@@ -353,14 +353,14 @@ test('classroom workflow with restricted logins and the captured PostgreSQL cata
       assert.equal((await invitee.image(media.id)).status,200);
       await rejected(student.image(media.id));
       await rejected(student.command('attemptAnalysis',{attemptId:attempt.id}),404);
-      // Without any teacher explanation there is nothing to analyse.
+      // Closed window: analysis is available even when the teacher wrote no explanation.
       const blocks=value=>db.query("UPDATE ua_private.test_versions SET published_snapshot=jsonb_set(published_snapshot,'{questions,0,explanation_blocks}',$2::jsonb) WHERE id=$1",[draft.id,JSON.stringify(value)]);
       await db.query('ALTER TABLE ua_private.test_versions DISABLE TRIGGER USER');
       try{
         await blocks([]);
-        assert.equal((await good(invitee.command('reviewAttempt',{attemptId:attempt.id}))).analysisAvailable,false);
-        assert.equal(await listed(),undefined);
-        assert.equal(await code(invitee.command('attemptAnalysis',{attemptId:attempt.id}),409),'ANALYSIS_NOT_AVAILABLE');
+        assert.equal((await good(invitee.command('reviewAttempt',{attemptId:attempt.id}))).analysisAvailable,true);
+        assert.equal(await listed(),true);
+        assert.deepEqual((await good(invitee.command('attemptAnalysis',{attemptId:attempt.id}))).items[0].explanation_blocks,[]);
       }finally{await db.query('ALTER TABLE ua_private.test_versions ENABLE TRIGGER USER');}
     }finally{await setClose(window);}
   });

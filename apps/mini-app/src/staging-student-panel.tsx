@@ -6,7 +6,7 @@ type OpenAttempt=(PilotAttempt & {format?:undefined})|MixedAttempt;
 import {readStagingInvite} from './staging-student-port.ts';
 import type {AttemptAnalysis, AttemptReview, EntryGroupDashboard, PilotAttempt, PilotCommands, PilotDashboard, PilotResult, QuestionBlock, StagingStudentPort} from './staging-student-port.ts';
 import {openingLabel,nextScheduleDelay,tashkentTime} from './group-test-schedule.mjs';
-import {isTransient,failureOutcome,remainingSeconds,resyncDelay,clockText,reviewCell,resultLevel} from './staging-panel-policy.mjs';
+import {isTransient,failureOutcome,remainingSeconds,resyncDelay,clockText,reviewCell,resultLevel,stepIndex} from './staging-panel-policy.mjs';
 import {renderBlocks} from './rich-blocks.mjs';
 import {asFailure, createOperationJournal, failureMessage, StudentFailure} from './transport.ts';
 import './rich-blocks.css';
@@ -97,7 +97,7 @@ export default function StagingStudentPanel({port,person,groupId=null,onAuthLost
   const [dashboard,setDashboard] = useState<PilotDashboard|null>(null);
   const [attempt,setAttempt] = useState<OpenAttempt|null>(null), [result,setResult] = useState<PilotResult|null>(null);
   const [attemptTitle,setAttemptTitle] = useState('');
-  const [review,setReview] = useState<AttemptReview|null>(null), [analysis,setAnalysis] = useState<AttemptAnalysis|null>(null);
+  const [review,setReview] = useState<AttemptReview|null>(null), [analysis,setAnalysis] = useState<AttemptAnalysis|null>(null), [detail,setDetail] = useState<number|null>(null);
   const [startIntent,setStartIntent] = useState<PilotDashboard['assignments'][number]|null>(null);
   const [questionIndex,setQuestionIndex] = useState(0);
   const [pendingWritten,setPendingWritten]=useState<Record<string,WrittenValue[]>>({});
@@ -327,7 +327,7 @@ export default function StagingStudentPanel({port,person,groupId=null,onAuthLost
   // The result screen lists every question with its mark; it is read from the server when the screen opens.
   const reviewId = result?.attemptId;
   useEffect(() => {
-    setReview(null); setAnalysis(null);
+    setReview(null); setAnalysis(null); setDetail(null);
     if (!reviewId) return;
     let live = true;
     command('reviewAttempt',{attemptId:reviewId}).then(value => { if (live) setReview(value); },
@@ -434,21 +434,26 @@ export default function StagingStudentPanel({port,person,groupId=null,onAuthLost
     </div>;
   }
   const openAnalysis = (attemptId:string) => run(async()=>setAnalysis(await command('attemptAnalysis',{attemptId})));
-  if (result && analysis) return <section className="review-analysis">{feedback}
-    <button className="secondary" onClick={()=>setAnalysis(null)}>Natijaga qaytish</button>
-    <h2>Tahlil{result.title ? ': '+result.title : ''}</h2>
-    {analysis.items.map(item => { const mine = reviewCell(item.result);
-      return <article className="analysis-item" key={item.label}>
-        <h3><span className={'review-cell '+mine.className} aria-label={item.label+'-savol, '+mine.word}>{mine.mark}</span> {item.label}-savol</h3>
-        {item.group_prompt_blocks.length > 0 && <div className="analysis-block"><Rich blocks={item.group_prompt_blocks} port={port}/></div>}
-        <div className="analysis-block"><Rich blocks={item.prompt_blocks} port={port}/></div>
-        <p className="analysis-answer"><strong>Sizning javobingiz{item.your_answer.label ? ': '+item.your_answer.label : ''}</strong>{item.your_answer.label===null && ' — javob berilmagan'}</p>
-        {item.your_answer.blocks.length > 0 && <div className="analysis-block"><Rich blocks={item.your_answer.blocks} port={port}/></div>}
-        <p className="analysis-answer"><strong>To‘g‘ri javob: {item.correct_answer.label}</strong></p>
-        {item.correct_answer.blocks.length > 0 && <div className="analysis-block"><Rich blocks={item.correct_answer.blocks} port={port}/></div>}
-        {item.explanation_blocks.length > 0 && <div className="analysis-explanation"><strong>Izoh</strong><Rich blocks={item.explanation_blocks} port={port}/></div>}
-      </article>; })}
-    <button className="secondary" onClick={()=>setAnalysis(null)}>Natijaga qaytish</button></section>;
+  if (result && analysis) { const open = detail === null ? null : analysis.items[detail] ?? null, cur = open ? reviewCell(open.result) : null;
+    return <section className="review-analysis">{feedback}
+    <h2>{result.title || 'Tahlil'}</h2>
+    <div className="review-grid" role="list" aria-label="Savollar tahlili">
+      {analysis.items.map((item,index) => { const cell = reviewCell(item.result);
+        return <button type="button" role="listitem" key={item.label} className={'review-cell '+cell.className} aria-label={item.label+'-savol, '+cell.word} onClick={()=>setDetail(index)}><small>{item.label}</small>{cell.mark}</button>; })}</div>
+    <p className="review-legend">✓ to‘g‘ri · ✗ xato · — javob berilmagan</p>
+    <button className="secondary" onClick={()=>{setDetail(null); setAnalysis(null);}}>Natijaga qaytish</button>
+    {open && cur && <div className="exam-modal"><div role="dialog" aria-modal="true" aria-labelledby="analysis-title" className="analysis-item">
+      <h3 id="analysis-title"><span className={'review-cell '+cur.className}>{cur.mark}</span> {open.label}-savol</h3>
+      {open.group_prompt_blocks.length > 0 && <div className="analysis-block"><Rich blocks={open.group_prompt_blocks} port={port}/></div>}
+      <div className="analysis-block"><Rich blocks={open.prompt_blocks} port={port}/></div>
+      <p className="analysis-answer"><strong>Sizning javobingiz{open.your_answer.label ? ': '+open.your_answer.label+(open.result==='correct'?' ✓':' ✗') : ''}</strong>{open.your_answer.label===null && ' — Javob berilmagan'}</p>
+      {open.your_answer.blocks.length > 0 && <div className="analysis-block"><Rich blocks={open.your_answer.blocks} port={port}/></div>}
+      <p className="analysis-answer"><strong>To‘g‘ri javob: {open.correct_answer.label}</strong></p>
+      {open.correct_answer.blocks.length > 0 && <div className="analysis-block"><Rich blocks={open.correct_answer.blocks} port={port}/></div>}
+      {open.explanation_blocks.length > 0 && <div className="analysis-explanation"><strong>Ustoz izohi</strong><Rich blocks={open.explanation_blocks} port={port}/></div>}
+      <div className="exam-modal-actions"><button className="secondary" disabled={detail === 0} onClick={()=>setDetail(stepIndex(detail!,-1,analysis.items.length))}>‹ Oldingi</button>
+        <button className="secondary" disabled={detail === analysis.items.length-1} onClick={()=>setDetail(stepIndex(detail!,1,analysis.items.length))}>Keyingi ›</button></div>
+      <button className="primary" onClick={()=>setDetail(null)}>Yopish</button></div></div>}</section>; }
   if (result) {
     const percent = Math.max(0, Math.min(100, Number(result.percentage) || 0)), shown = Math.round(percent), level = resultLevel(shown);
     return <section className="result-screen">{feedback}

@@ -88,8 +88,8 @@
   {
    "path": "apps/mini-app/src/staging-student-panel.tsx",
    "previous_sha256": "569bfcc02d2aa87941f22296d017016f4469ae5d7175736fe3a6cf2648161d67",
-   "bytes": 40461,
-   "sha256": "2a24e3887c1a9d5e6fd8396198f35f380712faf752ddaa9bc9a254cd344c8209"
+   "bytes": 41511,
+   "sha256": "bf8c27467cb3512158834834de1c272ec8c3f9df5015cfa6ddf2a1ec84c425a2"
   },
   {
    "path": "apps/mini-app/src/staging-student-port.ts",
@@ -106,8 +106,8 @@
   {
    "path": "apps/mini-app/src/style.css",
    "previous_sha256": "abd37eee1d19d579d4281598f61f1b2da39aa4c56e927f8099b66cd477c4644f",
-   "bytes": 22558,
-   "sha256": "2b214f88961b2432b303393e4ce891f7c87eeb342df18108808132a49c083d6d"
+   "bytes": 22661,
+   "sha256": "a8150b8035bbe13e763ffa5ef0b48d4d48aa0e2593b08e33034e5de99f1d1892"
   },
   {
    "path": "apps/mini-app/src/telegram-quick-register-entry.tsx",
@@ -358,8 +358,8 @@
   {
    "path": "runtime/teacher-staging-dashboard.mjs",
    "previous_sha256": "1d3ab9cc964cf0e6686ab35fbe1acfaa4f050c3fabfdb2b90ddbed53987501e2",
-   "bytes": 20590,
-   "sha256": "03cffa963621053412a2713ef27fc54f584c472ef1c4788f2d6670efdffdb2b3"
+   "bytes": 19972,
+   "sha256": "787af4fceda89882697c9f7254951d73ef87f3c4ee9354d6fa148390d9adbe07"
   },
   {
    "path": "runtime/teacher-staging-delivery.mjs",
@@ -472,8 +472,8 @@
   {
    "path": "tests/teacher-staging-pilot/native.test.mjs",
    "previous_sha256": "a8abc7c274651b8e5b60b16295c2a237543358b56473d28feb9848b17b537065",
-   "bytes": 47104,
-   "sha256": "9457eeaee1e4871ef1bde5d4fc5981496ddf96e0c4aff63b8e87112083a174e4"
+   "bytes": 47126,
+   "sha256": "baefe63f5b046df96e7dfde6e257b063b3633b6ca6aec08d291487b1effc5040"
   },
   {
    "path": "tests/teacher-staging-pilot/owner-browser.test.mjs",

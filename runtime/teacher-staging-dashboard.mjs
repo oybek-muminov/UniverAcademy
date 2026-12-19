@@ -195,14 +195,10 @@ export async function dashboard(tx,actor,matchingDashboard=false,assignmentReady
       WHERE i.recipient_id=$1 AND i.expires_at>clock_timestamp()
         AND NOT EXISTS(SELECT FROM ua_cabinet.redemptions x WHERE x.invite_digest=i.digest AND x.student_id=$1)
       ORDER BY i.group_id,i.expires_at DESC`,[person])).map(row=>({...row,expiresAt:Number(row.expiresAt)}));
-    // Tahlil button: the test window has closed and the teacher wrote at least one explanation (ordinary or mixed publication).
+    // Tahlil button: the test window of the student's own result has closed.
     const analysed=results.length?new Set((await query(tx,`SELECT t.id::text FROM ua_private.attempts t
-      JOIN ua_private.assignments a ON a.id=t.assignment_id JOIN ua_private.test_versions v ON v.id=a.version_id
-      WHERE t.id=ANY($1::uuid[]) AND t.person_id=$2 AND (a.record#>>'{admission,closesAt}')::numeric<=extract(epoch FROM clock_timestamp())*1000
-        AND EXISTS(SELECT 1 FROM jsonb_array_elements(CASE WHEN jsonb_typeof(v.published_snapshot->'questions')='array' THEN v.published_snapshot->'questions'
-          WHEN jsonb_typeof(v.published_snapshot#>'{content,rows}')='array' THEN v.published_snapshot#>'{content,rows}' ELSE '[]'::jsonb END) q
-          WHERE jsonb_typeof(COALESCE(q->'explanation_blocks',q#>'{record,explanation_blocks}'))='array'
-            AND jsonb_array_length(COALESCE(q->'explanation_blocks',q#>'{record,explanation_blocks}'))>0)`,
+      JOIN ua_private.assignments a ON a.id=t.assignment_id
+      WHERE t.id=ANY($1::uuid[]) AND t.person_id=$2 AND (a.record#>>'{admission,closesAt}')::numeric<=extract(epoch FROM clock_timestamp())*1000`,
       [results.map(r=>r.attemptId),person])).map(r=>r.id)):new Set();
     return {...base,univeracademy_id:actor.cabinetId,group:groups.length?groupView(groups[0]):null,serverNow:tx.now,
       ...(invites.length?{invites}:{}),
