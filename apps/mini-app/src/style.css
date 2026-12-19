@@ -216,16 +216,21 @@ dialog h2 { margin-top: 0; }
 .result-screen { display: grid; gap: 14px; text-align: center; }
 .result-kicker { margin: 0; font-size: .85rem; }
 .result-screen h2 { margin: 0; font-size: 1.3rem; }
-.result-card { display: grid; justify-items: center; gap: 18px; padding: 26px 20px; background: #fff; border: 1px solid #e2e8e3; border-radius: 28px; }
-.result-ring { position: relative; width: 200px; height: 200px; }
+.result-card { --level: #1f7449; --level-soft: #dcefe2; display: grid; grid-template-columns: auto minmax(0, 1fr); align-items: center; gap: 18px; padding: 20px; background: #fff; border: 1px solid #e2e8e3; border-radius: 28px; }
+.result-card.level-bad { --level: #c62828; --level-soft: #fbe3e1; }
+.result-card.level-mid { --level: #c77700; --level-soft: #fdefd6; }
+.result-card.level-good { --level: #1f7449; --level-soft: #dcefe2; }
+.result-card.level-top { --level: #2a55c9; --level-soft: #dfe7fb; }
+.result-ring { position: relative; width: 124px; height: 124px; }
 .result-ring svg { width: 100%; height: 100%; transform: rotate(-90deg); }
-.result-ring circle { fill: none; stroke: #dcefe2; stroke-width: 16; }
-.result-ring .result-ring-fill { stroke: #1f7449; stroke-linecap: round; animation: ring-fill 1.2s cubic-bezier(.2,.7,.2,1) both; }
+.result-ring circle { fill: none; stroke: var(--level-soft); stroke-width: 18; }
+.result-ring .result-ring-fill { stroke: var(--level); stroke-linecap: round; animation: ring-fill 1.2s cubic-bezier(.2,.7,.2,1) both; }
 @keyframes ring-fill { from { stroke-dashoffset: 502.7; } }
 .result-ring > div { position: absolute; inset: 0; display: grid; place-content: center; gap: 2px; }
-.result-ring strong { font-size: 2.6rem; letter-spacing: -.03em; color: #0f1f17; }
+.result-ring strong { font-size: 1.75rem; letter-spacing: -.03em; color: var(--level); }
 .result-ring span { font-size: .85rem; color: #4a5d52; }
-.result-facts { width: 100%; display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px; }
+.result-facts { width: 100%; display: grid; grid-template-columns: minmax(0, 1fr); gap: 10px; }
+.result-facts .result-level { color: var(--level); }
 .result-facts div { display: grid; gap: 4px; padding: 14px; border-radius: 18px; background: #f4f7f5; text-align: left; }
 .result-facts span { font-size: .8rem; color: #4a5d52; }
 .result-facts strong { font-size: 1.3rem; }

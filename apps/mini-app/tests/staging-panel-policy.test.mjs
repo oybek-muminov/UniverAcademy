@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { isTransient, failureOutcome, remainingSeconds, resyncDelay, clockText, reviewCell, MAX_RESYNC_ATTEMPTS } from '../src/staging-panel-policy.mjs';
+import { isTransient, failureOutcome, remainingSeconds, resyncDelay, clockText, reviewCell, resultLevel, MAX_RESYNC_ATTEMPTS } from '../src/staging-panel-policy.mjs';
 
 // 2) Internet uzilsa javob berish qulflanmaydi; boshqa xatoda avval holat qayta o'qiladi.
 test('tarmoq xatosida javob berish ochiq qoladi, lekin saqlangan holat o‘zi qayta o‘qiladi', () => {
@@ -64,4 +64,9 @@ test('natija jadvali: to‘g‘ri ✓, xato ✗, javobsiz —', () => {
   assert.deepEqual(reviewCell('wrong'), { mark: '✗', word: 'xato', className: 'wrong' });
   assert.equal(reviewCell('blank').mark, '—');
   assert.equal(reviewCell('anything-else').className, 'blank');
+});
+
+test('natija holati: 40 va past yomon, 41–60 o‘rtacha, 61–90 yaxshi, 91+ a’lo', () => {
+  for (const [p, word] of [[0, 'Yomon'], [40, 'Yomon'], [40.4, 'Yomon'], [41, 'O‘rtacha'], [60, 'O‘rtacha'], [61, 'Yaxshi'], [90, 'Yaxshi'], [91, 'A’lo'], [100, 'A’lo'], ['x', 'Yomon']])
+    assert.equal(resultLevel(p).word, word, String(p));
 });

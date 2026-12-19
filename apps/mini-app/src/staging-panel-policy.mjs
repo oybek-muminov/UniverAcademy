@@ -40,3 +40,11 @@ export function reviewCell(result) {
   if (result === 'wrong') return { mark: '✗', word: 'xato', className: 'wrong' };
   return { mark: '—', word: 'javobsiz', className: 'blank' };
 }
+// Natija holati (egasi qarori): 40% va past — yomon, 41–60 — o'rtacha, 61–90 — yaxshi, 91 va yuqori — a'lo.
+export function resultLevel(percent) {
+  const p = Math.round(Number(percent) || 0);
+  if (p <= 40) return { word: 'Yomon', className: 'level-bad' };
+  if (p <= 60) return { word: 'O‘rtacha', className: 'level-mid' };
+  if (p <= 90) return { word: 'Yaxshi', className: 'level-good' };
+  return { word: 'A’lo', className: 'level-top' };
+}

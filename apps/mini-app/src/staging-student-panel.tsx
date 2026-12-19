@@ -6,7 +6,7 @@ type OpenAttempt=(PilotAttempt & {format?:undefined})|MixedAttempt;
 import {readStagingInvite} from './staging-student-port.ts';
 import type {AttemptAnalysis, AttemptReview, EntryGroupDashboard, PilotAttempt, PilotCommands, PilotDashboard, PilotResult, QuestionBlock, StagingStudentPort} from './staging-student-port.ts';
 import {openingLabel,nextScheduleDelay,tashkentTime} from './group-test-schedule.mjs';
-import {isTransient,failureOutcome,remainingSeconds,resyncDelay,clockText,reviewCell} from './staging-panel-policy.mjs';
+import {isTransient,failureOutcome,remainingSeconds,resyncDelay,clockText,reviewCell,resultLevel} from './staging-panel-policy.mjs';
 import {renderBlocks} from './rich-blocks.mjs';
 import {asFailure, createOperationJournal, failureMessage, StudentFailure} from './transport.ts';
 import './rich-blocks.css';
@@ -450,15 +450,15 @@ export default function StagingStudentPanel({port,person,groupId=null,onAuthLost
       </article>; })}
     <button className="secondary" onClick={()=>setAnalysis(null)}>Natijaga qaytish</button></section>;
   if (result) {
-    const percent = Math.max(0, Math.min(100, Number(result.percentage) || 0)), shown = Math.round(percent);
+    const percent = Math.max(0, Math.min(100, Number(result.percentage) || 0)), shown = Math.round(percent), level = resultLevel(shown);
     return <section className="result-screen">{feedback}
       <p className="result-kicker">Test yakunlandi</p><h2>{result.title}</h2>
-      <div className="result-card">
-        <div className="result-ring"><svg viewBox="0 0 200 200" role="img" aria-label={'Natija: '+shown+' foiz'}>
+      <div className={'result-card '+level.className}>
+        <div className="result-ring"><svg viewBox="0 0 200 200" role="img" aria-label={'Natija: '+shown+' foiz, '+level.word}>
           <circle cx="100" cy="100" r="80"/><circle className="result-ring-fill" cx="100" cy="100" r="80" strokeDasharray="502.7" strokeDashoffset={502.7*(1-percent/100)}/></svg>
-          <div><strong>{shown}%</strong><span>natija</span></div></div>
+          <div><strong>{shown}%</strong></div></div>
         <div className="result-facts"><div><span>To‘plangan ball</span><strong>{points(result.earned)} / {points(result.maximum)}</strong></div>
-          <div><span>Natija</span><strong>{shown}%</strong></div></div>
+          <div><span>Natija holati</span><strong className="result-level">{level.word}</strong></div></div>
       </div>
       {review && <div className="review-grid-box"><div className="review-grid" role="list" aria-label="Savollar natijasi">
         {review.items.map(item => { const cell = reviewCell(item.result);
