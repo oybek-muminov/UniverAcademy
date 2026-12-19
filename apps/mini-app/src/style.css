@@ -230,8 +230,7 @@ dialog h2 { margin-top: 0; }
 .result-ring .result-ring-fill { stroke-linecap: round; filter: drop-shadow(0 3px 6px color-mix(in srgb, var(--l1) 35%, transparent)); animation: ring-fill 1.2s cubic-bezier(.2,.7,.2,1) both; }
 @keyframes ring-fill { from { stroke-dashoffset: 314.2; } }
 .result-ring > div { position: absolute; inset: 0; display: grid; place-content: center; text-align: center; }
-.result-ring strong { font-size: 1.85rem; letter-spacing: -.03em; color: #0f1f17; font-variant-numeric: tabular-nums; }
-.result-ring span { font-size: .68rem; font-weight: 650; letter-spacing: .04em; text-transform: uppercase; color: #6b7d72; }
+.result-ring strong { font-size: 1.85rem; line-height: 1; letter-spacing: -.03em; color: #0f1f17; font-variant-numeric: tabular-nums; }
 .result-facts { flex: 1; min-width: 0; display: grid; text-align: left; }
 .result-facts > div { padding: 10px 0; }
 .result-facts > div + div { border-top: 1px solid #e2e8e3; }

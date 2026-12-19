@@ -470,9 +470,9 @@ export default function StagingStudentPanel({port,person,groupId=null,onAuthLost
         <div className="result-ring"><svg viewBox="0 0 120 120" role="img" aria-label={'Natija: '+shown+' foiz, '+level.word}>
           <defs><linearGradient id={'ring-'+level.className} x1="0" y1="0" x2="1" y2="1"><stop offset="0" className="g1"/><stop offset="1" className="g2"/></linearGradient></defs>
           <circle className="result-ring-track" cx="60" cy="60" r="50"/><circle className="result-ring-fill" stroke={'url(#ring-'+level.className+')'} cx="60" cy="60" r="50" strokeDasharray="314.2" strokeDashoffset={314.2*(1-percent/100)}/></svg>
-          <div><strong>{shown}%</strong><span>natija</span></div></div>
+          <div><strong>{shown}%</strong></div></div>
         <div className="result-facts"><div><small>To‘plangan ball</small><strong>{points(result.earned)} <em>/ {points(result.maximum)}</em></strong></div>
-          <div><small>Natija holati</small><span className="result-level"><i/>{level.word}</span></div></div>
+          <div><span className="result-level"><i/>{level.word}</span></div></div>
       </div>
       {review && <><div className="review-head"><h3>Savollar</h3><span>{count('correct')} to‘g‘ri · {count('wrong')} xato · {count('blank')} javobsiz</span></div>
         <div className="review-card"><div className="review-grid" role="list" aria-label="Savollar natijasi">
