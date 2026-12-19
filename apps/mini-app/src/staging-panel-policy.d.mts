@@ -4,3 +4,4 @@ export function remainingSeconds(input: { deadlineAt: string; serverNow: number;
 export const MAX_RESYNC_ATTEMPTS: number;
 export function resyncDelay(attempts: number): number | null;
 export function clockText(total: number): string;
+export function reviewCell(result: string): { mark: string; word: string; className: 'correct' | 'wrong' | 'blank' };

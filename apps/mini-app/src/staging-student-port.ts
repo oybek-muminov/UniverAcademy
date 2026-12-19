@@ -10,7 +10,12 @@ export type PilotAttempt = {
   questions:{id:string;prompt_blocks:QuestionBlock[];options:{id:string;blocks:QuestionBlock[]}[]}[];
   answers:{questionId:string;optionId:string|null;revision:number}[];
 };
-export type PilotResult = {attemptId?:string; title?:string; earned:string; maximum:string; percentage:string};
+export type PilotResult = {attemptId?:string; title?:string; earned:string; maximum:string; percentage:string; analysisAvailable?:boolean};
+export type ReviewMark = 'correct'|'wrong'|'blank';
+export type AttemptReview = {earned:string; maximum:string; percentage:string; items:{label:string;result:ReviewMark}[]; analysisAvailable:boolean};
+type AnalysisAnswer = {label:string|null; blocks:QuestionBlock[]};
+export type AttemptAnalysis = {items:{label:string;result:ReviewMark;group_prompt_blocks:QuestionBlock[];prompt_blocks:QuestionBlock[];
+  your_answer:AnalysisAnswer;correct_answer:AnalysisAnswer;explanation_blocks:QuestionBlock[]}[]};
 export type PilotDashboard = {
   role:'student'; person_id:string; univeracademy_id:string; name:string; group:{id:string;name:string;status:string}|null;
   serverNow?:number;
@@ -24,9 +29,10 @@ export type PilotCommands = {
   startAttempt:[{assignmentId:string},PilotAttempt]; resumeAttempt:[{attemptId:string},PilotAttempt];
   saveAnswer:[{attemptId:string;questionId:string;optionId:string;expectedRevision:number},PilotAttempt['answers'][number]];
   submitAttempt:[{attemptId:string},PilotResult];
+  reviewAttempt:[{attemptId:string},AttemptReview]; attemptAnalysis:[{attemptId:string},AttemptAnalysis];
 };
 type Access = <T>(action:(access:string)=>Promise<T>,mutation?:boolean)=>Promise<T>;
-const actions: ReadonlySet<string> = new Set(['acceptInvite','startAttempt','resumeAttempt','saveAnswer','submitAttempt']);
+const actions: ReadonlySet<string> = new Set(['acceptInvite','startAttempt','resumeAttempt','saveAnswer','submitAttempt','reviewAttempt','attemptAnalysis']);
 const failures:Record<number,FailureKind> = {401:'auth',403:'forbidden',404:'missing',409:'conflict',410:'conflict',422:'validation',429:'limited'};
 const invalid = () => new StudentFailure('protocol','RESPONSE_INVARIANT_FAILED');
 // The URL is an invitation intent. Membership is established by the authenticated server.

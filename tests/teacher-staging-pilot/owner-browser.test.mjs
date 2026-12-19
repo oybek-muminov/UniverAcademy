@@ -582,8 +582,8 @@ test('a named supervisor shows on the group and the teacher; without the list in
 });
 test('Settings: the default test minutes and the channel switch change after a confirmation', async t => {
   const p = pilot(), sent = [];
-  p.snapshot.settings = { channelGate: null, defaultTestMinutes: null };
-  p.snapshot.channel = { channel: '@PhysicsHubUZ', url: 'https://t.me/PhysicsHubUZ', workerEnabled: true };
+  p.snapshot.settings = { channelGate: null, defaultTestMinutes: null, requiredChannels: [{ username: '@PhysicsHubUZ', title: 'Physics Hub' }] };
+  p.snapshot.channel = { workerEnabled: true };
   const s = setup(t, { answer: server({ data: p.snapshot, commands: { setPlatformSetting: body => { sent.push(body); return body; } } }) });
   await openPage(s, '#sozlamalar', /30 daqiqa/);
   assert.match(s.host.textContent, /@PhysicsHubUZ/); assert.match(s.host.textContent, /Yoqilgan/);
@@ -603,15 +603,53 @@ test('Settings: the default test minutes and the channel switch change after a c
   await s.until(() => sent.length === 2);
   assert.deepEqual(sent, [{ key: 'defaultTestMinutes', value: 90 }, { key: 'channelGate', value: false }]);
 });
+test('Required channels: the row, the page, adding after a check, and removing the last one', async t => {
+  const p = pilot(), sent = [], checks = [];
+  let list = [{ username: '@PhysicsHubUZ', title: 'Physics Hub' }];
+  const settings = () => ({ ...p.snapshot, channelsManage: true, settings: { channelGate: false, defaultTestMinutes: null, requiredChannels: list } });
+  const s = setup(t, { answer: server({ data: settings, commands: {
+    checkRequiredChannel: body => { checks.push(body.username); return body.username === 'yoq_kanal' ? { __status: 422, error: { code: 'CHANNEL_NOT_FOUND' } } : { username: '@Kimyo_UZ', title: 'Kimyo' }; },
+    addRequiredChannel: body => { sent.push(['add', body.username]); list = [...list, { username: '@Kimyo_UZ', title: 'Kimyo' }]; return { username: '@Kimyo_UZ', title: 'Kimyo' }; },
+    removeRequiredChannel: body => { sent.push(['remove', body.username]); list = list.filter(c => c.username !== body.username); return { username: body.username, gateOff: !list.length }; } } }) });
+  await openPage(s, '#sozlamalar', /1 ta kanal/);
+  assert.match(s.host.textContent, /barcha kanallarga a’zo bo‘lmasa, kabinet ochilmaydi: @PhysicsHubUZ\./);
+  press(s, 'Boshqarish ›');
+  await s.until(() => /Kanalni ochish/.test(s.host.textContent));
+  assert.match(s.host.textContent, /Physics Hub — kanalga o‘tish/); assert.match(s.host.textContent, /faqat ochiq \(@manzili bor\) kanallar/);
+  const link = s.host.querySelector('a[href="https://t.me/PhysicsHubUZ"]'); assert.equal(link.target, '_blank');
+  press(s, 'Kanal qo‘shish');
+  await s.until(() => s.host.querySelector('.sheet input'));
+  const input = s.host.querySelector('.sheet input');
+  input.value = 'yoq_kanal'; inSheet(s, 'Tekshirish');
+  await s.until(() => /Bunday kanal topilmadi/.test(s.host.querySelector('.sheet').textContent));
+  input.value = 'https://t.me/Kimyo_UZ'; inSheet(s, 'Tekshirish');
+  await s.until(() => /bot admin ✓/.test(s.host.querySelector('.sheet').textContent));
+  assert.match(s.host.querySelector('.sheet').textContent, /Kanal qo‘shish[\s\S]*Kimyo[\s\S]*@Kimyo_UZ · bot admin ✓[\s\S]*A’zolik sharti hozir o‘chirilgan/);
+  assert.deepEqual(sent, [], 'nothing is added before Tasdiqlash');
+  inSheet(s, 'Tasdiqlash');
+  await s.until(() => /Kimyo — kanalga o‘tish/.test(s.host.textContent) && !s.host.querySelector('.sheet'));
+  assert.deepEqual([sent, checks], [[['add', '@Kimyo_UZ']], ['yoq_kanal', 'https://t.me/Kimyo_UZ']]);
+  // Removing the last channel switches the condition off.
+  list = [list[0]];
+  press(s, 'Yangilash'); await settle();
+  await openPage(s, '#sozlamalar', /1 ta kanal/); press(s, 'Boshqarish ›'); await s.until(() => /Kanalni ochish/.test(s.host.textContent));
+  press(s, 'Olib tashlash');
+  await s.until(() => s.host.querySelector('.sheet'));
+  assert.match(s.host.querySelector('.sheet').textContent, /Bu oxirgi kanal: olib tashlansa, a’zolik sharti ham o‘chadi\./);
+  inSheet(s, 'Tasdiqlash');
+  await s.until(() => /Kanal yo‘q — a’zolik sharti o‘chirilgan\./.test(s.host.textContent));
+  assert.deepEqual(sent.at(-1), ['remove', '@PhysicsHubUZ']);
+});
 test('Settings stay read-only until the settings list is installed, and say when no channel is set', async t => {
   const p = pilot();
   const s = setup(t, { answer: server({ data: p.snapshot }) });
   await openPage(s, '#sozlamalar', /keyingi bosqichda/);
   assert(!buttons(s).some(b => ['O‘zgartirish', 'Yoqish', 'O‘chirish'].includes(b.textContent)));
-  p.snapshot.settings = { channelGate: true, defaultTestMinutes: 45 }; p.snapshot.channel = null;
+  p.snapshot.settings = { channelGate: true, defaultTestMinutes: 45, requiredChannels: [] }; p.snapshot.channel = null;
   const s2 = setup(t, { answer: server({ data: p.snapshot }) });
   await openPage(s2, '#sozlamalar', /45 daqiqa/);
-  assert.match(s2.host.textContent, /Kanal sozlanmagan/);
+  assert.match(s2.host.textContent, /Kanal qolmagan — avval kanal qo‘shing/);
+  assert.match(s2.host.textContent, /Majburiy kanallar[\s\S]*Keyinroq/, 'no management until it is installed');
   assert(!buttons(s2).some(b => ['Yoqish', 'O‘chirish'].includes(b.textContent)));
 });
 

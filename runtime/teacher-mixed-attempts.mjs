@@ -5,7 +5,9 @@ import {encodeOrdinary,decodeRatio} from '../supabase/functions/univeracademy-ap
 import {blocksWire} from '../supabase/functions/univeracademy-api/student-wire.ts';
 import {planMixedAnswerSave,projectMixedPublishedContent,scoreMixedPublishedContent} from '../packages/test-content/mixed-published-test.mjs';
 import {assessmentLayout} from '../packages/test-content/assessment-layout.mjs';
+import {checkWrittenPart} from '../packages/test-content/written-question.mjs';
 import {query,readMatchingPublicationForAttempt,uuid} from './teacher-staging-content.mjs';
+import {markOf} from './teacher-attempt-review.mjs';
 import {CommittedAttemptError,stagingOrdinaryScore} from './teacher-staging-attempts.mjs';
 
 const format='mixed-v1', pointerTag='mixed-publication-pointer-v1';
@@ -203,4 +205,47 @@ export async function expireMixedStagingAttempt(tx,person,attemptId,now){
   const {snapshot,validators}=await paper(tx,a);
   const b=await loadAttempt(tx,person,series,a);
   await finalize(tx,b,a.record.published,snapshot,validators,now,false);
+}
+
+// Read-only marks for a finished attempt: one slot per scored item, numbered as the test screen numbers them.
+export async function mixedReviewSlots(tx,person,attemptId,a,_now){
+  const {snapshot,validators}=await paper(tx,a);
+  const series=await currentSeries(tx,person,a.demo_id);
+  if(series?.current_attempt_id!==attemptId)fail('ATTEMPT_SUPERSEDED',409);
+  const b=await loadAttempt(tx,person,series,a);
+  if(b.status==='in_progress')fail('ATTEMPT_NOT_FINISHED',409);
+  const score=await resultFor(tx,b);
+  const picked=(q,item)=>b.answers.find(x=>x.question_id===q&&x.item_id===item);
+  const rows=[...snapshot.content.rows].sort((x,y)=>x.position-y.position);
+  const {items:layout}=assessmentLayout(rows);
+  const slots=[];
+  const choice=(list,id)=>{const c=list.find(x=>x.id===id);return c?{label:c.label??String.fromCharCode(65+list.indexOf(c)),blocks:c.blocks}:{label:null,blocks:[]};};
+  rows.forEach(({id:qid,record},i)=>{
+    const first=layout[i].firstNumber;
+    if(record.type==='written')record.parts.forEach(part=>{
+      const given=picked(qid,part.id)?.written_values;
+      const blank=!given||given.every(v=>v.value===null||v.value.trim()==='');
+      slots.push({label:first+'('+part.label+')',result:markOf(!blank,!blank&&checkWrittenPart(part,given)),
+        groupPrompt:part===record.parts[0]?record.prompt_blocks:[],prompt:part.prompt_blocks,
+        yours:{label:blank?null:given.map(v=>v.value??'—').join('; '),blocks:[]},
+        correct:{label:part.fields.map(f=>f.accepted[0]+(f.unit?' '+f.unit:'')).join('; '),blocks:[]},explanation:[]});
+    });
+    else if(record.type==='matching')record.group.items.forEach((item,k)=>{
+      const given=picked(qid,item.id)?.choice_id??null;
+      slots.push({label:String(first+k),result:markOf(given!==null,given===item.correct_choice_id),
+        groupPrompt:k===0?record.group.prompt_blocks:[],prompt:item.prompt_blocks,
+        yours:choice(record.group.choices,given),correct:choice(record.group.choices,item.correct_choice_id),explanation:[]});
+    });
+    else{
+      const given=picked(qid,null)?.choice_id??null;
+      slots.push({label:String(first),result:markOf(given!==null,given===record.correct_option_id),groupPrompt:[],prompt:record.prompt_blocks,
+        yours:choice(record.options,given),correct:choice(record.options,record.correct_option_id),explanation:record.explanation_blocks});
+    }
+  });
+  const allowed=new Set(snapshot.learner_asset_ids),expires=new Date(a.record.admission.closesAt).toISOString();
+  const project=blocks=>blocksWire(blocks,assetId=>{
+    if(!allowed.has(assetId))invariant();
+    return {asset_id:assetId,url:'/api/v1/student/pilot/media/'+assetId,content_type:'image/png',expires_at:expires};
+  });
+  return {score,slots,individual:false,project};
 }

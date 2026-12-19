@@ -850,7 +850,7 @@ const OWNER_GROUP_SUPERVISOR_SHA256 = '0dc43569232cf468b3ac89482aa5890eb1f4f42c3
 applySourceTransition('owner-group-supervisor-overlay.json', OWNER_GROUP_SUPERVISOR_SHA256, '1f76734e5a756ab260a1e3adcb263fb0b69b719d', 'OWNER_GROUP_SUPERVISOR');
 const GROUP_TEACHERS_SHA256 = '02702719b964f7d844329e9956466a0f5971fe01f5cc672d164454ff2f921458';
 applySourceTransition('group-teachers-overlay.json', GROUP_TEACHERS_SHA256, '5caae62e3611a4a0d4eadf85133fd73ea313c67b', 'GROUP_TEACHERS');
-const TELEGRAM_REENTRY_SHA256 = '66d8596dc3d39b24fa20bfeb9da3d65e415b75788b2291d70e225c873f07ddf0';
+const TELEGRAM_REENTRY_SHA256 = '940ad1e8aa487ed87fd9eaeae8f040ef36acb0ba5a95a3978f49da8462a47426';
 applySourceTransition('telegram-reentry-overlay.json', TELEGRAM_REENTRY_SHA256, 'bc850ea4a578191dc8c9e3826e10c14207b8ac2e', 'TELEGRAM_REENTRY');
 for (const file of selected.values()) {
   const bytes = readTarget(file.path);

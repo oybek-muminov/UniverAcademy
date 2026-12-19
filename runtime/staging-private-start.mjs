@@ -26,6 +26,9 @@ export function readStagingStaffCabinet(input, env) {
 }
 
 // The Telegram id only passes the same input check; the switch is the same for everyone.
+export function readStagingChannelConfig(input, env) {
+  return withPrivateDirectory(input, env, store => store.readChannelConfig());
+}
 export function readStagingChannelSwitch(input, env) {
   return withPrivateDirectory(input, env, store => store.readChannelSwitch());
 }

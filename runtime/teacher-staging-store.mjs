@@ -8,16 +8,16 @@ import {query,need,needId,groupView,createDraft,saveDraft,publish,assign,preview
 import {dashboard,expireVisible,displayName} from './teacher-staging-dashboard.mjs';
 import {readOwnerGroups} from './owner-group-read.mjs';
 import {addSubject,subjectCatalog,subjectsInstalled} from './owner-subjects.mjs';
-import {openAssignmentIn,ownerStaffActions,ownerStaffCommand} from './owner-staff.mjs';
+import {checkRequiredChannel,openAssignmentIn,ownerStaffActions,ownerStaffCommand} from './owner-staff.mjs';
 import {installed,ownerCreateReady,teachersOf,roleIn,subjectTeacher,supervisorOf,subjectIdsOf,registerCreator} from './group-teachers.mjs';
 import {readOwnerSnapshot} from './owner-cabinet-read.mjs';
 import {readPlatformSettings} from './platform-settings.mjs';
 const hash=s=>createHash('sha256').update(s).digest('hex');
 const actions={teacher:new Set(['dashboard','previewText','availableStudents','createGroup','addMember','removeMember','createInvite','sendInvite','importTest','readDraft','updateDraft','appendMatching','removeMatching','publishMatching','assignMatching','previewTest','publishTest','assignTest','deleteGroup','deleteTest','readMedia','putMedia','requestAccountDeletion','updateName']),
- student:new Set(['dashboard','acceptInvite','startAttempt','saveAnswer','submitAttempt','resumeAttempt','readMedia']),admin:new Set(['dashboard','approveGroup']),owner:new Set(['dashboard','ownerGroups','ownerSnapshot','ownerQuestions','ownerTelegram','readMedia','findStudent','assignTeacher','addSubject',
+ student:new Set(['dashboard','acceptInvite','startAttempt','saveAnswer','submitAttempt','resumeAttempt','reviewAttempt','attemptAnalysis','readMedia']),admin:new Set(['dashboard','approveGroup']),owner:new Set(['dashboard','ownerGroups','ownerSnapshot','ownerQuestions','ownerTelegram','readMedia','findStudent','assignTeacher','addSubject',
   'assignTest','addMember','removeMember','moveMember','deleteGroup','deleteTest','approveGroup',
   'setStudentAccess','releaseTeacher','removeTeacher','changeTeacherSubject','setGroupSupervisor','clearGroupSupervisor',
-  'attachGroupTeacher','detachGroupTeacher','createGroup','setPlatformSetting'])};
+  'attachGroupTeacher','detachGroupTeacher','createGroup','setPlatformSetting','checkRequiredChannel','addRequiredChannel','removeRequiredChannel'])};
 // Owner commands carried out through the group's or test's own teacher; the receipt and history name the Owner.
 const ownerVia=new Set(['assignTest','addMember','removeMember','moveMember','deleteGroup','deleteTest','approveGroup']);
 // A new test whose file gives no duration takes the Owner's default (platform-settings), else the importer's own 30 minutes.
@@ -168,6 +168,15 @@ async function byCabinet(tx,id){
   if(typeof id!=='string'||!/^\d{10}$/.test(id))fail('VALIDATION_ERROR',422);
   return (await query(tx,`SELECT p.id,p.telegram_id FROM ua_private.people_registration p WHERE p.univeracademy_id=$1 AND ${registeredStudent}`,[id]))[0];
 }
+// A student who joins later gets access to the group's tests that are still open (same rule as openAssignmentIn).
+// The epoch is the one just written, so the start-attempt checks (rostered + matching epoch) pass; closed tests stay closed.
+async function grantOpenAssignments(tx,personId,groupId){
+  return (await query(tx,`INSERT INTO ua_private.grants(person_id,assignment_id,rostered,grant_epoch)
+    SELECT m.person_id,a.id,true,m.epoch FROM ua_private.assignments a JOIN ua_private.memberships m ON m.person_id=$1
+    WHERE a.group_id=$2 AND m.active AND m.affinity_group_id=$2 AND NOT COALESCE(a.record->'cancelled'='true'::jsonb,false)
+      AND jsonb_typeof(a.record#>'{admission,closesAt}')='number' AND (a.record#>>'{admission,closesAt}')::numeric>$3
+    ON CONFLICT DO NOTHING RETURNING 1`,[personId,groupId,tx.now])).length;
+}
 async function enroll(tx,g,studentId){
   let rows;
   try {
@@ -183,7 +192,7 @@ async function enroll(tx,g,studentId){
   need(await query(tx,'UPDATE ua_private.memberships SET active=true,affinity_group_id=$2,revision=revision+1,epoch=epoch+1 WHERE person_id=$1 AND revision=$3 AND NOT active AND affinity_group_id IS NULL RETURNING person_id',[studentId,g.id,m.revision]));
   await query(tx,"UPDATE ua_private.people SET profile=jsonb_set(profile,'{active_group_id}',to_jsonb($2::text)) WHERE id=$1",[studentId,g.id]);
   await query(tx,'UPDATE ua_private.groups SET revision=revision+1 WHERE id=$1',[g.id]);
-  return groupView(g);
+  return {...groupView(g),openTestsGranted:await grantOpenAssignments(tx,studentId,g.id)};
 }
 // Removing a student mirrors the roster-removal rule: never while a test is running, and the old
 // access to unstarted tests stops at once because the membership epoch moves on. The student returns
@@ -304,7 +313,7 @@ async function accept(tx,actor,{token},key){
   if(!(await query(tx,'SELECT 1 FROM ua_cabinet.invites WHERE digest=$1 AND expires_at>clock_timestamp()',[digest])).length)fail('INVITE_EXPIRED',410);
   const prior=(await query(tx,'SELECT invite_digest FROM ua_cabinet.redemptions WHERE student_id=$1 AND command_key=$2',[actor.personId,key]))[0];
   if(prior && prior.invite_digest!==digest)fail('IDEMPOTENCY_CONFLICT',409);
-  const out=await enroll(tx,g,actor.personId);
+  const {openTestsGranted,...out}=await enroll(tx,g,actor.personId);
   await query(tx,'INSERT INTO ua_cabinet.redemptions(invite_digest,student_id,command_key) VALUES($1,$2,$3) ON CONFLICT DO NOTHING',[digest,actor.personId,key]);
   // The student now has a group: every bot invitation message still in their chat is due for removal at once.
   if((await query(tx,"SELECT to_regclass('ua_cabinet.invite_messages') IS NOT NULL AS ok"))[0].ok)
@@ -329,8 +338,11 @@ async function media(tx,actor,action,input){
       JOIN ua_private.assignments a ON a.id=t.assignment_id JOIN ua_private.memberships m ON m.person_id=t.person_id AND m.affinity_group_id=a.group_id
       JOIN ua_private.groups g ON g.id=a.group_id AND g.status='active'
       JOIN ua_private.grants gr ON gr.assignment_id=a.id AND gr.person_id=t.person_id
-      WHERE x.asset_id=f.id AND t.person_id=$2 AND t.body->>'status'='in_progress' AND m.active AND gr.rostered AND gr.grant_epoch=m.epoch
-        AND NOT (a.record->>'cancelled')::boolean AND (t.body->>'deadlineAt')::numeric>extract(epoch FROM clock_timestamp())*1000
+      WHERE x.asset_id=f.id AND t.person_id=$2 AND m.active AND gr.rostered AND gr.grant_epoch=m.epoch
+        AND NOT (a.record->>'cancelled')::boolean AND (
+          (t.body->>'status'='in_progress' AND (t.body->>'deadlineAt')::numeric>extract(epoch FROM clock_timestamp())*1000)
+          -- Tahlil: a finished attempt sees its own test pictures once the group window has closed.
+          OR (t.body->>'status' IN ('submitted','expired') AND (a.record#>>'{admission,closesAt}')::numeric<=extract(epoch FROM clock_timestamp())*1000))
         FOR SHARE OF t,a,m,gr,g)`,[id,actor.personId]);
   return {bytes:need(rows).png,contentType:'image/png'};
 }
@@ -614,6 +626,8 @@ export async function runStagingPilot(tx,identity,action,input={},key,mixedDraft
     if(!p)fail('NOT_FOUND',404);
     return {telegramId:p.telegram_id===null?null:Number(p.telegram_id)};
   }
+  // A read: nothing is written, so it needs no idempotency key, receipt or history row.
+  if(action==='checkRequiredChannel')return checkRequiredChannel(tx,input);
   if(action==='findStudent')return findStudent(tx,input);
   if(action==='availableStudents')return availableStudents(tx,actor,input);
   if(action==='readMedia'||action==='putMedia')return media(tx,actor,action,input);
@@ -622,6 +636,10 @@ export async function runStagingPilot(tx,identity,action,input={},key,mixedDraft
     return editableDraft(s,t);
   }
   if(action==='previewTest')return preview(tx,actor,input.testId);
+  if(action==='reviewAttempt'||action==='attemptAnalysis'){
+    const {runAttemptReview}=await import('./teacher-attempt-review.mjs');
+    return runAttemptReview(tx,actor,action,input);
+  }
   if(attemptActions.has(action)){
     if(Object.hasOwn(input,'format')){
       if(actor.role!=='student'||typeof mixedAttemptPort!=='function')fail('NOT_FOUND',404);

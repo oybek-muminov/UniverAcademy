@@ -33,6 +33,10 @@ export function createStagingInviteDeliveryStore({pool}){
     readChannelSwitch(){
       return transaction(async q=>(await readPlatformSettings(q))?.channelGate??null);
     },
+    // Switch and the Owner's channel list together: {enabled, channels}, each null when not set.
+    readChannelConfig(){
+      return transaction(async q=>{const s=await readPlatformSettings(q);return {enabled:s?.channelGate??null,channels:s?.requiredChannels??null};});
+    },
     async readStaffCabinet({telegramUserId}) {
       if (!Number.isSafeInteger(telegramUserId) || telegramUserId <= 0) throw Error('INVALID_TELEGRAM_ID');
       // Presentation hint for this verified private chat. Browser access still requires

@@ -109,7 +109,9 @@ export async function readOwnerSnapshot(tx,actorId=null){
     groupTeachers:multiGroups,
     groupCreate,
     // null: platform-settings is not installed (Settings stay read-only).
-    settings:await readPlatformSettings((text,values)=>rows(tx,text,values)),
+    settings:await readPlatformSettings((text,values)=>rows(tx,text,values)).then(s=>s&&{...s,requiredChannels:s.requiredChannels??[]}),
+    // The required-channels list can be changed only once platform-settings 002 is installed.
+    channelsManage:(await rows(tx,"SELECT to_regprocedure('ua_cabinet.valid_required_channels(jsonb)') IS NOT NULL AS ok"))[0].ok,
     teachers:teachers.map(t=>withEntries({...t,since:whole(t.since)})),
     groups:groups.map(g=>({...g,createdAt:whole(g.createdAt)})),
     students:students.map(withEntries),

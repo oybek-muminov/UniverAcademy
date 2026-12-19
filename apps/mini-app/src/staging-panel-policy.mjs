@@ -33,3 +33,10 @@ export function clockText(total) {
   const seconds = Math.max(0, Math.floor(total));
   return String(Math.floor(seconds / 60)).padStart(2, '0') + ':' + String(seconds % 60).padStart(2, '0');
 }
+
+// Result grid cell: mark, accessible word and style for one question label.
+export function reviewCell(result) {
+  if (result === 'correct') return { mark: '✓', word: 'to‘g‘ri', className: 'correct' };
+  if (result === 'wrong') return { mark: '✗', word: 'xato', className: 'wrong' };
+  return { mark: '—', word: 'javobsiz', className: 'blank' };
+}

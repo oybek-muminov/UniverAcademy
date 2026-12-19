@@ -77,11 +77,12 @@ export function cleanSnapshot(raw) {
     lastEntryAt: Number.isSafeInteger(p.lastEntryAt) && p.lastEntryAt > 0 ? p.lastEntryAt : null });
   // null: platform-settings not installed. Each value is optional (null = the server's own default).
   const rs = raw.settings, settings = rs && typeof rs === 'object' ? { channelGate: typeof rs.channelGate === 'boolean' ? rs.channelGate : null,
-    defaultTestMinutes: Number.isSafeInteger(rs.defaultTestMinutes) && rs.defaultTestMinutes >= 1 && rs.defaultTestMinutes <= 1440 ? rs.defaultTestMinutes : null } : null;
-  const rc = raw.channel, channel = rc && typeof rc === 'object' && /^@[A-Za-z][A-Za-z0-9_]{4,31}$/.test(rc.channel) && typeof rc.workerEnabled === 'boolean'
-    ? { channel: rc.channel, workerEnabled: rc.workerEnabled } : null;
+    defaultTestMinutes: Number.isSafeInteger(rs.defaultTestMinutes) && rs.defaultTestMinutes >= 1 && rs.defaultTestMinutes <= 1440 ? rs.defaultTestMinutes : null,
+    // The list students are held to (stored list; none means empty).
+    requiredChannels: list(rs.requiredChannels, 10).filter(c => c && /^@[A-Za-z][A-Za-z0-9_]{4,31}$/.test(c.username) && text(c.title)).map(c => ({ username: c.username, title: c.title })) } : null;
+  const rc = raw.channel, channel = rc && typeof rc === 'object' && typeof rc.workerEnabled === 'boolean' ? { workerEnabled: rc.workerEnabled } : null;
   return { serverNow: raw.serverNow, subjects, staffCommands: raw.staffCommands === true, supervisorCommand: raw.supervisorCommand === true,
-    groupTeachers: raw.groupTeachers === true, groupCreate: raw.groupCreate === true, settings, channel, entryTimes: raw.entryTimes === true, teachers: teachers.map(entry), groups, students: students.map(entry), tests, assignments, results, live, history };
+    groupTeachers: raw.groupTeachers === true, groupCreate: raw.groupCreate === true, settings, channelsManage: raw.channelsManage === true, channel, entryTimes: raw.entryTimes === true, teachers: teachers.map(entry), groups, students: students.map(entry), tests, assignments, results, live, history };
 }
 
 // One model object for the page: lookups plus derived figures.

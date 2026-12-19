@@ -14,8 +14,9 @@ import {createClerkWorkerAdapter} from "./clerk-worker-bindings.mjs";
 import {publicEnvironmentOptions} from "./vercel-node.mjs";
 import {withPublicCors} from "./local-cors.mjs";
 import {channelGateBlocks,CHANNEL_REQUIRED_CODE} from "./channel-gate-api.mjs";
+import {readChannelGate,readChannelConfig} from "./channel-membership.mjs";
 import {createTelegramDirectory} from "./cloudflare-telegram-directory.mjs";
-import {readStagingStaffCabinet,readStagingChannelSwitch} from "./staging-private-start.mjs";
+import {readStagingStaffCabinet,readStagingChannelSwitch,readStagingChannelConfig} from "./staging-private-start.mjs";
 
 const unavailable=()=>new ApiFault("SERVICE_UNAVAILABLE",503);
 const deny=()=>{throw unavailable();};
@@ -105,7 +106,9 @@ async function telegramLoginConfig(env,transport,telegramKeys){
 }
 // Kanal a'zoligi shart: 403 + kanal havolasi. Mini App shu kod bo'yicha "Kanalga o'tish" ekranini ochadi.
 function channelRequired(gate){
-  return new Response(JSON.stringify({error:{code:CHANNEL_REQUIRED_CODE,message:CHANNEL_REQUIRED_CODE,request_id:crypto.randomUUID(),channel_url:gate.url}}),{status:403,
+  const list=gate.missing?.length?gate.missing:gate.channels;
+  return new Response(JSON.stringify({error:{code:CHANNEL_REQUIRED_CODE,message:CHANNEL_REQUIRED_CODE,request_id:crypto.randomUUID(),channel_url:list[0].url,
+    channels:list.map(({url,title})=>({url,title}))}}),{status:403,
     headers:{"content-type":"application/json; charset=utf-8","cache-control":"no-store",
       "cdn-cache-control":"no-store","cloudflare-cdn-cache-control":"no-store"}});
 }
@@ -123,8 +126,8 @@ function registrationRoute(request){
  * deployment gates; a syntactically valid binding does not establish them.
  */
 export function createCloudflareEntrypoint({loadClient=async()=>(await import("pg")).Client,
-  makeClerk=createClerkWorkerAdapter,transport=request=>globalThis.fetch(request),now=Date.now,readStaff=readStagingStaffCabinet,readSwitch=readStagingChannelSwitch,telegramKeys=defaultTelegramKeys}={}){
-  if([loadClient,makeClerk,transport,now,readStaff,readSwitch,telegramKeys].some(v=>typeof v!=="function"))throw unavailable();
+  makeClerk=createClerkWorkerAdapter,transport=request=>globalThis.fetch(request),now=Date.now,readStaff=readStagingStaffCabinet,readSwitch=readStagingChannelSwitch,readConfig=readStagingChannelConfig,telegramKeys=defaultTelegramKeys}={}){
+  if([loadClient,makeClerk,transport,now,readStaff,readSwitch,readConfig,telegramKeys].some(v=>typeof v!=="function"))throw unavailable();
   return Object.freeze({async fetch(request,env){
     let publics;
     try{
@@ -147,6 +150,16 @@ export function createCloudflareEntrypoint({loadClient=async()=>(await import("p
         // Liveness only: no private binding, database, provider, version or topology.
         if(scopedRequest.method==="GET"&&new URL(scopedRequest.url).pathname==="/health")
           return new Response('{"status":"ok"}',{status:200,headers:{"content-type":"application/json","cache-control":"no-store"}});
+        // Ochiq: majburiy kanallar ro'yxati. Baza xatosida yoki ro'yxat bo'sh bo'lsa — kanal yo'q.
+        if(scopedRequest.method==="GET"&&new URL(scopedRequest.url).pathname.replace(/\/$/,"")==="/api/v1/channels/required"){
+          let gate=null;
+          try{
+            const c=await readChannelConfig(()=>readConfig({telegramUserId:1},env)); // id faqat kirish tekshiruvidan o'tish uchun
+            gate=readChannelGate(env,c.enabled,c.channels);
+          }catch{}
+          return new Response(JSON.stringify({channels:(gate?.channels??[]).map(({url,title})=>({url,title}))}),{status:200,
+            headers:{"content-type":"application/json; charset=utf-8","cache-control":"no-store"}});
+        }
         if(!new URL(scopedRequest.url).pathname.startsWith("/api/v1/"))return response("NOT_FOUND",404);
         if(!registrationRoute(scopedRequest))return isContractPath(new URL(scopedRequest.url).pathname)?response():response("NOT_FOUND",404);
         let clerk,result;
@@ -177,7 +190,7 @@ export function createCloudflareEntrypoint({loadClient=async()=>(await import("p
               fetcher:(url,init)=>transport(new Request(url,init)),
               isLinked:async id=>(await directory.lookupTelegramStart({update_id:0,telegram_user_id:id},lookupEnv)).status==="linked",
               isStaff:async id=>(await readStaff({telegramUserId:id},env))!==null,
-              readSwitch:id=>readSwitch({telegramUserId:id},env)});
+              readConfig:id=>readConfig({telegramUserId:id},env)});
             if(blocked){result=channelRequired(blocked);return result;}
           }
           clerk=await makeClerk(bindings.settings,{secretKey:bindings.secretKey,transport,now,

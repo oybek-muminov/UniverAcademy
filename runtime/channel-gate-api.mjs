@@ -1,5 +1,5 @@
 import {verifyTelegramLaunch} from '../supabase/functions/univeracademy-api/telegram-return.ts';
-import {readChannelGate,readChannelSwitch,checkChannelMembership} from './channel-membership.mjs';
+import {readChannelGate,readChannelConfig,missingChannels} from './channel-membership.mjs';
 
 export const CHANNEL_REQUIRED_CODE='CHANNEL_MEMBERSHIP_REQUIRED';
 
@@ -9,21 +9,22 @@ export const CHANNEL_REQUIRED_CODE='CHANNEL_MEMBERSHIP_REQUIRED';
  * Telegram yoki baza xatosi, noto'g'ri sozlama) null — ya'ni kiritiladi.
  * Hech qachon xato tashlamaydi va resume'ning o'zini o'zgartirmaydi.
  * isLinked/isStaff — server portlari: (telegramUserId) => Promise<boolean>.
- * readSwitch — Ega kabinetidagi yoq/o'chir: (telegramUserId) => Promise<boolean|null>; yo'q yoki xato — Cloudflare qiymati. */
-export async function channelGateBlocks({request,env,bindings,fetcher,now,isLinked,isStaff,readSwitch}){
+ * readConfig — (id) => Promise<{enabled,channels}>: Ega yoqqan holat va kanallar ro'yxati; yo'q bo'lsa kanal sharti ham yo'q. */
+export async function channelGateBlocks({request,env,bindings,fetcher,now,isLinked,isStaff,readConfig}){
   try{
-    if(!readChannelGate(env,true))return null; // Kanal yozilmagan.
+    if(typeof readConfig!=='function')return null;
     const body=JSON.parse(await request.clone().text());
     const raw=body?.init_data;if(typeof raw!=='string'||!raw)return null;
     // Imzo/muddat noto'g'ri bo'lsa, odatiy resume o'zining xatosini beradi.
     const launch=await verifyTelegramLaunch(raw,bindings.botToken,bindings.sessionPolicy,now());
     const id=launch.telegramUserId;
-    const gate=readChannelGate(env,typeof readSwitch==='function'?await readChannelSwitch(()=>readSwitch(id)):undefined);
+    const c=await readChannelConfig(()=>readConfig(id));
+    const gate=readChannelGate(env,c.enabled,c.channels);
     if(!gate)return null;
-    const status=await checkChannelMembership({token:bindings.botToken,channel:gate.channel,userId:id,fetcher});
-    if(status!=='not_member')return null;
+    const missing=await missingChannels({token:bindings.botToken,gate,userId:id,fetcher});
+    if(!missing.length)return null;
     if(await isLinked(id)!==true)return null; // Yangi o'quvchidan kanal so'ralmaydi.
     if(await isStaff(id)!==false)return null; // Xodim yoki noaniq — kiritiladi.
-    return gate;
+    return {...gate,missing};
   }catch{return null;}
 }

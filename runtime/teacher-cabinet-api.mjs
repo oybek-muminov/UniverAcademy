@@ -18,9 +18,9 @@ import { runStagingPilot } from './teacher-staging-store.mjs';
 
 const actions={
   teacher:new Set(['createGroup','addMember','removeMember','deleteGroup','deleteTest','requestAccountDeletion','updateName','createInvite','sendInvite','importTest','readDraft','updateDraft','appendMatching','removeMatching','publishMatching','assignMatching','previewTest','publishTest','assignTest']),
-  student:new Set(['acceptInvite','startAttempt','resumeAttempt','saveAnswer','submitAttempt']),
+  student:new Set(['acceptInvite','startAttempt','resumeAttempt','saveAnswer','submitAttempt','reviewAttempt','attemptAnalysis']),
   admin:new Set(['approveGroup']),
-  owner:new Set(['findStudent','assignTeacher','addSubject','assignTest','addMember','removeMember','moveMember','deleteGroup','deleteTest','approveGroup','setStudentAccess','releaseTeacher','removeTeacher','changeTeacherSubject','setGroupSupervisor','clearGroupSupervisor','attachGroupTeacher','detachGroupTeacher','createGroup','setPlatformSetting']),
+  owner:new Set(['findStudent','assignTeacher','addSubject','assignTest','addMember','removeMember','moveMember','deleteGroup','deleteTest','approveGroup','setStudentAccess','releaseTeacher','removeTeacher','changeTeacherSubject','setGroupSupervisor','clearGroupSupervisor','attachGroupTeacher','detachGroupTeacher','createGroup','setPlatformSetting','checkRequiredChannel','addRequiredChannel','removeRequiredChannel']),
 };
 async function bodyBytes(request,max) {
   if (Number(request.headers.get('content-length'))>max) fail('FILE_TOO_LARGE',413);
@@ -206,6 +206,8 @@ export function createCabinetApi(options, normalizeImage) {
       const pool=transactionPoolPort(options.pool);
       const operation=async(tx,actor)=>{
         if(appendScope&&mixedDraftPort&&actor.personId!==appendScope.teacherId)fail('NOT_FOUND',404);
+        // Owner channel commands: the Telegram check.
+        tx.checkChannel=Object.getOwnPropertyDescriptor(options,'checkChannel')?.value;
         if(action==='putMedia') input={id:randomUUID(),contentType:'image/png',bytes:await normalizeImage(input.raw,input.type)};
         const data=await runStagingPilot(tx,actor,action,input,key,mixedDraftPort,mixedPublishPort,mixedAttemptPort,matchingDashboard,mixedAssignPort,assignmentReady,unifiedAuthoring,unifiedStudent?'unified':'legacy');
         if(action==='dashboard'&&draftAuthoring&&actor.role==='teacher')return {...data,matchingDraftAuthoringEnabled:true,...(unifiedAuthoring?{unifiedEditorAuthoringEnabled:true}:{})};

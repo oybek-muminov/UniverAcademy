@@ -88,3 +88,40 @@ test('only the signed-in Owner writes the platform settings, within their bounds
   await asOperator('platform-settings/001_up.sql');
   assert.deepEqual(await members(db), before);
 });
+
+test('002 adds the Owner-set required channels list without touching stored settings; 002_down withdraws it', async t => {
+  const { db, asOperator } = await install(t);
+  const before = await members(db);
+  await asOperator('platform-settings/001_up.sql');
+  const owner = (await provisionStaff(db, 'Ega', 'owner')).id, teacher = (await provisionStaff(db, 'Ustoz', 'teacher')).id;
+  const set = (key, value, actor = owner) => asServer(db, actor, 'SELECT ua_cabinet.owner_set_platform_setting($1,$2,$3::jsonb)', [actor, key, JSON.stringify(value)]);
+  const stored = async () => Object.fromEntries((await db.query('SELECT key,value FROM ua_cabinet.platform_settings')).rows.map(r => [r.key, r.value]));
+  await set('channel_gate', true); await set('default_test_minutes', 90);
+  await rejects(set('required_channels', []), /SETTING_INVALID/);
+
+  await asOperator('platform-settings/002_up.sql');
+  assert.deepEqual(await members(db), before, 'the operator keeps no Owner role access');
+  await rejects(asOperator('platform-settings/002_up.sql'), /already installed/);
+  assert.deepEqual(await stored(), { channel_gate: true, default_test_minutes: 90 }, 'existing rows untouched');
+
+  const ch = (username, title = 'Kanal') => ({ username, title });
+  await rejects(set('required_channels', [ch('@PhysicsHubUZ')], teacher), /ASSIGN_FORBIDDEN/);
+  for (const value of [{}, 'x', [ch('PhysicsHubUZ')], [ch('@ab')], [ch('@PhysicsHubUZ', '')], [ch('@PhysicsHubUZ', 'x'.repeat(129))],
+    [{ ...ch('@PhysicsHubUZ'), extra: 1 }], [{ username: '@PhysicsHubUZ' }], [ch('@PhysicsHubUZ'), ch('@physicshubuz')],
+    Array.from({ length: 11 }, (_, i) => ch('@Channel' + i))])
+    await rejects(set('required_channels', value), /SETTING_INVALID/);
+  await set('required_channels', [ch('@PhysicsHubUZ', 'Physics Hub UZ'), ch('@MathHubUZ', 'Math Hub UZ')]);
+  await set('required_channels', []);
+  assert.deepEqual((await stored()).required_channels, []);
+  // The table check guards direct writes too (the Owner function is the only writer in practice).
+  await rejects(db.query(`INSERT INTO ua_cabinet.platform_settings VALUES('required_channels','[1]','${owner}',1)
+    ON CONFLICT (key) DO UPDATE SET value=EXCLUDED.value`), /platform_settings_value_check/);
+  await rejects(db.query(`INSERT INTO ua_cabinet.platform_settings VALUES('other','true','${owner}',1)`), /platform_settings_key_check/);
+
+  await asOperator('platform-settings/002_down.sql');
+  assert.deepEqual(await stored(), { channel_gate: true, default_test_minutes: 90 });
+  await rejects(set('required_channels', []), /SETTING_INVALID/);
+  await set('default_test_minutes', 45);
+  await asOperator('platform-settings/002_up.sql');
+  assert.deepEqual(await members(db), before);
+});

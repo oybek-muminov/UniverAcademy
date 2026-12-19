@@ -631,7 +631,8 @@ export function mountTeacherWorkspace(root, options) {
   };
   async function addStudent(groupId, id) {
     if (disposed || writing || groupId !== el('member-group').value) return;
-    await command('addMember', { groupId, univeracademy_id: id }, 'O‘quvchi guruhga qo‘shildi.', () => {
+    await command('addMember', { groupId, univeracademy_id: id },
+      data => 'O‘quvchi guruhga qo‘shildi.' + (data?.openTestsGranted > 0 ? ' Guruhdagi ' + data.openTestsGranted + ' ta ochiq test unga ham berildi.' : ''), () => {
       if (el('member-group').value === groupId) el('student-number').value = '';
     });
     if (!disposed && el('member-group').value === groupId) picker.refresh(true);
@@ -741,20 +742,7 @@ export function mountTeacherWorkspace(root, options) {
     const minutes = Math.round((display.durationSeconds ?? 0) / 60);
     box.append(node('p', `${display.title} · ${display.subjectName ? display.subjectName + ' · ' : ''}${minutes} daqiqa · ${display.questionCount} ta savol · ${display.scoreSlots} ball katagi`));
     for (const warning of display.warnings ?? []) box.append(node('p', warning));
-    const list = node('ol');
-    const kindLabel = kind => kind === 'moslashtirish' ? 'Moslashtirish' : kind === 'yozma' ? 'Yozma' : '4 variantli';
-    for (const q of display.questions ?? []) {
-      const label = q.label ? `${q.number}(${q.label})` : String(q.number);
-      list.append(node('li', `${label}. ${kindLabel(q.kind)}: ${q.text} — ${q.answer}`));
-    }
-    // The question list stays folded so the page stays short on a phone; the summary line above is always visible.
-    const fold = node('details');
-    fold.className = 'preview-questions';
-    fold.append(node('summary', 'Savollar va javoblarni ko‘rish (' + display.questionCount + ' ta savol)'), list);
-    box.append(fold);
-    el('view-file').disabled = false;
     box.hidden = false;
-    el('edit-file').disabled = previewKind === 'mixed' && !unifiedEditor;
     el('save-draft').disabled = false;
   }
   function resetPreview() {
@@ -762,8 +750,6 @@ export function mountTeacherWorkspace(root, options) {
     previewKind = null;
     el('preview').replaceChildren();
     el('preview').hidden = true;
-    el('view-file').disabled = true;
-    el('edit-file').disabled = true;
     el('save-draft').disabled = true;
   }
   el('test-file').onchange = async () => {
@@ -909,12 +895,6 @@ export function mountTeacherWorkspace(root, options) {
       }
     });
   };
-  el('view-file').onclick = () => {
-    if (!preview) return;
-    if (previewKind === 'mixed') void modal.open(el('view-file'), () => mixedStudentPreview(
-      { format: matchingFormat, id: 'file-preview', revision: 0, draft: preview }, 'file-preview'));
-    else void modal.open(el('view-file'), () => preview);
-  };
 
   // The editor offers an unsaved browser copy of a new test inside itself; when that offer appears, show the editor.
   function showRestoreOffer() {
@@ -983,7 +963,6 @@ export function mountTeacherWorkspace(root, options) {
   }
   el('mode-file').onclick = () => testMode('file');
   el('mode-manual').onclick = () => testMode('manual');
-  el('edit-file').onclick = () => { if (preview) { editor.openFile(preview); testMode('manual'); } };
   if(!unifiedEditor&&Object.getOwnPropertyDescriptor(options,'matchingAppendEnabled')?.value===true){
     void import('./matching-append-panel.mjs').then(({mountMatchingAppend})=>{
       if(disposed)return;

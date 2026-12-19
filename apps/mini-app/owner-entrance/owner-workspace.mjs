@@ -45,13 +45,18 @@ const faultTexts = {
   GROUP_HAS_OTHER_TEACHERS: 'Guruhda boshqa ustozlar bor. Guruhni faqat yakka ustoz o‘chira oladi.',
   FEATURE_NOT_INSTALLED: 'Ega guruhi hozircha bu muhitda yoqilmagan.',
   SETTINGS_UNAVAILABLE: 'Sozlamani saqlash hozir mavjud emas.',
+  CHANNEL_INVALID: 'Kanal manzilini @kanal_nomi yoki https://t.me/kanal_nomi ko‘rinishida yozing.',
+  CHANNEL_ALREADY_LISTED: 'Bu kanal ro‘yxatda bor.', CHANNEL_LIMIT: 'Ko‘pi bilan 10 ta kanal qo‘shish mumkin.',
+  CHANNEL_NOT_FOUND: 'Bunday kanal topilmadi. Manzilni tekshiring.', CHANNEL_NOT_A_CHANNEL: 'Bu kanal emas (guruh yoki boshqa chat). Faqat ochiq kanal qo‘shiladi.',
+  CHANNEL_BOT_NOT_ADMIN: 'UniverAcademy boti bu kanalda admin emas. Avval botni kanalga admin qiling.',
+  CHANNEL_CHECK_UNAVAILABLE: 'Telegram hozir javob bermadi. Birozdan keyin qayta urinib ko‘ring.', CHANNEL_NOT_LISTED: 'Bu kanal ro‘yxatda yo‘q.',
 };
 const ACTIONS = {
   assignTeacher: 'Ustoz tayinlandi', createGroup: 'Guruh yaratildi', approveGroup: 'Guruh tasdiqlandi', addMember: 'Guruhga o‘quvchi qo‘shildi',
   addSubject: 'Fan qo‘shildi', setStudentAccess: 'O‘quvchi kirishi o‘zgartirildi', releaseTeacher: 'Ustoz guruhdan bo‘shatildi',
   removeTeacher: 'Ustozlikdan olindi', changeTeacherSubject: 'Ustoz fani o‘zgartirildi', setGroupSupervisor: 'Guruh nazoratchisi almashtirildi',
   attachGroupTeacher: 'Ustoz guruhga biriktirildi', detachGroupTeacher: 'Ustoz guruhdan bo‘shatildi', clearGroupSupervisor: 'Nazoratchi olib tashlandi',
-  setPlatformSetting: 'Sozlama o‘zgartirildi', removeMember: 'Guruhdan o‘quvchi chiqarildi', moveMember: 'O‘quvchi boshqa guruhga o‘tkazildi', deleteGroup: 'Guruh o‘chirildi', importTest: 'Test yuklandi', updateDraft: 'Test tahrirlandi',
+  setPlatformSetting: 'Sozlama o‘zgartirildi', addRequiredChannel: 'Majburiy kanal qo‘shildi', removeRequiredChannel: 'Majburiy kanal olib tashlandi', removeMember: 'Guruhdan o‘quvchi chiqarildi', moveMember: 'O‘quvchi boshqa guruhga o‘tkazildi', deleteGroup: 'Guruh o‘chirildi', importTest: 'Test yuklandi', updateDraft: 'Test tahrirlandi',
   publishTest: 'Test nashr qilindi', assignTest: 'Test guruhga berildi', deleteTest: 'Test o‘chirildi', createInvite: 'Taklifnoma yaratildi',
   sendInvite: 'Taklifnoma yuborildi', requestAccountDeletion: 'Hisobni o‘chirish so‘raldi',
 };
@@ -76,7 +81,7 @@ const DETAIL = { fan: 'fanlar', ustoz: 'oqituvchilar', guruh: 'guruhlar', oquvch
 export function mountOwnerCabinet(host, options) {
   const doc = host.ownerDocument;
   const expected = options.identity.current();
-  let controller, boundPerson = null, disposed = false, notice = '';
+  let controller, boundPerson = null, disposed = false, notice = '', reopenChannels = false;
   const sameIdentity = () => {
     const now = options.identity.current();
     return expected && now && now.userId === expected.userId && now.generation === expected.generation;
@@ -350,20 +355,24 @@ export function mountOwnerCabinet(host, options) {
       }
       if (view === 'sozlamalar') {
         const set = m.snap.settings, ch = m.snap.channel;
-        // Changeable once platform-settings is installed; the channel itself stays in the Worker settings.
+        // Changeable once platform-settings is installed.
         const live = {
           'Testni ishlash vaqti': set && (() => { const min = set.defaultTestMinutes ?? 30;
             return h('div.setrow', null, h('div', null, h('div.lbl', null, 'Testni ishlash vaqti'), h('div.desc', null, 'Faylida vaqt yozilmagan yangi testlar uchun. Berilgan testlarga ta’sir qilmaydi.')),
               h('div.chips', null, h('span.mutednum', null, min + ' daqiqa'), button('O‘zgartirish', () => openSheet(minutesSheet(min)), 'small'))); })(),
-          'Telegram kanalga a’zolik sharti': set && (() => { const on = set.channelGate ?? ch?.workerEnabled ?? false;
+          'Telegram kanalga a’zolik sharti': set && (() => { const on = set.channelGate ?? ch?.workerEnabled ?? false, chs = set.requiredChannels, names = chs.map(c => c.username).join(', ');
             return h('div.setrow', null, h('div', null, h('div.lbl', null, 'Telegram kanalga a’zolik sharti'),
-              h('div.desc', null, ch ? `Kabineti bor o‘quvchi ${ch.channel} kanaliga a’zo bo‘lmasa, kabinet ochilmaydi.` : 'Kanal sozlanmagan.')),
-              ch ? h('div.chips', null, on ? badge('Yoqilgan', 'good') : badge('O‘chirilgan', 'mute'), button(on ? 'O‘chirish' : 'Yoqish', () => openSheet(confirmSheet({ kind: 'sorov',
-                what: 'Telegram kanalga a’zolik sharti', heading: on ? 'O‘chirish' : 'Yoqish', rule: on ? `O‘quvchilardan ${ch.channel} kanaliga a’zolik so‘ralmaydi.` : `Kabineti bor o‘quvchi ${ch.channel} kanaliga a’zo bo‘lmaguncha kabinet ochilmaydi.`,
-                run: key => port.setPlatformSetting('channelGate', !on, key), done: `Kanal sharti ${on ? 'o‘chirildi' : 'yoqildi'}.`, hash: 'sozlamalar' })), 'small')) : badge('Kanal yo‘q', 'mute')); })(),
+              h('div.desc', null, chs.length ? `Kabineti bor o‘quvchi barcha kanallarga a’zo bo‘lmasa, kabinet ochilmaydi: ${names}.` : 'Kanal qolmagan — avval kanal qo‘shing.')),
+              chs.length ? h('div.chips', null, on ? badge('Yoqilgan', 'good') : badge('O‘chirilgan', 'mute'), button(on ? 'O‘chirish' : 'Yoqish', () => openSheet(confirmSheet({ kind: 'sorov',
+                what: 'Telegram kanalga a’zolik sharti', heading: on ? 'O‘chirish' : 'Yoqish', rule: on ? `O‘quvchilardan ${names} kanallariga a’zolik so‘ralmaydi.` : `Kabineti bor o‘quvchi barcha kanallarga (${names}) a’zo bo‘lmaguncha kabinet ochilmaydi.`,
+                run: key => port.setPlatformSetting('channelGate', !on, key), done: `Kanal sharti ${on ? 'o‘chirildi' : 'yoqildi'}.`, hash: 'sozlamalar' })), 'small')) : badge(on ? 'Yoqilgan' : 'O‘chirilgan', 'mute')); })(),
+          'Majburiy kanallar': set && (() => m.snap.channelsManage
+            ? h('div.setrow', null, h('div', null, h('div.lbl', null, 'Majburiy kanallar'), h('div.desc', null, 'Qaysi kanallarga a’zo bo‘lish shart.')),
+              h('div.chips', null, h('span.mutednum', null, `${set.requiredChannels.length} ta kanal`), button('Boshqarish ›', () => go(channelsPage()), 'small')))
+            : null)(),
         };
         const rows = [['Test qoidalari', ['Testni ishlash vaqti', 'Topshiriqning standart muddati', 'Statistik bonus', 'Natijani o‘quvchiga ko‘rsatish']],
-          ['Ro‘yxatdan o‘tish', ['Yangi o‘quvchilarni qabul qilish', 'Telegram kanalga a’zolik sharti', 'O‘quvchilar chegarasi']],
+          ['Ro‘yxatdan o‘tish', ['Yangi o‘quvchilarni qabul qilish', 'Telegram kanalga a’zolik sharti', 'Majburiy kanallar', 'O‘quvchilar chegarasi']],
           ['Xabarnomalar', ['Ustoz tayinlanganda', 'Guruh so‘roviga javob berilganda', 'Boshqa so‘rovlarga javob berilganda', 'Ega amallari haqida ustozga xabar', 'Yangi so‘rov kelganda Egaga xabar']],
           ['Baholash', ['“Yaxshi natija” chegarasi']], ['Ma’lumotlar', ['Natijalarni Excel’ga yuklab olish', 'O‘quvchilar ro‘yxatini yuklab olish']]];
         return [toolbar('Sozlamalar', 'Platformaning umumiy qoidalari'), content(
@@ -629,6 +638,52 @@ export function mountOwnerCabinet(host, options) {
           h('div.actions', null, button('Bekor qilish', closeSheet), next), status];
       } };
     }
+    // Required channels: list, preview of the student's screen, add (check first, then confirm) and remove.
+    const gateOn = () => m.snap.settings?.channelGate ?? m.snap.channel?.workerEnabled ?? false;
+    function channelsPage() {
+      const chs = m.snap.settings?.requiredChannels ?? [];
+      return { title: 'Majburiy kanallar', kind: 'sorov', body: () => [
+        h('div.headline', null, h('div', null, h('div.kind', null, 'Sozlamalar'), h('h2', null, 'Majburiy kanallar'),
+          h('p', null, 'Kabineti bor o‘quvchi barcha kanallarga a’zo bo‘lmaguncha kabinet ochilmaydi. Ustozlar va yangi ro‘yxatdan o‘tayotganlardan so‘ralmaydi.')),
+          button('Kanal qo‘shish', () => openSheet(channelAdd()), 'primary', { disabled: chs.length >= 10 })),
+        chs.length ? h('div.card', null, chs.map(c => h('div.line', null, h('div.t', null, h('b', null, c.title), h('span', null, c.username)),
+          h('div.chips', null, h('a.btn.small', { href: 'https://t.me/' + c.username.slice(1), target: '_blank', rel: 'noopener noreferrer' }, 'Kanalni ochish'),
+            button('Olib tashlash', () => openSheet(confirmSheet({ kind: 'sorov', what: 'Kanalni olib tashlash', heading: c.title,
+              rule: 'O‘quvchilardan bu kanalga a’zolik endi so‘ralmaydi.' + (chs.length === 1 ? ' Bu oxirgi kanal: olib tashlansa, a’zolik sharti ham o‘chadi.' : ''),
+              run: async key => { const r = await port.removeRequiredChannel(c.username, key); reopenChannels = true; return r; },
+              done: r => r?.gateOff ? 'Kanal olib tashlandi. A’zolik sharti ham o‘chirildi.' : 'Kanal olib tashlandi.', hash: 'sozlamalar' })), 'small.danger')))))
+          : empty('Kanal yo‘q — a’zolik sharti o‘chirilgan.', null),
+        chs.length ? section('O‘quvchi ko‘radigan ekran', h('div.stuview', null, h('b', null, 'Kanallarga a’zo bo‘ling'),
+          ...chs.map(c => h('div.pill', null, `${c.title} — kanalga o‘tish`)), h('div.pill', null, 'Tekshirish'))) : null,
+        h('p.rule', null, 'Qo‘shishdan oldin UniverAcademy botini kanalga admin qilib qo‘ying — aks holda Telegram a’zolikni tekshirishga ruxsat bermaydi. Hozircha faqat ochiq (@manzili bor) kanallar.')] };
+    }
+    function channelAdd() {
+      return { title: 'Kanal qo‘shish', kind: 'sorov', body: () => {
+        const status = h('p', { role: 'status' });
+        const input = h('input', { type: 'text', maxlength: '100', placeholder: '@kanal_nomi yoki https://t.me/kanal_nomi', 'aria-label': 'Kanal', autocomplete: 'off' });
+        const next = button('Tekshirish', async () => {
+          if (!input.value.trim()) { status.textContent = faultTexts.CHANNEL_INVALID; return; }
+          next.disabled = true; status.textContent = 'Tekshirilmoqda…';
+          try {
+            const found = await port.checkRequiredChannel(input.value.trim());
+            if (!active()) return;
+            if (!/^@[A-Za-z][A-Za-z0-9_]{4,31}$/.test(found?.username) || typeof found.title !== 'string' || !found.title) throw Object.assign(new Error('answer'), {});
+            status.textContent = '';
+            pushSheet(confirmSheet({ kind: 'sorov', what: 'Kanal qo‘shish', heading: found.title, meta: found.username + ' · bot admin ✓',
+              rule: 'Tasdiqlangach, kabineti bor o‘quvchilardan shu kanalga ham a’zolik so‘raladi.' + (gateOn() ? '' : ' A’zolik sharti hozir o‘chirilgan — uni Sozlamalarda yoqasiz.'),
+              run: async key => { const r = await port.addRequiredChannel(found.username, key); reopenChannels = true; return r; },
+              done: `“${found.title}” kanali qo‘shildi.`, hash: 'sozlamalar' }));
+          } catch (error) {
+            if (!active()) return;
+            status.textContent = error.uncertain ? 'Natija noma’lum. Qayta urinib ko‘ring.' : (faultTexts[error.code] ?? 'Tekshirib bo‘lmadi. Qayta urinib ko‘ring.');
+          } finally { next.disabled = false; }
+        }, 'primary');
+        return [h('div.headline', null, h('div', null, h('div.kind', null, 'Majburiy kanallar'), h('h2', null, 'Kanal qo‘shish'))),
+          h('label.field', null, h('span', null, 'Kanal manzili'), input),
+          h('p.rule', null, 'Avval UniverAcademy botini kanalga admin qiling. Faqat ochiq (@manzili bor) kanallar.'),
+          h('div.actions', null, button('Bekor qilish', closeSheet), next), status];
+      } };
+    }
     function historyPage() {
       return { title: 'Amallar tarixi', kind: 'sorov', body: () => [h('div.headline', null, h('div', null, h('div.kind', null, 'Sozlamalar'), h('h2', null, 'Amallar tarixi'))),
         m.snap.history.length ? h('ul.card.list.plain', null, m.snap.history.map(e => h('li', null, h('span', null, [ACTIONS[e.action] ?? e.action, e.actorName, e.targetName].filter(Boolean).join(' · ')), h('span', null, full(e.atMs)))))
@@ -681,7 +736,7 @@ export function mountOwnerCabinet(host, options) {
     // ---------- Owner commands carried out through the group's or test's teacher: pick, confirm, then reload ----------
     // Every Owner command ends here: the action, the name it applies to in large type, then Tasdiqlash / Bekor qilish.
     // Nothing is sent before "Tasdiqlash" is pressed.
-    function confirmSheet({ title = 'Tasdiqlash', kind, what, heading, rule = '', final = false, run, done, hash }) {
+    function confirmSheet({ title = 'Tasdiqlash', kind, what, heading, meta = '', rule = '', final = false, run, done, hash }) {
       const key = crypto.randomUUID();
       return { title, kind, body: () => {
         const status = h('p', { role: 'status' });
@@ -699,7 +754,7 @@ export function mountOwnerCabinet(host, options) {
             status.textContent = error.uncertain ? 'Natija noma’lum. Ro‘yxatni yangilab tekshiring.' : (faultTexts[error.code] ?? 'Bajarib bo‘lmadi. Qayta urinib ko‘ring.');
           } finally { busy = false; yes.disabled = false; }
         }, 'primary');
-        return [h('div.confirm', null, h('div.kind', null, what), h('div.big', null, heading), rule ? h('p.sub', null, rule) : null,
+        return [h('div.confirm', null, h('div.kind', null, what), h('div.big', null, heading), meta ? h('p.sub', null, meta) : null, rule ? h('p.sub', null, rule) : null,
           final ? h('p.final', null, 'Buni ortga qaytarib bo‘lmaydi.') : null),
           h('div.actions', null, yes, button('Bekor qilish', closeSheet)), status];
       } };
@@ -815,7 +870,10 @@ export function mountOwnerCabinet(host, options) {
       // Re-reads everything from the server and returns to the same section (the section lives in the address).
       h('div.side-foot', null, h('div.who', null, h('b', null, data.name), h('span', null, 'Ega')), button('Yangilash', () => { notice = ''; void open(); }), button('Chiqish', signout)));
     host.replaceChildren(h('div.oc', { 'aria-label': ownerTitle }, side, workspace, sheetHost));
-    fromHash(); draw();
+    fromHash();
+    // After a channel change the page opens again on the channel list.
+    if (reopenChannels && nav.view === 'sozlamalar' && !nav.stack.length && m.snap.channelsManage) nav.stack.push(channelsPage());
+    reopenChannels = false; draw();
     return () => doc.defaultView.removeEventListener('hashchange', onHash);
   }
 
