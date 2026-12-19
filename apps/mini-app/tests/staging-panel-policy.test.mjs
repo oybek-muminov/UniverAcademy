@@ -66,7 +66,7 @@ test('natija jadvali: to‘g‘ri ✓, xato ✗, javobsiz —', () => {
   assert.equal(reviewCell('anything-else').className, 'blank');
 });
 
-test('natija holati: 40 va past yomon, 41–60 o‘rtacha, 61–90 yaxshi, 91+ a’lo', () => {
-  for (const [p, word] of [[0, 'Yomon'], [40, 'Yomon'], [40.4, 'Yomon'], [41, 'O‘rtacha'], [60, 'O‘rtacha'], [61, 'Yaxshi'], [90, 'Yaxshi'], [91, 'A’lo'], [100, 'A’lo'], ['x', 'Yomon']])
+test('natija holati: ≤40 yomon, 41–70 o‘rtacha, 71–89 yaxshi, ≥90 a’lo', () => {
+  for (const [p, word] of [[0, 'Yomon'], [40, 'Yomon'], [40.4, 'Yomon'], [41, 'O‘rtacha'], [70, 'O‘rtacha'], [71, 'Yaxshi'], [89, 'Yaxshi'], [89.6, 'A’lo'], [90, 'A’lo'], [100, 'A’lo'], ['x', 'Yomon']])
     assert.equal(resultLevel(p).word, word, String(p));
 });
