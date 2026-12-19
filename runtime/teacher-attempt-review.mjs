@@ -58,9 +58,8 @@ export async function runAttemptReview(tx,actor,action,input){
   const r=mixed?await (await import('./teacher-mixed-attempts.mjs')).mixedReviewSlots(tx,person,input.attemptId,a,now)
     :await ordinarySlots(tx,person,input.attemptId,a,closed);
   if(!r.individual&&Number(r.score.earned)!==r.slots.filter(s=>s.result==='correct').length)invariant();
-  const hasExplanation=closed&&r.slots.some(s=>s.explanation.length>0);
-  if(action==='reviewAttempt')return {...r.score,items:r.slots.map(({label,result})=>({label,result})),analysisAvailable:hasExplanation};
-  if(!hasExplanation)fail('ANALYSIS_NOT_AVAILABLE',409);
+  if(action==='reviewAttempt')return {...r.score,items:r.slots.map(({label,result})=>({label,result})),analysisAvailable:closed};
+  if(!closed)fail('ANALYSIS_NOT_AVAILABLE',409);
   const answer=x=>({label:x.label,blocks:r.project(x.blocks)});
   return {items:r.slots.map(s=>({label:s.label,result:s.result,group_prompt_blocks:r.project(s.groupPrompt),prompt_blocks:r.project(s.prompt),
     your_answer:answer(s.yours),correct_answer:answer(s.correct),explanation_blocks:r.project(textOnly(s.explanation))}))};

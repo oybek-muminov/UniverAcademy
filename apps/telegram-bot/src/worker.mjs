@@ -122,7 +122,8 @@ function channelCheck(update) {
   if (!object(q.from) || !integer(q.from.id, 1) || q.from.is_bot !== false) return null;
   if (own(q, 'message') && (!object(q.message) || !object(q.message.chat)
       || q.message.chat.type !== 'private' || q.message.chat.id !== q.from.id)) return null;
-  return Object.freeze({ update_id: update.update_id, telegram_user_id: q.from.id, callback_query_id: q.id });
+  const messageId = own(q, 'message') && integer(q.message.message_id, 1) ? q.message.message_id : null;
+  return Object.freeze({ update_id: update.update_id, telegram_user_id: q.from.id, callback_query_id: q.id, message_id: messageId });
 }
 
 function sendBody(chatId, url) {

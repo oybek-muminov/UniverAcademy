@@ -80,6 +80,10 @@ async function handleChannelCheck(env, check) {
   try { // Yuklanish belgisini o'chirish; muvaffaqiyatsiz bo'lsa ham xabar yuboriladi.
     if (typeof env.TELEGRAM_BOT_TOKEN === 'string') await createTelegramDelivery(env.TELEGRAM_BOT_TOKEN)('answerCallbackQuery', { callback_query_id: check.callback_query_id });
   } catch { /* ixtiyoriy */ }
+  try { // A'zolik tasdiqlandi: kanal xabari endi kerak emas, chat toza qoladi.
+    if (typeof env.TELEGRAM_BOT_TOKEN === 'string' && check.message_id)
+      await createTelegramDelivery(env.TELEGRAM_BOT_TOKEN)('deleteMessage', { chat_id: check.telegram_user_id, message_id: check.message_id });
+  } catch { /* ixtiyoriy */ }
   return json({ method: 'sendMessage', chat_id: check.telegram_user_id,
     text: readChannelGate(env) ? 'Rahmat! Endi kabinetni ochishingiz mumkin.' : GREETINGS.linked,
     reply_markup: { inline_keyboard: [[{ text: staff ? 'Ustoz kabineti' : 'Kabinet',

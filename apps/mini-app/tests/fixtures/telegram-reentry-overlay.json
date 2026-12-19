@@ -88,8 +88,8 @@
   {
    "path": "apps/mini-app/src/staging-student-panel.tsx",
    "previous_sha256": "569bfcc02d2aa87941f22296d017016f4469ae5d7175736fe3a6cf2648161d67",
-   "bytes": 40372,
-   "sha256": "afd11a621e2ea278255c598b85a600ccfcd8c4da41d42804fde270fb66ef88fc"
+   "bytes": 43355,
+   "sha256": "ebb3ab169ace4a4d4a5c75b1aedae09280a0d09daf05161fbcdf9c1265420f6a"
   },
   {
    "path": "apps/mini-app/src/staging-student-port.ts",
@@ -106,8 +106,8 @@
   {
    "path": "apps/mini-app/src/style.css",
    "previous_sha256": "abd37eee1d19d579d4281598f61f1b2da39aa4c56e927f8099b66cd477c4644f",
-   "bytes": 22144,
-   "sha256": "91a911671fc1099e32771f1bca7ca7c840c8e9232ef8f4a09e24f3d8c752ef1f"
+   "bytes": 27019,
+   "sha256": "18cf1fb360daac2fd77bd6e538dfca10c3e8f62ef73060125f4cdaf050226228"
   },
   {
    "path": "apps/mini-app/src/telegram-quick-register-entry.tsx",
@@ -206,10 +206,16 @@
    "sha256": "6006a8b1ecfd1eb1de5db9cffcaf7053cc0edab8b59d4ec238a613f6195bae7e"
   },
   {
+   "path": "apps/telegram-bot/src/returning-worker.mjs",
+   "previous_sha256": "6e3bc5e9a46b4ed0b4777d27306100b3e97c045ab4575877a9aff479c45ff499",
+   "bytes": 10125,
+   "sha256": "8b4987c68b262af1feddc7e4ed1c218d71898b5f61c3677e462d791ca5d6ee81"
+  },
+  {
    "path": "apps/telegram-bot/tests/channel-gate.test.mjs",
    "previous_sha256": "79a7cf50c37c5f25b7c09508918790a2719898d9b8a566afc60c3b1fae60e872",
-   "bytes": 14690,
-   "sha256": "13a1c4dc83a4cd3e29173b702e5c1ae1e54216e73bab18dec08efe765d9c3ac6"
+   "bytes": 14956,
+   "sha256": "9fe412ef5fc507fad5cb4e787dda8037d5ca9773e276555681acd8fd27697629"
   },
   {
    "path": "apps/telegram-bot/tests/staging-invite.test.mjs",
@@ -352,8 +358,8 @@
   {
    "path": "runtime/teacher-staging-dashboard.mjs",
    "previous_sha256": "1d3ab9cc964cf0e6686ab35fbe1acfaa4f050c3fabfdb2b90ddbed53987501e2",
-   "bytes": 20590,
-   "sha256": "03cffa963621053412a2713ef27fc54f584c472ef1c4788f2d6670efdffdb2b3"
+   "bytes": 19972,
+   "sha256": "787af4fceda89882697c9f7254951d73ef87f3c4ee9354d6fa148390d9adbe07"
   },
   {
    "path": "runtime/teacher-staging-delivery.mjs",
@@ -466,8 +472,8 @@
   {
    "path": "tests/teacher-staging-pilot/native.test.mjs",
    "previous_sha256": "a8abc7c274651b8e5b60b16295c2a237543358b56473d28feb9848b17b537065",
-   "bytes": 47104,
-   "sha256": "9457eeaee1e4871ef1bde5d4fc5981496ddf96e0c4aff63b8e87112083a174e4"
+   "bytes": 47126,
+   "sha256": "baefe63f5b046df96e7dfde6e257b063b3633b6ca6aec08d291487b1effc5040"
   },
   {
    "path": "tests/teacher-staging-pilot/owner-browser.test.mjs",
