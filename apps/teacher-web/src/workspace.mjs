@@ -47,6 +47,11 @@ export function teacherGroupView(group, subjects = []) {
   return { manage, deletable: manage && group.teachers.length <= 1, roles: (mine + rest + note).trim() };
 }
 
+function groupVisibilityLabel(group) {
+  return group.status === 'active' && typeof group.selfJoinOpen === 'boolean'
+    ? group.selfJoinOpen ? '\u{1F310} Ochiq' : '\u{1F512} Yopiq' : '';
+}
+
 export function groupStatusLabel(status) {
   if (status === 'active') return 'Faol guruh';
   if (status === 'archived') return 'Arxivlangan guruh';
@@ -303,7 +308,7 @@ export function mountTeacherWorkspace(root, options) {
         el(id + '-label').hidden = false;
       }
     }
-    selectRows('member-group', next.groups, selection.group, group => group.name);
+    selectRows('member-group', next.groups, selection.group, group => [group.name,groupVisibilityLabel(group)].filter(Boolean).join(' - '));
     renderGroup();
     displayTab(selection.tab ?? activeTab, selection.test, selection.group);
     renderHome();
@@ -382,7 +387,7 @@ export function mountTeacherWorkspace(root, options) {
     el('members-card').hidden = !group;
     if (!group) return;
     const active = group.status === 'active';
-    el('group-status').textContent = groupStatusLabel(group.status);
+    el('group-status').textContent = [groupStatusLabel(group.status),groupVisibilityLabel(group)].filter(Boolean).join(' - ');
     el('group-status').dataset.state = group.status;
     el('group-roles').hidden = !roles;
     el('group-roles').textContent = roles;

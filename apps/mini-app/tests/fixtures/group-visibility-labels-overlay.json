@@ -1,0 +1,30 @@
+{
+ "format_version": 1,
+ "base_commit": "7590f4eb5165493f30694c1043e0729bf07811b4",
+ "files": [
+  {
+   "path": "apps/mini-app/owner-entrance/owner-workspace.mjs",
+   "previous_sha256": "94f3da8dbdcb9ca38e55b3ce25fb73884977c3c14855fde4a4adaf60b1be3e11",
+   "bytes": 94597,
+   "sha256": "54e771c836c354d2333906cb9464d6c0d5f909d11e3cbc7e3b4d45023a5ff558"
+  },
+  {
+   "path": "apps/teacher-web/src/workspace.mjs",
+   "previous_sha256": "0218a582dabcc784d94cae79c8e2fa212891da0c2b60bf8b4fe480464c9d79ee",
+   "bytes": 56513,
+   "sha256": "3bce3ea6d8ff25896d940ec35ae8e1f70deeb8ed8c17215c52bf7a61688774e7"
+  },
+  {
+   "path": "tests/teacher-staging-pilot/owner-browser.test.mjs",
+   "previous_sha256": "467a6310736d5eaa2a6e401afdbd9367608963bdbb0b9b1de9feb16f8f1a152e",
+   "bytes": 54073,
+   "sha256": "38a4ddd660091f792cb3ecbc3b1832e8b1ae62b48034750aecec824aec6290ad"
+  },
+  {
+   "path": "tests/teacher-staging-pilot/staff-browser.test.mjs",
+   "previous_sha256": "ea4efa3770336a90ba5a6a77ee03d62be478866f94d60a042366dfa8ceb6442e",
+   "bytes": 48320,
+   "sha256": "2603d787d552baa40512b625ff6b081ccaf1f7508648098d4d1fb6a1730f3f2d"
+  }
+ ]
+}

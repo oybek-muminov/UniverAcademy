@@ -860,6 +860,8 @@ const OPEN_GROUP_DESCRIPTION_SHA256 = '7e3f78393ab8d6cea51c9e339ca1b240c8d8dc83f
 applySourceTransition('open-group-description-overlay.json', OPEN_GROUP_DESCRIPTION_SHA256, 'ddcf49c29f7e968b495ae3423efaac5a26be6c10', 'OPEN_GROUP_DESCRIPTION');
 const OWNER_MIXED_ASSIGNMENT_SHA256 = '67595171631b3d9e01c87b269089ceb3ee8cdd3c99973d12eaa23dd02d0afa62';
 applySourceTransition('owner-mixed-assignment-overlay.json', OWNER_MIXED_ASSIGNMENT_SHA256, '36cd91a7ca342c98ad7f15163b2a47cbeae84350', 'OWNER_MIXED_ASSIGNMENT');
+const GROUP_VISIBILITY_LABELS_SHA256 = '01039b00628413a8bd753d4ddb88c215dc923abc1cebe5f53f28261910a545a7';
+applySourceTransition('group-visibility-labels-overlay.json', GROUP_VISIBILITY_LABELS_SHA256, '7590f4eb5165493f30694c1043e0729bf07811b4', 'GROUP_VISIBILITY_LABELS');
 for (const file of selected.values()) {
   const bytes = readTarget(file.path);
   if (currentRuntimePaths.includes(file.path)) {

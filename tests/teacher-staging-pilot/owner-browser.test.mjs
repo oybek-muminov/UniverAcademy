@@ -710,10 +710,21 @@ test('the sidebar refresh reads the dashboard and snapshot again and stays in th
 test('owner can explicitly open and close an existing active group; old and pending groups have no toggle',async t=>{
   const p=pilot(),sent=[];
   p.group.selfJoinOpen=false; p.group.selfJoinDescription='Boshlangich'; p.pending.selfJoinOpen=false;
+  p.snapshot.groups.push({...p.group,id:id(),name:'Ochiq sinf',selfJoinOpen:true},
+    {...p.group,id:id(),name:'Eski sinf',selfJoinOpen:undefined},
+    {...p.group,id:id(),name:'Arxiv sinf',status:'archived',selfJoinOpen:true});
   const s=setup(t,{answer:server({data:p.snapshot,commands:{setGroupJoinOpen:body=>{
     sent.push(body);p.group.selfJoinOpen=body.open;p.group.selfJoinDescription=body.description;return {id:body.groupId,open:body.open,description:body.description};
   }}})});
+  await openPage(s,'#guruhlar',/Ochiq sinf/);
+  const groupRow=name=>[...s.host.querySelectorAll('.grow-row')].find(r=>r.textContent.includes(name));
+  const marker=row=>row?.querySelector('[data-group-visibility]');
+  assert.equal(marker(groupRow(p.group.name)).textContent,'\u{1F512} Yopiq');
+  assert.equal(marker(groupRow('Ochiq sinf')).textContent,'\u{1F310} Ochiq');
+  for(const name of ['Eski sinf','Arxiv sinf',p.pending.name])assert(!marker(groupRow(name)));
+  assert.match(groupRow(p.group.name).textContent,/Ochiq test:/);
   await openPage(s,'#guruh-'+p.group.id,/Ommaviy kirishni ochish/);
+  assert.equal(marker(s.host).dataset.groupVisibility,'closed');
   const desc=()=>s.host.querySelector('textarea[aria-label="Guruh kimlar uchun?"]');
   assert.equal(desc().value,'Boshlangich');assert.equal(desc().maxLength,500);
   desc().value='7-sinf';
@@ -724,12 +735,13 @@ test('owner can explicitly open and close an existing active group; old and pend
   press(s,'Ommaviy kirishni ochish');await s.until(()=>s.host.querySelector('.sheet'));
   assert.equal(sent.length,1);press(s,'Tasdiqlash');
   await s.until(()=>buttons(s).some(b=>b.textContent==='Ommaviy kirishni yopish'));
+  assert.equal(marker(s.host).dataset.groupVisibility,'open');
   assert.deepEqual(sent,[{groupId:p.group.id,open:false,description:'7-sinf'},{groupId:p.group.id,open:true,description:'8-sinf'}]);
   press(s,'Ommaviy kirishni yopish');await s.until(()=>s.host.querySelector('.sheet'));press(s,'Tasdiqlash');
   await s.until(()=>buttons(s).some(b=>b.textContent==='Ommaviy kirishni ochish'));
   assert.deepEqual(sent,[{groupId:p.group.id,open:false,description:'7-sinf'},{groupId:p.group.id,open:true,description:'8-sinf'},{groupId:p.group.id,open:false,description:'8-sinf'}]);
   await openPage(s,'#guruh-'+p.pending.id,/Olimpiada/);
-  assert(!buttons(s).some(b=>b.textContent.includes('Ommaviy kirishni')));
+  assert(!buttons(s).some(b=>b.textContent.includes('Ommaviy kirishni')));assert(!marker(s.host));
 });
 
 test('the Owner treats a durable early closure as ended while preserving the scheduled deadline and result',async t=>{

@@ -128,6 +128,9 @@ export function mountOwnerCabinet(host, options) {
     const ov = overview(m);
     const chip = id => h('span.schip', { '--sc': col(m.hue(id)) }, subjectName(id));
     const badge = (text, kind) => h('span.badge.' + kind, null, text);
+    const groupVisibility = g => g.status === 'active' && typeof g.selfJoinOpen === 'boolean'
+      ? h('span.badge.mute', {'data-group-visibility':g.selfJoinOpen?'open':'closed',title:'Ommaviy kirish'},
+          h('span',{'aria-hidden':'true'},g.selfJoinOpen?'\u{1F310} ':'\u{1F512} '),g.selfJoinOpen?'Ochiq':'Yopiq') : null;
     const empty = (title, body, ...actions) => h('div.empty', null, h('b', null, title), body ? h('span', null, body) : null, ...actions);
     const studentName = s => s.name ?? 'Ism kiritilmagan';
     const statsCard = items => h('dl.card.stats' + (items.length === 3 ? '.c3' : ''), null, items.map(([l, v]) => h('div', null, h('dt', null, l), h('dd', null, v))));
@@ -291,7 +294,7 @@ export function mountOwnerCabinet(host, options) {
           m.snap.groups.length ? (res.rows.length ? h('ul.card.rows', null, res.rows.map(g => {
             const open = m.assignmentsOf(g.id).filter(m.isOpen).length, subjects = groupSubjects(g);
             return h('li', null, h('button.row-open.grow-row', { type: 'button', onclick: link('guruh', g.id) },
-              h('span.t', null, h('b', null, g.name), h('span', null, day(g.createdAt) + 'da yaratilgan')),
+              h('span.t', null, h('b', null, g.name, ' ', groupVisibility(g)), h('span', null, day(g.createdAt) + 'da yaratilgan')),
               h('span.chips', null, subjects.length ? subjects.map(s => chip(s)) : h('span.mutednum', null, 'ustoz yo‘q')),
               h('span.mutednum', null, groupTeacherNames(g) || '—'), h('span.mutednum', null, m.studentsOf(g.id).length + ' o‘quvchi'),
               g.status === 'pending' ? badge('Tasdiq kutmoqda', 'warn') : g.status === 'archived' ? badge('Arxivda', 'mute') : open ? badge('Ochiq test: ' + open, 'good') : badge('Ochiq test yo‘q', 'mute'),
@@ -451,7 +454,7 @@ export function mountOwnerCabinet(host, options) {
             [h('b', null, info?.name ?? 'Noma’lum ustoz'), h('span', null, info ? 'ID ' + info.cabinetId : 'Endi ustoz emas')],
             [chip(t.subjectId), t.supervisor ? badge('Nazoratchi', 'good') : null, ...actions]];
         })) : empty('Guruh ustozsiz', 'Ustozsiz guruhga o‘quvchi qo‘shilmaydi va test berilmaydi.');
-        return [h('div.headline', null, h('div', null, h('div.kind', null, 'Guruh'), h('h2', null, g.name), h('p', null, day(g.createdAt) + 'da yaratilgan')),
+        return [h('div.headline', null, h('div', null, h('div.kind', null, 'Guruh'), h('h2', null, g.name), groupVisibility(g), h('p', null, day(g.createdAt) + 'da yaratilgan')),
           h('div.chips', null, ...(subjects.length ? subjects.map(s => chip(s)) : [badge('Ustoz yo‘q', 'mute')]),
             g.status === 'pending' ? badge('Tasdiq kutmoqda', 'warn') : g.status === 'archived' ? badge('Arxivda', 'mute') : null)),
           statsCard([['O‘quvchilar', students.length], ['Ustozlar', teachers.length], ['Ochiq testlar', open.length], ['Yopilgan testlar', tasks.length - open.length]]),
