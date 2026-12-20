@@ -53,6 +53,8 @@ export function cleanSnapshot(raw) {
       ...g, subjectId: subjectId(g.subjectId) ? g.subjectId : single,
       teacherId: uuid(g.teacherId) ? g.teacherId : teachers[0]?.teacherId ?? null,
       teacherIds: rowIds.length ? rowIds : teachers.map(t => t.teacherId), teachers,
+      // The group list must not present an inferred legacy creator as a confirmed supervisor.
+      listedSupervisorId: uuid(g.supervisorId) ? g.supervisorId : null,
       // With the new answer a missing supervisorId means "no supervisor"; the old answer keeps the creator.
       supervisorId: uuid(g.supervisorId) ? g.supervisorId : hasList || idsKnown && !rowIds.length ? null : uuid(g.teacherId) ? g.teacherId : null,
     };

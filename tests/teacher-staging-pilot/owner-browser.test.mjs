@@ -623,6 +623,41 @@ test('a named supervisor shows on the group and the teacher; without the list in
   assert(!buttons(s).some(b => b.textContent === 'Nazoratchini almashtirish'));
   go(s, '#ustoz-' + other.id); await s.until(() => new RegExp('🏅 ' + p.group.name).test(s.host.textContent));
 });
+
+test('group list shows only confirmed supervisor, while subject filter and full detail stay intact', async t => {
+  const p=pilot();
+  const supervisor={...p.teacher,id:id(),name:'Nodir Karimov',cabinetId:'0807896717',subjects:['math']};
+  p.snapshot.teachers.push(supervisor);
+  p.group.supervisorId=supervisor.id;
+  p.group.teacherIds=[p.teacher.id,supervisor.id];
+  p.group.teachers=[
+    {teacherId:p.teacher.id,subjectId:'physics',name:p.teacher.name,active:true,supervisor:false},
+    {teacherId:supervisor.id,subjectId:'math',name:supervisor.name,active:true,supervisor:true}
+  ];
+  p.group.selfJoinOpen=true;
+  const missing={...p.group,id:id(),name:'Null supervisor',supervisorId:null,teachers:undefined,teacherIds:[p.teacher.id]};
+  const legacy={...missing,id:id(),name:'Legacy supervisor',supervisorId:undefined};
+  const unknown={...missing,id:id(),name:'Unknown supervisor',supervisorId:id()};
+  p.snapshot.groups.push(missing,legacy,unknown);
+  const s=setup(t,{answer:server({data:p.snapshot})});
+  await openPage(s,'#guruhlar',/Unknown supervisor/);
+  const row=name=>[...s.host.querySelectorAll('.grow-row')].find(r=>r.textContent.includes(name));
+  const label=name=>row(name).querySelector('.group-supervisor').textContent;
+  assert.equal(label(p.group.name),'Nazoratchi: Nodir Karimov');
+  assert.equal(label(missing.name),'Nazoratchi yo\u2018q');
+  assert.equal(label(legacy.name),'Nazoratchi yo\u2018q');
+  assert.equal(label(unknown.name),'Nazoratchi: noma\u2019lum');
+  assert.doesNotMatch(row(p.group.name).textContent,/Madina Yusupova|Fizika|Matematika/);
+  assert.match(row(p.group.name).textContent,/Ochiq test: 1/);
+  assert.equal(row(p.group.name).children.length,5);
+  assert.equal(row(p.group.name).querySelector('[data-group-visibility]').dataset.groupVisibility,'open');
+  const filter=s.host.querySelector('#gr-subj');
+  filter.value='math';filter.dispatchEvent(new window.Event('change',{bubbles:true}));
+  assert(row(p.group.name));assert(!row(legacy.name));
+  row(p.group.name).click();await s.until(()=>s.host.querySelector('.oc-main[data-kind=guruh]'));
+  assert.match(s.host.textContent,/Madina Yusupova/);assert.match(s.host.textContent,/Nodir Karimov/);
+  assert.match(s.host.textContent,/Fizika/);assert.match(s.host.textContent,/Matematika/);
+});
 test('Settings: the default test minutes and the channel switch change after a confirmation', async t => {
   const p = pilot(), sent = [];
   p.snapshot.settings = { channelGate: null, defaultTestMinutes: null, requiredChannels: [{ username: '@PhysicsHubUZ', title: 'Physics Hub' }] };

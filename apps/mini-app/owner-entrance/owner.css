@@ -108,7 +108,7 @@ html,body{margin:0;background:var(--window)}
 .oc .row-open .r{display:flex;align-items:center;gap:10px;color:var(--muted);font-size:13px;flex:none}
 .oc .chev{color:var(--faint);font-size:18px}
 .oc .trow{display:grid;grid-template-columns:minmax(0,1.5fr) minmax(0,.9fr) minmax(0,1fr) minmax(0,1fr) auto 14px}
-.oc .grow-row{display:grid;grid-template-columns:minmax(0,1.3fr) minmax(0,.9fr) minmax(0,1.3fr) 90px auto 14px}
+.oc .grow-row{display:grid;grid-template-columns:minmax(0,1.3fr) minmax(0,1.3fr) 90px auto 14px}
 .oc .srow{display:grid;grid-template-columns:minmax(0,1.5fr) minmax(0,1.1fr) auto 14px}
 .oc .xrow{display:grid;grid-template-columns:minmax(0,1.6fr) minmax(0,.8fr) minmax(0,.9fr) minmax(0,.7fr) minmax(0,.8fr) 56px 14px}
 .oc .mutednum{color:var(--muted);font-size:13px;font-variant-numeric:tabular-nums;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
@@ -214,7 +214,13 @@ html,body{margin:0;background:var(--window)}
   .oc .split{padding-left:0;border-left:0;border-top:1px solid var(--card-line);padding-top:12px}
   .oc .stats{grid-template-columns:repeat(2,minmax(0,1fr))}
   .oc .trow,.oc .grow-row,.oc .srow,.oc .xrow{grid-template-columns:minmax(0,1fr) auto 14px}
-  .oc .trow>:nth-child(n+3):not(:nth-last-child(-n+2)),.oc .grow-row>:nth-child(n+3):not(:nth-last-child(-n+2)),.oc .xrow>:nth-child(n+3):not(:nth-last-child(-n+2)){display:none}
+  .oc .trow>:nth-child(n+3):not(:nth-last-child(-n+2)),.oc .xrow>:nth-child(n+3):not(:nth-last-child(-n+2)){display:none}
+  .oc .grow-row{grid-template-columns:minmax(0,1fr) auto 14px;gap:5px 10px}
+  .oc .grow-row>:nth-child(1){grid-column:1;grid-row:1}
+  .oc .grow-row>:nth-child(2){grid-column:1;grid-row:2;white-space:normal;overflow-wrap:anywhere}
+  .oc .grow-row>:nth-child(3){grid-column:2;grid-row:2;text-align:right}
+  .oc .grow-row>:nth-child(4){grid-column:2;grid-row:1}
+  .oc .grow-row>:nth-child(5){grid-column:3;grid-row:1 / span 2}
   .oc .search input{min-width:0}
   .oc .qopts,.oc .qpart,.oc .qitems{margin-left:0;grid-template-columns:minmax(0,1fr)}
 }

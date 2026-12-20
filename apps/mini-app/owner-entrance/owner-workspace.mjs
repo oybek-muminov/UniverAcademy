@@ -292,11 +292,13 @@ export function mountOwnerCabinet(host, options) {
             select('Faollik', 'gr-act', [['', 'Hammasi'], ['on', 'Ochiq testi bor'], ['off', 'Ochiq testi yo‘q']], f.act ?? '', v => setF('act', v)),
             select('Holat', 'gr-state', [['', 'Hammasi'], ['active', 'Faol'], ['pending', 'Tasdiq kutmoqda'], ['archived', 'Arxivda']], f.state ?? '', v => setF('state', v))),
           m.snap.groups.length ? (res.rows.length ? h('ul.card.rows', null, res.rows.map(g => {
-            const open = m.assignmentsOf(g.id).filter(m.isOpen).length, subjects = groupSubjects(g);
+            const open = m.assignmentsOf(g.id).filter(m.isOpen).length;
+            const supervisorId = g.listedSupervisorId;
+            const supervisorName = supervisorId ? m.T.get(supervisorId)?.name ?? g.teachers.find(t=>t.teacherId===supervisorId)?.name : null;
+            const supervisorLabel = supervisorId ? 'Nazoratchi: ' + (supervisorName ?? 'noma\u2019lum') : 'Nazoratchi yo\u2018q';
             return h('li', null, h('button.row-open.grow-row', { type: 'button', onclick: link('guruh', g.id) },
               h('span.t', null, h('b', null, g.name, ' ', groupVisibility(g)), h('span', null, day(g.createdAt) + 'da yaratilgan')),
-              h('span.chips', null, subjects.length ? subjects.map(s => chip(s)) : h('span.mutednum', null, 'ustoz yo‘q')),
-              h('span.mutednum', null, groupTeacherNames(g) || '—'), h('span.mutednum', null, m.studentsOf(g.id).length + ' o‘quvchi'),
+              h('span.mutednum.group-supervisor', {title:supervisorLabel}, supervisorLabel), h('span.mutednum', null, m.studentsOf(g.id).length + ' o‘quvchi'),
               g.status === 'pending' ? badge('Tasdiq kutmoqda', 'warn') : g.status === 'archived' ? badge('Arxivda', 'mute') : open ? badge('Ochiq test: ' + open, 'good') : badge('Ochiq test yo‘q', 'mute'),
               h('span.chev', { 'aria-hidden': 'true' }, '›')));
           })) : empty('Filtrga mos guruh topilmadi', null)) : empty('Hozircha guruh yo‘q', 'Guruhlarni ustozlar yaratadi. Birinchi guruh yaratilgach shu yerda chiqadi.'),
@@ -777,7 +779,6 @@ export function mountOwnerCabinet(host, options) {
     const holderOf = x => x.teacherIds.find(id => m.T.get(id));
     // Every subject taught in the group; a teacherless group still keeps its old creator subject for filters.
     const groupSubjects = g => [...new Set([...(g.teachers ?? []).map(t => t.subjectId), g.subjectId].filter(Boolean))];
-    const groupTeacherNames = g => (g.teachers ?? []).filter(t => m.T.get(t.teacherId)).map(t => `${m.T.get(t.teacherId).name} (${subjectName(t.subjectId)})`).join(', ');
     // Who uploaded a test, even after that person stopped being a teacher (the name is only a signature).
     const personName = id => m.T.get(id)?.name ?? (m.S.get(id) && studentName(m.S.get(id))) ?? '—';
     // A deleted teacher's published tests stay with no author (account-deletion-v2).
