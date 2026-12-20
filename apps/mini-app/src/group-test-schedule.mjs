@@ -12,6 +12,13 @@ export function openingLabel(opensAt) {
   return 'Boshlanishi: ' + tashkent.format(opensAt) + ' (Toshkent vaqti)';
 }
 
+// The answer key unlock is the group's scheduled cutoff, never the personal attempt timer.
+export function analysisUnlockLabel(closesAt) {
+  return Number.isSafeInteger(closesAt) && closesAt > 0 && Number.isFinite(new Date(closesAt).getTime())
+    ? 'To‘g‘ri javoblarni '+tashkent.format(closesAt)+' dan keyin ko‘rishingiz mumkin (Toshkent vaqti).'
+    : 'To‘g‘ri javoblarni guruh testining belgilangan muddati tugagach ko‘rishingiz mumkin.';
+}
+
 export function nextScheduleDelay(dashboard, elapsedMs) {
   if (!Number.isSafeInteger(dashboard.serverNow)) return null;
   let next = Infinity;

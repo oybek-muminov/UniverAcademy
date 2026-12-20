@@ -4,6 +4,8 @@ import StagingStudentPanel from '../../src/staging-student-panel.tsx';
 import {createStagingStudentPort} from '../../src/staging-student-port.ts';
 import type {MixedAnswer} from '../../src/staging-matching.ts';
 import '../../src/style.css';
+import {analysisUnlockLabel} from '../../src/group-test-schedule.mjs';
+const groupClosesAt=Date.now()+86400000;
 
 const id=(n:number)=>'00000000-0000-4000-8000-'+String(n).padStart(12,'0');
 const person=id(1), group=id(2), exam=id(3), attempt=id(4), graph=id(5), question=id(301);
@@ -37,7 +39,7 @@ async function fetcher(request:Request){
   if(path==='dashboard'){
     assert(request.headers.get('accept')===(ordinaryMode?'application/json':'application/json; ua-matching=v1'),'wrong feature negotiation');
     return data({role:'student',person_id:person,univeracademy_id:'0100000001',name:'Sinov',group:{id:group,name:'Fizika',status:'active'},
-      assignments:[{id:exam,title:ordinaryMode?'Eski oddiy imtihon':'32 + 3 sinov imtihoni',attemptId:status==='available'?null:attempt,status,
+      assignments:[{id:exam,title:ordinaryMode?'Eski oddiy imtihon':'32 + 3 sinov imtihoni',attemptId:status==='available'?null:attempt,status,closesAt:groupClosesAt,
         ...(!ordinaryMode?{format:'mixed-v1'}:{})}],results:[]});
   }
   if(path===graph){events.push('media');return new Response(await png,{headers:{'content-type':'image/png'}});}
@@ -112,9 +114,10 @@ async function check(){
   (over as HTMLButtonElement).click();
   await until(()=>rows().length===3,'resumed answers');
   assert(rows().map(picked).join(',')===[choices[0].id,choices[0].id,''].join(','),'wrong resumed choices');
-  await press('Testni yakunlash');await press('Yakunlash');
+  await press('Testni yakunlash');await until(()=>document.querySelector('.exam-modal .analysis-unlock-note')?.textContent===analysisUnlockLabel(groupClosesAt),'confirmation group cutoff');await press('Yakunlash');
   await until(()=>document.querySelector('dialog[open] .result-screen')?.textContent?.includes('2 / 35')&&document.querySelector('dialog[open] .result-kicker')?.textContent==='Test yakunlandi','confirmed result');
   assert(!document.querySelector('.matching-exam-block'),'terminal questions still visible');
+  assert(document.querySelector('dialog[open] .analysis-unlock-note')?.textContent===analysisUnlockLabel(groupClosesAt),'result group cutoff');
   status='available';answers=[];expires=true;mount(3);await press('Testni boshlash');await press('Boshlash');
   await until(()=>document.querySelector('dialog[open] .result-kicker')?.textContent==='Test yakunlandi'&&status==='expired','automatic expiry');
   assert(!events.includes('client-calculated-score'),'unexpected local scoring');

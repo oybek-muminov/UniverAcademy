@@ -1,0 +1,42 @@
+{
+ "format_version": 1,
+ "base_commit": "cb2923e0160f6df14b2d7ce471584d5697f00ce5",
+ "files": [
+  {
+   "path": "apps/mini-app/src/staging-student-panel.tsx",
+   "previous_sha256": "efb27791114b073f45f2a27c5edade662dd24dd44a9e98bd27cdfc6cda272e95",
+   "bytes": 51064,
+   "sha256": "f24dc2335dbee1d5cb6fc039266b23a8e01b307abccd49ab8f4e26d9734e2849"
+  },
+  {
+   "path": "apps/mini-app/src/student-result-sheet.css",
+   "previous_sha256": "2698d194e6fa7aca22ce51905f9bbf3bc53d4ab21a15403b91da04f97cae7c0c",
+   "bytes": 2506,
+   "sha256": "e4ab8bbd0d997c029fc672ddcbbb231d39ca03fb3c038181eba22f7093ee97be"
+  },
+  {
+   "path": "apps/mini-app/src/group-test-schedule.mjs",
+   "previous_sha256": "81f8f376265dfcfa046a859241b178c7594c041fc62b81125e510ab2861efe7d",
+   "bytes": 1465,
+   "sha256": "651ade300e2ef8b6b7dbb3e450beaa0be7f1178e99e5bdfafcf2975e0a661918"
+  },
+  {
+   "path": "apps/mini-app/src/group-test-schedule.d.mts",
+   "previous_sha256": "034bc53ab489efcdfd46a3d8c4a387eef0fdf6d871131e23ed42236b2e19e31b",
+   "bytes": 318,
+   "sha256": "7cf506e196a6babd023f0bb7089b8537044b1e0caaf3f6eeedfea783bff27018"
+  },
+  {
+   "path": "apps/mini-app/tests/staging-student-port.test.mjs",
+   "previous_sha256": "3bc2e1a2d6c1b26ed3150d62d899847bc9d7a0f3c96c6e828077951dda4027e2",
+   "bytes": 8938,
+   "sha256": "322432a5f3e10c8286d165fc4b9aaaee7c288203b93837b2eb28ba876fc4eb61"
+  },
+  {
+   "path": "apps/mini-app/tests/fixtures/staging-matching-browser.tsx",
+   "previous_sha256": "5ce7a415052f90e870865446c2421f2be5a2cd54e423faf9d7eadc69bcab1878",
+   "bytes": 9889,
+   "sha256": "c723621de518d084ed98286f3739f118bc30adafe2d79ba49d7b35522615c97c"
+  }
+ ]
+}

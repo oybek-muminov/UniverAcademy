@@ -5,7 +5,7 @@ import type {MixedAnswer,MixedAttempt,MixedCommands,MixedQuestion,MixedSaveComma
 type OpenAttempt=(PilotAttempt & {format?:undefined})|MixedAttempt;
 import {isMembershipBusyFailure,readStagingInvite} from './staging-student-port.ts';
 import type {AttemptAnalysis, AttemptReview, EntryGroupDashboard, PilotAttempt, PilotCommands, PilotDashboard, PilotResult, SubmitRetry, OpenGroup, OpenGroupPage, QuestionBlock, StagingStudentPort} from './staging-student-port.ts';
-import {openingLabel,nextScheduleDelay,tashkentTime} from './group-test-schedule.mjs';
+import {openingLabel,nextScheduleDelay,tashkentTime,analysisUnlockLabel} from './group-test-schedule.mjs';
 import {isTransient,failureOutcome,remainingSeconds,resyncDelay,clockText,reviewCell,resultLevel,stepIndex} from './staging-panel-policy.mjs';
 import {renderBlocks} from './rich-blocks.mjs';
 import {asFailure, createOperationJournal, failureMessage, StudentFailure} from './transport.ts';
@@ -100,6 +100,7 @@ export default function StagingStudentPanel({port,person,groupId=null,onAuthLost
   const [dashboard,setDashboard] = useState<PilotDashboard|null>(null);
   const [attempt,setAttempt] = useState<OpenAttempt|null>(null), [result,setResult] = useState<PilotResult|null>(null);
   const [attemptTitle,setAttemptTitle] = useState('');
+  const [attemptClosesAt,setAttemptClosesAt]=useState<number|undefined>(undefined),[resultClosesAt,setResultClosesAt]=useState<number|undefined>(undefined);
   const resultScope=useRef<{port:StagingStudentPort;person:string}|null>(null);
   const [resultView,setResultView]=useState<'result'|'analysis'>('result');
   const [resultReadError,setResultReadError]=useState(false), [resultReadRetry,setResultReadRetry]=useState(0);
@@ -135,7 +136,8 @@ export default function StagingStudentPanel({port,person,groupId=null,onAuthLost
     journal.clear(scope);
     return value;
   }
-  function showResult(row:PilotResult,view:'result'|'analysis'='result'){
+  function showResult(row:PilotResult,view:'result'|'analysis'='result',closesAt?:number){
+    setResultClosesAt(closesAt??dashboard?.assignments.find(a=>a.attemptId===row.attemptId)?.closesAt);
     resultScope.current={port,person};setReview(null);setAnalysis(null);setDetail(null);setResultReadError(false);setResultView(view);setResult(row);
   }
   function closeResult(){resultScope.current=null;setResult(null);setReview(null);setAnalysis(null);setDetail(null);setResultReadError(false);setResultView('result');}
@@ -258,11 +260,11 @@ export default function StagingStudentPanel({port,person,groupId=null,onAuthLost
     setReloadDue(false);
     void run(refresh,true);
   },[reloadDue,busy]);
-  async function adopt(data:OpenAttempt, title?:string) {
+  async function adopt(data:OpenAttempt, title?:string, closesAt?:number) {
     if (data.status !== 'in_progress') {
       if(data.format!==MATCHING_FORMAT||!data.result){await refresh();return;}
       setAttempt(null);setConfirm(false);setNeedsRead(false);setSyncDue(false);
-      showResult({...data.result,title:title??attemptTitle});
+      showResult({...data.result,title:title??attemptTitle},'result',closesAt??attemptClosesAt);
       try {await refresh(undefined,true);}
       catch(error){if(!isTransient(asFailure(error).kind))throw error;setNotice('Natija saqlandi. Ro‘yxatni keyinroq yangilang.');}
       return;
@@ -270,7 +272,8 @@ export default function StagingStudentPanel({port,person,groupId=null,onAuthLost
     if (!Array.isArray(data.questions) || !data.questions.length || !Array.isArray(data.answers)) {
       throw new StudentFailure('protocol','RESPONSE_INVARIANT_FAILED');
     }
-    if(attempt?.id!==data.id){setQuestionIndex(0);setPendingWritten({});}
+    if(attempt?.id!==data.id){setQuestionIndex(0);setPendingWritten({});setAttemptClosesAt(closesAt);}
+    else if(closesAt!==undefined)setAttemptClosesAt(closesAt);
     if (title) setAttemptTitle(title);
     setStartIntent(null);
     setClock({serverNow:Number.isSafeInteger(data.serverNow) ? data.serverNow! : Date.now(),receivedAt:performance.now()});
@@ -431,7 +434,7 @@ export default function StagingStudentPanel({port,person,groupId=null,onAuthLost
       } finally { if(submitAbort.current===controller)submitAbort.current=null; }
       if(!live())return;
       // The score is on screen as soon as the server confirms; reloading the list afterwards cannot take it away.
-      setAttempt(null); setConfirm(false); setNeedsRead(false); setSyncDue(false); showResult({...score,title:attemptTitle,attemptId:attempt.id});
+      setAttempt(null); setConfirm(false); setNeedsRead(false); setSyncDue(false); showResult({...score,title:attemptTitle,attemptId:attempt.id},'result',attemptClosesAt);
       try { await refresh(undefined,true); }
       catch (error) { if (!isTransient(asFailure(error).kind)) throw error; setNotice('Natija saqlandi. Ro‘yxatni keyinroq yangilang.'); }
     });
@@ -469,7 +472,8 @@ export default function StagingStudentPanel({port,person,groupId=null,onAuthLost
         {pages.some(page=>!page.done) ? <div className="exam-missing"><p>Javobsiz savollar:</p>
           {pages.map((page,i)=>page.done ? null : <button type="button" key={i} aria-label={page.label+'-savolga qaytish'} onClick={()=>go(i)}>{page.label}</button>)}</div>
           : <p>Barcha savollarga javob berdingiz.</p>}
-        <div className="exam-modal-actions"><button className="secondary" disabled={busy} onClick={()=>setConfirm(false)}>Testga qaytish</button>
+        <p className="analysis-unlock-note">{analysisUnlockLabel(attemptClosesAt)}</p>
+      <div className="exam-modal-actions"><button className="secondary" disabled={busy} onClick={()=>setConfirm(false)}>Testga qaytish</button>
           <button className="primary" autoFocus disabled={busy||timeIsUp} onClick={submit}>Yakunlash</button></div>
       </div></div>}
     </div>;
@@ -519,6 +523,7 @@ export default function StagingStudentPanel({port,person,groupId=null,onAuthLost
         {review.items.map(item => { const cell = reviewCell(item.result);
           return <span role="listitem" key={item.label} className={'review-cell '+cell.className} aria-label={item.label+'-savol, '+cell.word}><b>{item.label}</b><CellIcon kind={cell.className}/></span>; })}</div>
         <p className="review-legend"><span><i className="correct"/>to‘g‘ri</span><span><i className="wrong"/>xato</span><span><i className="blank"/>javobsiz</span></p></div></>}
+      {review?.analysisAvailable!==true && result.analysisAvailable!==true && !dashboard?.results.some(r=>r.attemptId===result.attemptId&&r.analysisAvailable===true) && !(Number.isSafeInteger(resultClosesAt)&&Number.isSafeInteger(dashboard?.serverNow)&&dashboard!.serverNow!>=resultClosesAt!) && <p className="analysis-unlock-note">{analysisUnlockLabel(resultClosesAt)}</p>}
       <button className="primary" disabled={busy} onClick={closeResult}>Kabinetga qaytish</button></section>;
   }
   const resultModal=resultAuthorized&&result&&resultContent?<StudentResultSheet title={resultView==='result'?'Natija':'Tahlil'} onClose={closeResult} contentKey={resultView+'/'+String(detail)}>{resultContent}</StudentResultSheet>:null;
@@ -607,7 +612,7 @@ export default function StagingStudentPanel({port,person,groupId=null,onAuthLost
         if (exam.status==='available') return card(exam.id,exam.title,facts(exam),<span className="badge new">Yangi</span>,
           <button className="primary" disabled={busy} onClick={()=>setStartIntent(exam)}>Testni boshlash</button>,'new');
         if (exam.status==='in_progress' && exam.attemptId) return card(exam.id,exam.title,facts(exam),<span className="badge going">Davom etmoqda</span>,
-          <button className="primary" disabled={busy} onClick={()=>void run(async()=>adopt(await readAttempt(exam.attemptId!,exam.format),exam.title))}>Testni davom ettirish</button>,'new');
+          <button className="primary" disabled={busy} onClick={()=>void run(async()=>adopt(await readAttempt(exam.attemptId!,exam.format),exam.title,exam.closesAt))}>Testni davom ettirish</button>,'new');
         if (exam.status==='scheduled' && exam.opensAt !== undefined) return card(exam.id,exam.title,facts(exam),<span className="badge">Kutilmoqda</span>,
           <p className="card-note">{openingLabel(exam.opensAt)}</p>,'wait');
         if (exam.status==='closed') return card(exam.id,exam.title,facts(exam),<span className="badge">Muddati tugagan</span>,
@@ -631,7 +636,7 @@ export default function StagingStudentPanel({port,person,groupId=null,onAuthLost
         {startIntent.durationSeconds ? <div><dt>Beriladigan vaqt</dt><dd>{Math.round(startIntent.durationSeconds/60)} daqiqa</dd></div> : null}</dl>
       <div className="exam-modal-actions"><button className="secondary" disabled={busy} onClick={()=>setStartIntent(null)}>Ortga qaytish</button>
         <button className="primary" autoFocus disabled={busy} onClick={()=>void run(async()=>adopt(await (startIntent.format===MATCHING_FORMAT
-          ?matchingCommand('startAttempt',{assignmentId:startIntent.id}):command('startAttempt',{assignmentId:startIntent.id})),startIntent.title))}>Boshlash</button></div>
+          ?matchingCommand('startAttempt',{assignmentId:startIntent.id}):command('startAttempt',{assignmentId:startIntent.id})),startIntent.title,startIntent.closesAt))}>Boshlash</button></div>
     </div></div>}
     {/* With invitations listed, an empty "no tests" card would contradict them: an empty set keeps only real exams. */}
     {ordinaryExams(grouped ? new Set(dashboard!.assignments.map(exam => exam.id)) : invites.length ? new Set<string>() : undefined)}{resultModal}</>;

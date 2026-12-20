@@ -21,3 +21,5 @@
 .student-result-body .analysis-block img { max-width: 100%; height: auto; }
 @media (max-width: 360px) { .student-result-body { padding-inline: 12px; } .student-result-body .result-card { gap: 10px; padding: 12px; } }
 @media (prefers-reduced-motion: reduce) { .student-result-sheet[open] { animation: none; } }
+
+.analysis-unlock-note { margin: 4px 0; padding: 12px 14px; border-radius: 12px; background: #e5eee8; color: #25563c; font-size: .9rem; line-height: 1.45; }

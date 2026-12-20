@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {createStagingStudentPort} from '../src/staging-student-port.ts';
-import {nextScheduleDelay,openingLabel} from '../src/group-test-schedule.mjs';
+import {nextScheduleDelay,openingLabel,analysisUnlockLabel} from '../src/group-test-schedule.mjs';
 import {StudentFailure} from '../src/transport.ts';
 const api = 'https://api.example.org/api/v1';
 function harness(fetcher) {
@@ -112,4 +112,11 @@ test('submit retries stop on another conflict, expiry, abort, or account switch'
   const switched=harness(()=>{setTimeout(()=>switched.change(),20);return Response.json({error:{code:'MEMBERSHIP_BUSY'}},{status:409});});
   await assert.rejects(switched.port.command('submitAttempt',input,'same',{canRetry:()=>true,signal}),{code:'ACCESS_SUPERSEDED'});
   assert.equal(switched.requests.length,1);
+});
+
+test('analysis notice uses the group deadline in Tashkent, never assumes missing time',()=>{
+  assert.match(analysisUnlockLabel(Date.UTC(2026,11,20,19)),/00:00/);
+  assert.match(analysisUnlockLabel(Date.UTC(2026,11,20,19)),/2026/);
+  assert.match(analysisUnlockLabel(undefined),/muddati tugagach/);
+  assert.match(analysisUnlockLabel(NaN),/muddati tugagach/);
 });
