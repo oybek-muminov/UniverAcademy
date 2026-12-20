@@ -115,8 +115,8 @@ test('submit retries stop on another conflict, expiry, abort, or account switch'
 });
 
 test('analysis notice uses the group deadline in Tashkent, never assumes missing time',()=>{
-  assert.match(analysisUnlockLabel(Date.UTC(2026,11,20,19)),/00:00/);
-  assert.match(analysisUnlockLabel(Date.UTC(2026,11,20,19)),/2026/);
+  assert.equal(analysisUnlockLabel(Date.UTC(2026,11,20,19)),'To‘g‘ri javoblarni 21-dekabr, soat 00:00 dan keyin ko‘rishingiz mumkin.');
+  assert.match(analysisUnlockLabel(Date.UTC(2026,0,1,12,15)),/1-yanvar, soat 17:15/);
   assert.match(analysisUnlockLabel(undefined),/muddati tugagach/);
   assert.match(analysisUnlockLabel(NaN),/muddati tugagach/);
 });

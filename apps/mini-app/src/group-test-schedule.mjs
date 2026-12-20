@@ -13,10 +13,12 @@ export function openingLabel(opensAt) {
 }
 
 // The answer key unlock is the group's scheduled cutoff, never the personal attempt timer.
+const monthNames=['yanvar','fevral','mart','aprel','may','iyun','iyul','avgust','sentabr','oktabr','noyabr','dekabr'];
 export function analysisUnlockLabel(closesAt) {
-  return Number.isSafeInteger(closesAt) && closesAt > 0 && Number.isFinite(new Date(closesAt).getTime())
-    ? 'To‘g‘ri javoblarni '+tashkent.format(closesAt)+' dan keyin ko‘rishingiz mumkin (Toshkent vaqti).'
-    : 'To‘g‘ri javoblarni guruh testining belgilangan muddati tugagach ko‘rishingiz mumkin.';
+  if (!Number.isSafeInteger(closesAt) || closesAt <= 0 || !Number.isFinite(new Date(closesAt).getTime()))
+    return 'To‘g‘ri javoblarni guruh testining belgilangan muddati tugagach ko‘rishingiz mumkin.';
+  const parts=Object.fromEntries(tashkent.formatToParts(closesAt).map(({type,value})=>[type,value]));
+  return 'To‘g‘ri javoblarni '+Number(parts.day)+'-'+monthNames[Number(parts.month)-1]+', soat '+parts.hour+':'+parts.minute+' dan keyin ko‘rishingiz mumkin.';
 }
 
 export function nextScheduleDelay(dashboard, elapsedMs) {

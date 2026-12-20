@@ -1,0 +1,18 @@
+{
+ "format_version": 1,
+ "base_commit": "9db3bb80c2fb2bc8a06660dcefda95d49a5af02d",
+ "files": [
+  {
+   "path": "apps/mini-app/src/group-test-schedule.mjs",
+   "previous_sha256": "651ade300e2ef8b6b7dbb3e450beaa0be7f1178e99e5bdfafcf2975e0a661918",
+   "bytes": 1747,
+   "sha256": "2f839e54b358e5a07b16c6ce8f1c1eb105335dc200daa5bd00bbab48c7fc77a1"
+  },
+  {
+   "path": "apps/mini-app/tests/staging-student-port.test.mjs",
+   "previous_sha256": "322432a5f3e10c8286d165fc4b9aaaee7c288203b93837b2eb28ba876fc4eb61",
+   "bytes": 9027,
+   "sha256": "dba688a27109a47e4ac0c776c8dc2ac8a67aa9841b0305e850e65586e0d82f05"
+  }
+ ]
+}
