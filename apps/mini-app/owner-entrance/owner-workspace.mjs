@@ -33,9 +33,10 @@ const faultTexts = {
   TEACHER_UNAVAILABLE: 'Bu guruh yoki testning ustozi hozir faol emas, shuning uchun amalni bajarib bo‘lmaydi.',
   EMPTY_GROUP: 'Guruhda o‘quvchi yo‘q. Avval o‘quvchi qo‘shing.', GROUP_MEMBERSHIP_CONFLICT: 'Bu o‘quvchi allaqachon boshqa guruhda.',
   ACTIVE_EXAM_OR_RECOVERY: 'O‘quvchi hozir test ishlayapti. Test tugagach qayta urinib ko‘ring.',
-  MEMBERSHIP_BUSY: 'O‘quvchi ma’lumoti hozir band. Birozdan keyin qayta urinib ko‘ring.',
+  MEMBERSHIP_BUSY: 'Guruh yoki o\u2018quvchi ma\u2019lumoti hozir band. Birozdan keyin qayta urinib ko\u2018ring.',
   TEST_IN_USE: 'Bu testning ochiq topshirig‘i bor. Muddati tugagach o‘chirish mumkin.', GROUP_PENDING: 'Guruh hali tasdiqlanmagan.',
-  GROUP_ARCHIVED: 'Guruh arxivda.', ASSIGNMENT_CONFLICT: 'Bu test shu guruhga allaqachon berilgan.', TEST_NOT_PUBLISHED: 'Test hali nashr qilinmagan.',
+  GROUP_ARCHIVED: 'Guruh arxivda.', ASSIGNMENT_CONFLICT: 'Bu test shu guruhga oldin berilgan. Ro\u2018yxatni yangilab, boshqa testni tanlang.', TEST_NOT_PUBLISHED: 'Test hali nashr qilinmagan.',
+  MATCHING_SCHEMA_UNAVAILABLE: 'Bu test turini guruhga berish hozircha mavjud emas. Tizim sozlamasini tekshirish kerak.',
   VERSION_FROZEN: 'Bu turdagi testni hozircha o‘chirib bo‘lmaydi.',
   SUPERVISOR_UNCHANGED: 'Bu ustoz allaqachon shu guruh nazoratchisi.', SUBJECT_MISMATCH: 'Ustoz boshqa fanda. Nazoratchi guruhga biriktirilgan ustoz bo‘ladi.',
   TEACHER_ALREADY_IN_GROUP: 'Bu ustoz allaqachon shu guruhda.',
@@ -781,6 +782,9 @@ export function mountOwnerCabinet(host, options) {
     const groupItem = x => ({ name: x.name, sub: `${subjectName(x.subjectId)} · ${m.T.get(holderOf(x))?.name ?? 'ustozsiz'} · ${m.studentsOf(x.id).length} o‘quvchi`, find: x.name + ' ' + (m.T.get(holderOf(x))?.name ?? ''), g: x });
     // A student can join only a group that still has a teacher.
     const activeGroups = except => m.snap.groups.filter(x => x.status === 'active' && x.id !== except && holderOf(x)).map(groupItem);
+    // The server reserves each group/demo pair permanently, including ended/cancelled assignments.
+    const alreadyAssigned = (groupId, t) => m.assignmentsOf(groupId).some(a =>
+      a.testId === t.id || (uuid(t.demoId) && a.demoId === t.demoId));
     function groupActions(g, students, open) {
       const teachers = g.teachers ?? [], hasTeachers = teachers.length > 0, subjects = groupSubjects(g);
       const teacher = m.T.get(g.teacherId)?.name ?? teachers.map(t => m.T.get(t.teacherId)?.name).filter(Boolean).join(', ') ?? 'Ustoz';
@@ -790,7 +794,7 @@ export function mountOwnerCabinet(host, options) {
       if (g.status !== 'active') return null;
       const free = m.snap.students.filter(s => s.enabled && s.registered && !s.groupId && s.cabinetId).map(s => ({ name: studentName(s), sub: 'ID ' + s.cabinetId, find: studentName(s) + ' ' + s.cabinetId, s }));
       // Any published test of a subject taught in the group, from any author (the subject's teacher keeps the assignment).
-      const tests = m.snap.tests.filter(t => subjects.includes(t.subjectId) && t.status === 'published' && !t.archived)
+      const tests = m.snap.tests.filter(t => subjects.includes(t.subjectId) && t.status === 'published' && !t.archived && !alreadyAssigned(g.id,t))
         .map(t => ({ name: t.title, sub: `${subjectName(t.subjectId)} · ${t.questionCount} savol · ${authorName(t)}`, find: t.title + ' ' + authorName(t), t }));
       const description=typeof g.selfJoinOpen==='boolean'&&typeof g.selfJoinDescription==='string'
         ? h('textarea',{maxlength:500,rows:3,'aria-label':'Guruh kimlar uchun?',placeholder:'Guruh kimlar uchun? (500 belgigacha)'},g.selfJoinDescription) : null;
@@ -806,7 +810,7 @@ export function mountOwnerCabinet(host, options) {
         hasTeachers && button('O‘quvchi qo‘shish', () => openSheet(pickSheet({ title: 'O‘quvchi qo‘shish', kind: 'guruh', what: g.name, heading: 'Guruhsiz o‘quvchilar', items: free, none: 'Guruhsiz o‘quvchi yo‘q.',
           pick: x => confirmSheet({ kind: 'guruh', what: 'Guruhga qo‘shish', heading: x.name, rule: `${x.name} “${g.name}” guruhiga qo‘shiladi.`,
             run: key => port.addMember(g.id, x.s.cabinetId, key), done: `${x.name} “${g.name}” guruhiga qo‘shildi.`, hash: here }) })), 'owner'),
-        hasTeachers && button('Test berish', () => openSheet(pickSheet({ title: 'Test berish', kind: 'guruh', what: g.name, heading: 'Guruh fanlari testlari', items: tests, none: 'Bu guruh fanlarida nashr qilingan test yo‘q.',
+        hasTeachers && button('Test berish', () => openSheet(pickSheet({ title: 'Test berish', kind: 'guruh', what: g.name, heading: 'Guruh fanlari testlari', items: tests, none: 'Bu guruhga berilmagan nashr qilingan test mavjud emas.',
           pick: x => confirmSheet({ kind: 'guruh', what: 'Test berish', heading: x.name, rule: `“${x.name}” testi “${g.name}” guruhiga hozirdan boshlab beriladi. O‘quvchilarga Telegramda xabar boradi.`,
             run: key => port.assignTest(g.id, x.t.id, key), done: `“${x.name}” testi “${g.name}” guruhiga berildi.`, hash: here }) })), 'owner'),
         // Before the group-teachers migration the old single-teacher buttons stay: release and supervisor change.
@@ -859,9 +863,9 @@ export function mountOwnerCabinet(host, options) {
       if (t.archived) return null;
       const here = 'test-' + t.id, used = tasks.length > 0;
       // Every active group teaching the test's subject that still has a teacher.
-      const groups = m.snap.groups.filter(x => x.status === 'active' && groupSubjects(x).includes(t.subjectId) && x.teacherIds.some(id => m.T.get(id))).map(groupItem);
+      const groups = m.snap.groups.filter(x => x.status === 'active' && groupSubjects(x).includes(t.subjectId) && x.teacherIds.some(id => m.T.get(id)) && !alreadyAssigned(x.id,t)).map(groupItem);
       return ownBox([
-        t.status === 'published' ? button('Guruhga berish', () => openSheet(pickSheet({ title: 'Guruhga berish', kind: 'test', what: t.title, heading: `${subjectName(t.subjectId)} fani guruhlari`, items: groups, none: 'Bu fanda ustozi bor faol guruh yo‘q.',
+        t.status === 'published' ? button('Guruhga berish', () => openSheet(pickSheet({ title: 'Guruhga berish', kind: 'test', what: t.title, heading: `${subjectName(t.subjectId)} fani guruhlari`, items: groups, none: 'Bu test hali berilmagan mos faol guruh mavjud emas.',
           pick: x => confirmSheet({ kind: 'test', what: 'Test berish', heading: t.title, rule: `“${t.title}” testi “${x.name}” guruhiga hozirdan boshlab beriladi. O‘quvchilarga Telegramda xabar boradi.`,
             run: key => port.assignTest(x.g.id, t.id, key), done: `“${t.title}” testi “${x.name}” guruhiga berildi.`, hash: here }) })), 'owner') : null,
         tasks.some(m.isOpen) ? null : button('Testni o‘chirish', () => openSheet(confirmSheet({ kind: 'test', what: 'Testni o‘chirish', heading: t.title,

@@ -66,7 +66,7 @@ export async function readOwnerSnapshot(tx,actorId=null){
       CASE WHEN m.active THEN m.affinity_group_id END AS "groupId"
     FROM ua_private.people_registration p LEFT JOIN ua_private.memberships m ON m.person_id=p.id
     WHERE p.roles=ARRAY['student']::text[] ORDER BY p.id LIMIT $1`,[L.people]);
-  const tests=await rows(tx,`SELECT v.id,d.title,d.subject_id AS "subjectId",o.teacher_id AS "teacherId",v.status,
+  const tests=await rows(tx,`SELECT v.id,d.id AS "demoId",d.title,d.subject_id AS "subjectId",o.teacher_id AS "teacherId",v.status,
       ${archived} AS archived,
       COALESCE(CASE WHEN jsonb_typeof(v.published_snapshot->'question_count')='number' THEN (v.published_snapshot->>'question_count')::numeric::bigint END,
         (SELECT COALESCE(sum(CASE WHEN q.record->>'type'='matching' AND jsonb_typeof(q.record#>'{group,items}')='array'
@@ -77,7 +77,7 @@ export async function readOwnerSnapshot(tx,actorId=null){
   const closureInstalled=await earlyCloseInstalled(tx);
   const closureColumn=closureInstalled?',c.closed_at_ms::text AS "closedEarlyAt"':'';
   const closureJoin=closureInstalled?'LEFT JOIN ua_cabinet.assignment_early_closures c ON c.assignment_id=a.id':'';
-  const assignments=await rows(tx,`SELECT a.id,a.group_id AS "groupId",a.version_id AS "testId",
+  const assignments=await rows(tx,`SELECT a.id,a.group_id AS "groupId",a.version_id AS "testId",a.demo_id AS "demoId",
       ${numberAt("a.record#>'{admission,opensAt}'")} AS "opensAt",${numberAt("a.record#>'{admission,closesAt}'")} AS "closesAt",
       COALESCE(a.record->'cancelled'='true'::jsonb,false) AS cancelled${closureColumn}
     FROM ua_private.assignments a ${closureJoin} ORDER BY a.id LIMIT $1`,[L.assignments]);

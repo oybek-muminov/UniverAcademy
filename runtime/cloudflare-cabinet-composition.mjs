@@ -4,7 +4,7 @@ import { createCabinetApi } from './teacher-cabinet-api.mjs';
 import { createWorkerCabinetHandler } from './cloudflare-cabinet.mjs';
 import { createTelegramUsernameLookup } from './owner-telegram-profile.mjs';
 import { checkTelegramChannel } from './channel-membership.mjs';
-import {assignMatchingInTransaction,publishMatchingInTransaction} from './teacher-staging-content.mjs';
+import {assignMatchingInTransaction,assignOwnerMixedInTransaction,publishMatchingInTransaction} from './teacher-staging-content.mjs';
 import {runMixedStagingAttempt} from './teacher-mixed-attempts.mjs';
 import {matchingAttemptSchemaReady} from './teacher-matching-schema.mjs';
 import {fail} from '../supabase/functions/univeracademy-api/fault.ts';
@@ -18,6 +18,7 @@ function unifiedExamOptions(env){
   return {mixedAttemptEnabled:true,mixedAssignEnabled:true,mixedPublishEnabled:true,
     mixedAttemptPort:runMixedStagingAttempt,
     mixedAssignPort:(tx,actor,input,key)=>assignMatchingInTransaction(tx,actor,input,key,schema),
+    mixedOwnerAssignPort:(tx,owner,teacher,group,source,input)=>assignOwnerMixedInTransaction(tx,owner,teacher,group,source,input,schema),
     async mixedPublishPort(tx,actor,input,key){
       if(!await matchingAttemptSchemaReady(tx,schema))fail('MATCHING_SCHEMA_UNAVAILABLE',503);
       return publishMatchingInTransaction(tx,actor,input,key);

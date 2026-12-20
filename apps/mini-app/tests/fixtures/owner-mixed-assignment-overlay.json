@@ -1,0 +1,60 @@
+{
+ "format_version": 1,
+ "base_commit": "36cd91a7ca342c98ad7f15163b2a47cbeae84350",
+ "files": [
+  {
+   "path": "apps/mini-app/owner-entrance/owner-workspace.mjs",
+   "previous_sha256": "be63ed150a16f1336ed239be0eb1cafe9bf7cdb401b09e7d23758e95bfb4d532",
+   "bytes": 94224,
+   "sha256": "94f3da8dbdcb9ca38e55b3ce25fb73884977c3c14855fde4a4adaf60b1be3e11"
+  },
+  {
+   "path": "runtime/cloudflare-cabinet-composition.mjs",
+   "previous_sha256": "83b1cbd0bcdc9b349c528ce74c6fc23f6f4f2c67fc6519b83b312efc40ae5a6f",
+   "bytes": 2434,
+   "sha256": "bdf04d150ada605db52e6965990e8bdf5ec0aa9e75f99339aef48690581c5dbd"
+  },
+  {
+   "path": "runtime/owner-cabinet-read.mjs",
+   "previous_sha256": "eff828cc370a5513730a6508926c07c224cf8ce4b062752ac81b9c37ef9ba1f5",
+   "bytes": 11466,
+   "sha256": "0aeb317356111f44a36c190f9e81ea307f679a0fd4bfe5ecede2a0aa0e47027c"
+  },
+  {
+   "path": "runtime/teacher-cabinet-api.mjs",
+   "previous_sha256": "9aade3d7225d27150025f1d2b3ca43cd37faf85767a41d6f321206d3a59bd097",
+   "bytes": 20682,
+   "sha256": "7286aff53d9e995cc3c74159cf3d00c815650bc35a773ab1f43d4173a53eea3d"
+  },
+  {
+   "path": "runtime/teacher-staging-content.mjs",
+   "previous_sha256": "75e11466053af9ace15a7c2612648199c0f610252b7824de082ec523e6677a38",
+   "bytes": 49056,
+   "sha256": "ed00a9543867b1350583d444913554f0178141cadcb74ddd91b0d18ded6ad3cf"
+  },
+  {
+   "path": "runtime/teacher-staging-store.mjs",
+   "previous_sha256": "994c4c64b7a6dad8fa41992a71d94d102b156fa06bb17099438f867e516ae8d1",
+   "bytes": 54347,
+   "sha256": "5581dac5bc6ec66db00023a9d92ce99d82e10fd17620adddaac7a2756a17527d"
+  },
+  {
+   "path": "tests/teacher-staging-pilot/mixed-publication-native.test.mjs",
+   "previous_sha256": null,
+   "bytes": 39302,
+   "sha256": "1a13419fc66fb76ae7cca291830dc329b41e598329d6a79db6a67ede0edf833c"
+  },
+  {
+   "path": "tests/teacher-staging-pilot/owner-browser.test.mjs",
+   "previous_sha256": "78a0c0078f8b43841d032372ec61dffff94ec3c64ebfbb265c3f2cb4f7795ae8",
+   "bytes": 53157,
+   "sha256": "467a6310736d5eaa2a6e401afdbd9367608963bdbb0b9b1de9feb16f8f1a152e"
+  },
+  {
+   "path": "tests/teacher-staging-pilot/owner-snapshot-native.test.mjs",
+   "previous_sha256": "02427e5d900c75618073430acfd23e5994a0e24b49fa7a501ffb3922503aaee8",
+   "bytes": 7206,
+   "sha256": "6d0c9fb9e269fffdbea73cf908ecaadfe9cc6b2b6eb652cac573db387a519e2a"
+  }
+ ]
+}

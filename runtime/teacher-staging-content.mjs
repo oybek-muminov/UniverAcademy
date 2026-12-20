@@ -539,18 +539,7 @@ export async function assignMatchingInTransaction(tx,actor,input,key,{unified=fa
   }
   const row=need(await query(tx,`SELECT v.id::text,v.demo_id::text,v.revision::text,v.status,v.published_snapshot,d.subject_id`+
     await ownerScope(tx)+' FOR UPDATE OF v',[testId,actor.personId,actor.approvedSubjectIds]));
-  if(row.subject_id!==actorSubjectId)fail('NOT_FOUND',404);
-  if(row.status!=='published')fail('TEST_NOT_PUBLISHED',409);
-  if(row.published_snapshot?.format!=='mixed-exam-publication-v1')fail('TEST_FORMAT_UNSUPPORTED',409);
-  if(row.revision!==String(expectedRevision))fail('RESOURCE_REVISION_CONFLICT',409);
-  let snapshot;
-  try {
-    mixedTree(row.published_snapshot,()=>unavailable('question_format'),()=>unavailable('question_format'),true);
-    if(mixedBytes(row.published_snapshot)>MIXED_BYTES+4096)unavailable('question_format');
-    snapshot=readMixedExamPublication(row.published_snapshot,{versionId:row.id,demoId:row.demo_id,revision:expectedRevision},{
-      individualEnabled:false,allowWritten:true,validateOrdinary:q=>validate('QuestionWrite',{...q,expected_revision:0}),
-      validateBlock:privateMixedBlock,validateFormula:mixedFormula,ownsAsset:()=>true});
-  }catch{return unavailable('question_format');}
+  const snapshot=validateMixedAssignmentPublication(row,actorSubjectId,expectedRevision);
   const sha=value=>createHash('sha256').update(value).digest('hex');
   const receiptKey=actor.personId+'/staging/assignMatching/mixed-v1/'+sha(key);
   const payload=sha(JSON.stringify([MIXED_FORMAT,groupId,testId,expectedRevision,startsAt??null,...(endsAt===undefined?[]:[endsAt])]));
@@ -558,10 +547,7 @@ export async function assignMatchingInTransaction(tx,actor,input,key,{unified=fa
   const prior=await query(tx,'SELECT payload,response FROM ua_private.staff_receipts WHERE actor_id=$1 AND key=$2',[actor.personId,receiptKey]);
   if(prior.length>1)unavailable('response_validation');
   if(prior.length===1&&prior[0].payload!==payload)fail('IDEMPOTENCY_CONFLICT',409);
-  const saved=await query(tx,`SELECT id::text,version_id::text,record->>'format' AS format,
-    record#>'{published,revision}' AS revision,record#>'{admission,opensAt}' AS "opensAt",
-    record#>'{admission,closesAt}' AS "closesAt",record#>>'{reviewGate,timezone}' AS timezone
-    FROM ua_private.assignments WHERE group_id=$1 AND demo_id=$2`,[request.id,row.demo_id]);
+  const saved=await existingMixedAssignment(tx,request.id,row.demo_id);
   const view=(id,opensAt,closesAt,timezone)=>({format:MIXED_FORMAT,id,title:snapshot.title,groupId,testId,
     publicationRevision:expectedRevision,opensAt,closesAt,timezone});
   if(prior.length===1){
@@ -573,6 +559,40 @@ export async function assignMatchingInTransaction(tx,actor,input,key,{unified=fa
     return result;
   }
   if(saved.length)fail('ASSIGNMENT_CONFLICT',409);
+  const result=await insertMixedAssignment(tx,actor,request,row,snapshot,expectedRevision,startsAt,endsAt);
+  checkMixedRows(await query(tx,`INSERT INTO ua_private.staff_audit(command_key,actor_id,action,target_id,revision,at_ms)
+    VALUES($1,$2,$3,$4,0,$5) RETURNING command_key`,[receiptKey,actor.personId,'assignMatching',result.id,tx.now]),'command_key',[receiptKey]);
+  checkMixedRows(await query(tx,`INSERT INTO ua_private.staff_receipts(actor_id,key,payload,response)
+    VALUES($1,$2,$3,$4) RETURNING key`,[actor.personId,receiptKey,payload,result]),'key',[receiptKey]);
+  return result;
+}
+
+function validateMixedAssignmentPublication(row,subjectId,expectedRevision){
+  if(row.subject_id!==subjectId)fail('NOT_FOUND',404);
+  if(row.status!=='published')fail('TEST_NOT_PUBLISHED',409);
+  if(row.published_snapshot?.format!=='mixed-exam-publication-v1')fail('TEST_FORMAT_UNSUPPORTED',409);
+  if(!safeRev(expectedRevision)||expectedRevision<1||row.revision!==String(expectedRevision))fail('RESOURCE_REVISION_CONFLICT',409);
+  try {
+    mixedTree(row.published_snapshot,()=>unavailable('question_format'),()=>unavailable('question_format'),true);
+    if(mixedBytes(row.published_snapshot)>MIXED_BYTES+4096)unavailable('question_format');
+    return readMixedExamPublication(row.published_snapshot,{versionId:row.id,demoId:row.demo_id,revision:expectedRevision},{
+      individualEnabled:false,allowWritten:true,validateOrdinary:q=>validate('QuestionWrite',{...q,expected_revision:0}),
+      validateBlock:privateMixedBlock,validateFormula:mixedFormula,ownsAsset:()=>true});
+  }catch{return unavailable('question_format');}
+}
+const existingMixedAssignment=(tx,groupId,demoId)=>query(tx,`SELECT id::text,version_id::text,record->>'format' AS format,
+    record#>'{published,revision}' AS revision,record#>'{admission,opensAt}' AS "opensAt",
+    record#>'{admission,closesAt}' AS "closesAt",record#>>'{reviewGate,timezone}' AS timezone
+    FROM ua_private.assignments WHERE group_id=$1 AND demo_id=$2`,[groupId,demoId]);
+function checkMixedRows(rows,field,expected){
+  const ids=new Set(expected);
+  if(rows.length!==ids.size||new Set(rows.map(r=>r[field])).size!==ids.size||
+    rows.some(r=>!ids.has(r[field])))unavailable('response_validation');
+}
+// The authenticated caller has already locked the group then immutable publication.
+// Source is solely the actual publication author for asset validation; no identity is changed.
+async function insertMixedAssignment(tx,source,request,row,snapshot,expectedRevision,startsAt,endsAt){
+  const testId=row.id;
   const {opens_at,closes_at,timezone}=assignmentSchedule(tx.now,startsAt,endsAt);
   const roster=await query(tx,`SELECT p.id::text FROM ua_private.memberships m JOIN ua_private.people p ON p.id=m.person_id
     WHERE m.active AND m.affinity_group_id=$1 AND p.enabled AND 'student'=ANY(p.roles)
@@ -581,7 +601,7 @@ export async function assignMatchingInTransaction(tx,actor,input,key,{unified=fa
   if(!roster.length)fail('EMPTY_GROUP',409);
   const ids=roster.map(p=>p.id);
   if(ids.some(id=>!canonicalId(id))||new Set(ids).size!==ids.length)unavailable('response_validation');
-  const visible=await requireMixedAssets(tx,actor,snapshot.learner_asset_ids,()=>unavailable('image_access'));
+  const visible=await requireMixedAssets(tx,source,snapshot.learner_asset_ids,()=>unavailable('image_access'));
   const id=randomUUID(), opensAt=Date.parse(opens_at), closesAt=Date.parse(closes_at);
   const record={format:'mixed-assignment-v1',cancelled:false,
     published:{format:'mixed-publication-pointer-v1',demoId:row.demo_id,versionId:testId,revision:expectedRevision},
@@ -590,24 +610,36 @@ export async function assignMatchingInTransaction(tx,actor,input,key,{unified=fa
       eligible_unresolved_count:ids.length,active_count:0,recovery_ready_count:0,timezone,
       first_opened_at:null,opens_at:null,closes_at:null}};
   // The assignment points at the publication row; it does not duplicate private answer keys.
-  const check=(rows,field,expected)=>{
-    const ids=new Set(expected);
-    if(rows.length!==ids.size||new Set(rows.map(r=>r[field])).size!==ids.size||
-      rows.some(r=>!ids.has(r[field])))unavailable('response_validation');
-  };
-  check(await query(tx,`INSERT INTO ua_private.assignments(id,group_id,demo_id,version_id,revision,record)
+  checkMixedRows(await query(tx,`INSERT INTO ua_private.assignments(id,group_id,demo_id,version_id,revision,record)
     VALUES($1,$2,$3,$4,0,$5) RETURNING id::text`,[id,request.id,row.demo_id,testId,record]),'id',[id]);
-  check(await query(tx,`INSERT INTO ua_private.grants(person_id,assignment_id,rostered,grant_epoch)
+  checkMixedRows(await query(tx,`INSERT INTO ua_private.grants(person_id,assignment_id,rostered,grant_epoch)
     SELECT m.person_id,$1,true,m.epoch FROM ua_private.memberships m WHERE m.person_id=ANY($2::uuid[])
     RETURNING person_id::text`,[id,ids]),'person_id',ids);
-  if(visible.size)check(await query(tx,`INSERT INTO ua_cabinet.assignment_media(assignment_id,asset_id)
+  if(visible.size)checkMixedRows(await query(tx,`INSERT INTO ua_cabinet.assignment_media(assignment_id,asset_id)
     SELECT $1,unnest($2::uuid[]) RETURNING asset_id::text`,[id,[...visible]]),'asset_id',[...visible]);
-  const result=view(id,opensAt,closesAt,timezone);
-  check(await query(tx,`INSERT INTO ua_private.staff_audit(command_key,actor_id,action,target_id,revision,at_ms)
-    VALUES($1,$2,$3,$4,0,$5) RETURNING command_key`,[receiptKey,actor.personId,'assignMatching',id,tx.now]),'command_key',[receiptKey]);
-  check(await query(tx,`INSERT INTO ua_private.staff_receipts(actor_id,key,payload,response)
-    VALUES($1,$2,$3,$4) RETURNING key`,[actor.personId,receiptKey,payload,result]),'key',[receiptKey]);
-  return result;
+  return {format:MIXED_FORMAT,id,title:snapshot.title,groupId:request.id,testId,
+    publicationRevision:expectedRevision,opensAt,closesAt,timezone};
+}
+
+/** Called only by authenticated Owner assignTest after group/teacher scope locks. Owner receipt is external. */
+export async function assignOwnerMixedInTransaction(tx,owner,teacher,request,source,input,{unified=false}={}){
+  if(owner?.role!=='owner'||!tx?.personIds?.includes(owner.personId)||teacher?.role!=='teacher'||request?.status!=='active')fail('FORBIDDEN',403);
+  const fields=['testId','groupId'];
+  if(Object.hasOwn(input,'startsAt'))fields.push('startsAt');
+  if(Object.hasOwn(input,'endsAt'))fields.push('endsAt');
+  if(!closed(input,fields)||!canonicalId(input.testId)||input.groupId!==request.id||
+    (fields.includes('startsAt')&&!Number.isSafeInteger(input.startsAt))||(fields.includes('endsAt')&&!Number.isSafeInteger(input.endsAt)))mixedInputError();
+  const setup=await query(tx,"SELECT current_user::text AS role,current_setting('transaction_isolation') AS isolation");
+  if(setup.length!==1||setup[0].role!=='ua_cabinet_stage'||setup[0].isolation!=='read committed')unavailable('db_connect');
+  if(!await matchingAttemptSchemaReady(tx,{unified}))fail('MATCHING_SCHEMA_UNAVAILABLE',503,'db_connect');
+  const row=need(await query(tx,`SELECT v.id::text,v.demo_id::text,v.revision::text,v.status,v.published_snapshot,d.subject_id`+
+    await ownerScope(tx)+' FOR UPDATE OF v',[input.testId,source.personId,source.approvedSubjectIds]));
+  const subjectId=request.actorSubjectId??request.subject_id;
+  if(!teacher.approvedSubjectIds.includes(subjectId))fail('NOT_FOUND',404);
+  const revision=Number(row.revision);
+  const snapshot=validateMixedAssignmentPublication(row,subjectId,revision);
+  if((await existingMixedAssignment(tx,request.id,row.demo_id)).length)fail('ASSIGNMENT_CONFLICT',409);
+  return insertMixedAssignment(tx,source,request,row,snapshot,revision,input.startsAt,input.endsAt);
 }
 
 /** Read only the immutable published version selected by an already scoped assignment. */

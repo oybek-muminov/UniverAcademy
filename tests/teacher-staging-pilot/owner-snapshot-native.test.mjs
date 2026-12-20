@@ -87,9 +87,10 @@ test('Owner snapshot reads the whole pilot through the restricted role and write
     assert.equal(s.students.find(x=>x.id===pupil.id).groupId,group.id);
     assert.equal(s.students.find(x=>x.id===free.id).groupId,null);
     const tst=s.tests.find(x=>x.id===draft.id);
-    assert.deepEqual({...tst,createdAt:typeof tst.createdAt},{id:draft.id,title:'MOCK-1',subjectId:'physics',teacherId:source.id,status:'published',archived:false,questionCount:2,createdAt:'number'});
+    const demoId=(await admin.query('SELECT demo_id FROM ua_private.test_versions WHERE id=$1',[draft.id])).rows[0].demo_id;
+    assert.deepEqual({...tst,createdAt:typeof tst.createdAt},{id:draft.id,demoId,title:'MOCK-1',subjectId:'physics',teacherId:source.id,status:'published',archived:false,questionCount:2,createdAt:'number'});
     const a=s.assignments.find(x=>x.id===assignment.id);
-    assert.equal(a.groupId,group.id);assert.equal(a.testId,draft.id);assert.equal(a.cancelled,false);
+    assert.equal(a.groupId,group.id);assert.equal(a.testId,draft.id);assert.equal(a.demoId,demoId);assert.equal(a.cancelled,false);
     assert.ok(a.opensAt<a.closesAt);
     assert.deepEqual(s.results.map(r=>[r.assignmentId,r.studentId,r.percentage]),[[assignment.id,pupil.id,Number(grade.percentage)]]);
     assert.ok(Number.isSafeInteger(s.results[0].completedAt));

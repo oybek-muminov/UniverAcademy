@@ -8,11 +8,11 @@ import {matchingAttemptSchemaReady} from '../../runtime/teacher-matching-schema.
 import {matchingAppendPilot} from '../../runtime/teacher-matching-append-pilot.mjs';
 import {createCabinetApi} from '../../runtime/teacher-cabinet-api.mjs';
 import {createMixedDraftPostgresPort} from '../../runtime/teacher-mixed-draft-postgres.mjs';
-import {assignMatchingInTransaction,publishMatchingInTransaction,requireOwnedTest} from '../../runtime/teacher-staging-content.mjs';
+import {assignMatchingInTransaction,assignOwnerMixedInTransaction,publishMatchingInTransaction,requireOwnedTest} from '../../runtime/teacher-staging-content.mjs';
 import {createClerkVerifier,requireLiveClerk} from '../../supabase/functions/univeracademy-api/clerk-auth.ts';
 import {createClerkPersonTransactions} from '../../supabase/functions/univeracademy-api/teacher-browser-pilot-postgres.ts';
 import {createCluster,createServiceLogin} from './cluster.mjs';
-import {party,provisionStaff,provisionStudent,testClerk} from './credentials.mjs';
+import {ownerParty,party,provisionStaff,provisionStudent,testClerk} from './credentials.mjs';
 import {apiOrigin,good,routes,studentOrigin} from './requests.mjs';
 
 test('real loopback PostgreSQL publishes, assigns, attempts, grades and expires a 32+3 graph exam',{timeout:120000},async ctx=>{
@@ -402,8 +402,9 @@ test('real loopback PostgreSQL publishes, assigns, attempts, grades and expires 
   await admin.query("SET ua.review_unified_attempts_install='isolated-fixture';"+proposal);
   const [readiness]=await admin.query("SELECT true AS found").then(x=>x.rows);
   assert.equal(readiness.found,true);
-  const currentConfig={...paired,...unifiedOptions,
-    mixedAssignPort:(tx,actor,input,key)=>assignMatchingInTransaction(tx,actor,input,key,{unified:true})};
+  const currentConfig={...paired,...unifiedOptions,ownerOrigin:ownerParty,
+    mixedAssignPort:(tx,actor,input,key)=>assignMatchingInTransaction(tx,actor,input,key,{unified:true}),
+    mixedOwnerAssignPort:(tx,owner,teacher,group,source,input)=>assignOwnerMixedInTransaction(tx,owner,teacher,group,source,input,{unified:true})};
   const currentApi=withExactRetry(createCabinetApi(currentConfig));
   const currentTeacher=routes(currentApi,'teacher',token);
   assert.equal((await good(currentTeacher.dashboard())).matchingAssignmentEnabled,true);
@@ -446,6 +447,49 @@ test('real loopback PostgreSQL publishes, assigns, attempts, grades and expires 
     ['33:correct','34:wrong','35:blank','36:blank','37:blank','38:blank','39(a):correct','39(b):correct']);
   assert.equal(mixedMarks.items.filter(i=>i.result==='correct').length,4);
   assert.deepEqual((await storage()).slice(0,32),oldRows);
+
+  await ctx.test('authenticated Owner assigns mixed same and cross author, preserving receipts and rollback',async()=>{
+    const owner=await provisionStaff(admin,'Synthetic Owner','owner');
+    const ownerToken=await clerk.sign(owner.subject,{azp:ownerParty});
+    const ega=routes(currentApi,'owner',ownerToken);
+    const otherTeacher=routes(currentApi,'teacher',await clerk.sign(differentTeacher.subject));
+    const same=await good(currentTeacher.command('createGroup',{name:'Owner same author',subjectId:'physics'}));
+    const cross=await good(otherTeacher.command('createGroup',{name:'Owner cross author',subjectId:'physics'}));
+    const s1=await provisionStudent(admin,'Owner pupil 1','0101000191',712300191,{clerk});
+    const s2=await provisionStudent(admin,'Owner pupil 2','0101000192',712300192,{clerk});
+    const a={groupId:same.id,testId},b={groupId:cross.id,testId};
+    const bad=async(reply,status,code)=>{const res=await reply;const data=await res.json();assert.equal(res.status,status,JSON.stringify(data));assert.equal(data.error?.code,code);};
+    const math=await provisionStaff(admin,'Synthetic Math teacher','teacher');
+    await admin.query("UPDATE ua_private.teacher_subject_approvals SET subject_id='math' WHERE person_id=$1",[math.id]);
+    await admin.query("UPDATE ua_private.staff_subject_scope SET subject_id='math' WHERE person_id=$1",[math.id]);
+    const mathTeacher=routes(currentApi,'teacher',await clerk.sign(math.subject));
+    const wrong=await good(mathTeacher.command('createGroup',{name:'Wrong subject',subjectId:'math'}));
+    await bad(ega.command('assignTest',{groupId:wrong.id,testId}),404,'NOT_FOUND');
+    await bad(ega.command('assignTest',a),409,'EMPTY_GROUP');
+    await good(ega.command('addMember',{groupId:same.id,univeracademy_id:s1.cabinetId}));
+    await good(ega.command('addMember',{groupId:cross.id,univeracademy_id:s2.cabinetId}));
+    const disabled=routes(withExactRetry(createCabinetApi({...currentConfig,mixedOwnerAssignPort:undefined})),'owner',ownerToken);
+    await bad(disabled.command('assignTest',a),503,'MATCHING_SCHEMA_UNAVAILABLE');
+    await bad(ega.command('assignTest',{...a,studentIds:[s2.id]}),422,'VALIDATION_ERROR');
+    const key=randomUUID(), written=await good(ega.command('assignTest',a,key));
+    assert.equal(written.publicationRevision,response.revision);
+    assert.deepEqual(await good(ega.command('assignTest',a,key)),written);
+    await bad(ega.command('assignTest',b,key),409,'IDEMPOTENCY_CONFLICT');
+    await bad(ega.command('assignTest',a),409,'ASSIGNMENT_CONFLICT');
+    const before=await tables();
+    await admin.query(`CREATE FUNCTION ua_cabinet.synthetic_owner_abort() RETURNS trigger LANGUAGE plpgsql AS $$
+      BEGIN IF NEW.action='assignTest' THEN RAISE EXCEPTION 'SYNTHETIC_OWNER_ROLLBACK'; END IF; RETURN NEW; END; $$;
+      CREATE TRIGGER synthetic_owner_abort BEFORE INSERT ON ua_private.staff_audit FOR EACH ROW EXECUTE FUNCTION ua_cabinet.synthetic_owner_abort()`);
+    try{await bad(ega.command('assignTest',b),500,'INTERNAL_ERROR');}
+    finally{await admin.query('DROP TRIGGER synthetic_owner_abort ON ua_private.staff_audit; DROP FUNCTION ua_cabinet.synthetic_owner_abort()');}
+    assert.deepEqual(await tables(),before);
+    const crossResult=await good(ega.command('assignTest',b));
+    assert.equal(crossResult.groupId,cross.id);
+    assert.ok((await good(otherTeacher.dashboard())).assignments.some(x=>x.id===crossResult.id));
+    assert.deepEqual((await admin.query('SELECT person_id FROM ua_private.grants WHERE assignment_id=$1',[crossResult.id])).rows,[{person_id:s2.id}]);
+    assert.deepEqual((await admin.query('SELECT asset_id FROM ua_cabinet.assignment_media WHERE assignment_id=$1',[crossResult.id])).rows,[{asset_id:graph}]);
+    assert.deepEqual((await admin.query("SELECT actor_id,action FROM ua_private.staff_audit WHERE target_id=ANY($1::uuid[]) ORDER BY target_id",[[written.id,crossResult.id]])).rows,[{actor_id:owner.id,action:'assignTest'},{actor_id:owner.id,action:'assignTest'}]);
+  });
 
   // Owner decision 2026-12-17: a mixed test that was given to a group is archived on delete; every attempt and result stays.
   const kept=async()=> (await admin.query(`SELECT (SELECT count(*)::int FROM ua_private.attempts) AS attempts,

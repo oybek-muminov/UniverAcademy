@@ -178,6 +178,8 @@ export function createCabinetApi(options, normalizeImage) {
       const configuredAssignPort=Object.getOwnPropertyDescriptor(options,'mixedAssignPort')?.value;
       const assignmentReady=attemptReady&&Object.getOwnPropertyDescriptor(options,'mixedAssignEnabled')?.value===true&&
         typeof configuredAssignPort==='function';
+      const mixedOwnerAssignPort=role==='owner'&&action==='assignTest'&&assignmentReady?
+        Object.getOwnPropertyDescriptor(options,'mixedOwnerAssignPort')?.value:undefined;
       if(action==='assignMatching'){
         if(!assignmentReady)fail('NOT_FOUND',404);
         mixedAssignPort=configuredAssignPort;
@@ -221,7 +223,7 @@ export function createCabinetApi(options, normalizeImage) {
         const groupFeatureReady=openGroupsEnabled && tx.earlyCloseEnabled && (isOpenGroupRoute||action==='dashboard'||action==='ownerSnapshot') && await openGroupsReady(tx);
         if(isOpenGroupRoute&&!groupFeatureReady)fail('NOT_FOUND',404);
         tx.openGroupsReady=groupFeatureReady;
-        let data=await runStagingPilot(tx,actor,action,input,key,mixedDraftPort,mixedPublishPort,mixedAttemptPort,matchingDashboard,mixedAssignPort,assignmentReady,unifiedAuthoring,unifiedStudent?'unified':'legacy');
+        let data=await runStagingPilot(tx,actor,action,input,key,mixedDraftPort,mixedPublishPort,mixedAttemptPort,matchingDashboard,mixedAssignPort,assignmentReady,unifiedAuthoring,unifiedStudent?'unified':'legacy',mixedOwnerAssignPort);
         if(groupFeatureReady&&(action==='dashboard'||action==='ownerSnapshot'))data=await projectOpenGroups(tx,actor.role,action,data);
         if(action==='dashboard'&&draftAuthoring&&actor.role==='teacher')return {...data,matchingDraftAuthoringEnabled:true,...(unifiedAuthoring?{unifiedEditorAuthoringEnabled:true}:{})};
         if(action==='dashboard'&&appendScope&&actor.role==='teacher'&&actor.personId===appendScope.teacherId&&

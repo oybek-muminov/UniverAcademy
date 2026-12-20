@@ -533,7 +533,7 @@ async function requireSupervisor(tx,g,actor){
 }
 // The database's delete rules recognise only the acting teacher, so a removal runs under that teacher's identity.
 const actAs=(tx,personId)=>query(tx,"SELECT set_config('ua.person_id',$1,true)",[personId]);
-async function ownerAct(tx,owner,action,input,receiptKey,payload){
+async function ownerAct(tx,owner,action,input,receiptKey,payload,mixedOwnerAssignPort){
   const prior=(await query(tx,'SELECT payload,response FROM ua_private.staff_receipts WHERE actor_id=$1 AND key=$2',[owner.personId,receiptKey]))[0];
   if(prior){if(prior.payload!==payload)fail('IDEMPOTENCY_CONFLICT',409);return prior.response;}
   let response;
@@ -553,14 +553,22 @@ async function ownerAct(tx,owner,action,input,receiptKey,payload){
     response={...await effect(tx,to,'addMember',input,null,target),fromGroupId:source.id};
   }else if(action==='assignTest'){
     // Owner rule: any published test of a subject that has a teacher in the group, from any author.
-    const {teacher_id,subject_id}=need(await query(tx,`SELECT o.teacher_id,d.subject_id FROM ua_cabinet.test_owners o
+    const {teacher_id,subject_id,format}=need(await query(tx,`SELECT o.teacher_id,d.subject_id,v.published_snapshot->>'format' AS format FROM ua_cabinet.test_owners o
       JOIN ua_private.test_versions v ON v.id=o.version_id JOIN ua_private.demos d ON d.id=v.demo_id
       WHERE o.version_id=$1`,[needId(input.testId)]));
     const teacher=await subjectTeacherOrFail(tx,input.groupId,subject_id);
-    const g=await authorizeResource(tx,teacher,action,input,{supervisor:false});
+    // Staff authorization locks precede group request/group locks, as in the teacher route.
+    // The group lookup rechecks the current teacher after the lock; mixed tests require an already active group.
+    const g=format==='mixed-exam-publication-v1'?await group(tx,input.groupId,teacher):
+      await authorizeResource(tx,teacher,action,input,{supervisor:false});
     const source={role:'teacher',personId:teacher_id,approvedSubjectIds:[subject_id]};
-    await requireOwnedTest(tx,source,input.testId,{ordinaryOnly:true});
-    response=await assign(tx,teacher,g,input.testId,input.startsAt,source,input.endsAt);
+    if(format==='mixed-exam-publication-v1'){
+      if(typeof mixedOwnerAssignPort!=='function')fail('MATCHING_SCHEMA_UNAVAILABLE',503);
+      response=await mixedOwnerAssignPort(tx,owner,teacher,g,source,input);
+    }else{
+      await requireOwnedTest(tx,source,input.testId,{ordinaryOnly:true});
+      response=await assign(tx,teacher,g,input.testId,input.startsAt,source,input.endsAt);
+    }
   }else if(action==='addMember'){
     // Joining needs a teacher in the target group; the Owner may act when it has none as supervisor.
     const teacher=await membersActorOrFail(tx,input.groupId,{owner:true,actor:owner});
@@ -609,7 +617,7 @@ async function ownerAct(tx,owner,action,input,receiptKey,payload){
     [receiptKey,owner.personId,action,stored.id??stored.groupId,0,tx.now]);
   return stored;
 }
-export async function runStagingPilot(tx,identity,action,input={},key,mixedDraftPort,mixedPublishPort,mixedAttemptPort,matchingDashboard=false,mixedAssignPort,assignmentReady=false,unifiedAuthoring=false,studentCapability='legacy'){
+export async function runStagingPilot(tx,identity,action,input={},key,mixedDraftPort,mixedPublishPort,mixedAttemptPort,matchingDashboard=false,mixedAssignPort,assignmentReady=false,unifiedAuthoring=false,studentCapability='legacy',mixedOwnerAssignPort){
   if(!tx?.personIds?.includes(identity?.personId))fail('FORBIDDEN',403);
   if(!input||typeof input!=='object'||Array.isArray(input))fail('VALIDATION_ERROR',422);
   const actor=await actorFor(tx,identity);
@@ -704,7 +712,7 @@ export async function runStagingPilot(tx,identity,action,input={},key,mixedDraft
   if(action==='assignTeacher')return assignTeacher(tx,actor,input,receiptKey,payload);
   if(action==='addSubject')return addSubject(tx,actor,input,receiptKey,payload);
   if(actor.role==='owner'&&ownerStaffActions.has(action))return ownerStaffCommand(tx,actor,action,input,receiptKey,payload);
-  if(actor.role==='owner'&&ownerVia.has(action))return ownerAct(tx,actor,action,input,receiptKey,payload);
+  if(actor.role==='owner'&&ownerVia.has(action))return ownerAct(tx,actor,action,input,receiptKey,payload,mixedOwnerAssignPort);
   const retireRow=action==='deleteTest'?await lockRetireTest(tx,actor,input.testId):null;
   if(action==='deleteGroup'||action==='deleteTest'){
     // A repeated request must still answer after the group or test is already gone.

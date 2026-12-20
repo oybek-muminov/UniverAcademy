@@ -532,7 +532,7 @@ test('giving a test lists every published test of the group’s subject, from an
   press(s, 'Test berish');
   await s.until(() => s.host.querySelector('.sheet'));
   const sheet = s.host.querySelector('.sheet').textContent;
-  assert.match(sheet, /Boshqaning testi/); assert.match(sheet, /Boshqa Ustoz/); assert.doesNotMatch(sheet, /Matematika testi/);
+  assert.match(sheet, /Boshqaning testi/); assert.match(sheet, /Boshqa Ustoz/); assert.doesNotMatch(sheet, /Matematika testi|MOCK-1/);
   const pick = [...s.host.querySelectorAll('.sheet .line')].find(l => /Boshqaning testi/.test(l.textContent));
   pick.querySelector('button').click();
   inSheet(s, 'Tasdiqlash');
@@ -540,6 +540,49 @@ test('giving a test lists every published test of the group’s subject, from an
   assert.deepEqual(sent[0], { groupId: p.group.id, testId: theirs.id });
 });
 
+
+test('both assignment pickers exclude every previously assigned demo, including versions and cancelled tests', async t => {
+  const p = pilot(), sent = [];
+  p.test.demoId = p.open.demoId = id();
+  p.open.closesAt = now - 1000;
+  const cancelled = { ...p.test, id:id(), demoId:id(), title:'Cancelled test' };
+  const version = { ...p.test, id:id(), title:'New version of same demo' };
+  const mixed = { ...p.test, id:id(), demoId:id(), title:'Fresh mixed test' };
+  const second = { ...p.group, id:id(), name:'Second active group' };
+  p.snapshot.groups.push(second);
+  p.snapshot.tests.push(cancelled, version, mixed);
+  p.snapshot.assignments.push({ ...p.open, id:id(), testId:cancelled.id, demoId:cancelled.demoId, cancelled:true });
+  const s = setup(t, {answer:server({data:p.snapshot,commands:{assignTest:body=>{sent.push(body);return {id:id()};}}})});
+  await openPage(s,'#guruh-'+p.group.id,/Test berish/);
+  press(s,'Test berish');
+  const sheet = ()=>s.host.querySelector('.sheet');
+  const list = ()=>sheet().textContent;
+  assert.match(list(),/Fresh mixed test/);
+  assert.doesNotMatch(list(),/MOCK-1|Cancelled test|New version of same demo/);
+  go(s,'#test-'+version.id); await s.until(()=>buttons(s).some(b=>b.textContent==='Guruhga berish')); await settle();
+  press(s,'Guruhga berish');
+  assert.match(list(),/Second active group/);assert.doesNotMatch(list(),/11-A sinf/);
+  const pick=[...sheet().querySelectorAll('.line')].find(l=>/Second active group/.test(l.textContent));
+  pick.querySelector('button').click();inSheet(s,'Tasdiqlash');
+  await s.until(()=>sent.length===1);
+  assert.deepEqual(sent[0],{groupId:second.id,testId:version.id});
+});
+
+test('assignment errors explain duplicate, mixed schema and temporary contention without losing the confirmation', async t => {
+  const p=pilot(), codes=['ASSIGNMENT_CONFLICT','MATCHING_SCHEMA_UNAVAILABLE','MEMBERSHIP_BUSY'], seen=[];
+  p.snapshot.assignments=[];p.snapshot.results=[];
+  const s=setup(t,{answer:server({data:p.snapshot,commands:{assignTest:body=>{
+    const code=codes[seen.length];seen.push(body);return {__status:code==='MATCHING_SCHEMA_UNAVAILABLE'?503:409,error:{code}};
+  }}})});
+  await openPage(s,'#guruh-'+p.group.id,/Test berish/);
+  press(s,'Test berish');s.host.querySelector('.sheet .line button').click();
+  for(const expected of [/oldin berilgan/,/Tizim sozlamasini tekshirish kerak/,/hozir band/]){
+    inSheet(s,'Tasdiqlash');
+    await s.until(()=>expected.test(s.host.querySelector('.sheet [role=status]')?.textContent??''));
+  }
+  assert.equal(seen.length,3);
+  assert(seen.every(b=>b.groupId===p.group.id&&b.testId===p.test.id));
+});
 test('a profile shows the Telegram username asked on opening and the first and last sign-in times', async t => {
   const p = pilot(); p.snapshot.entryTimes = true;
   p.free.firstEntryAt = Date.UTC(2026, 11, 1, 7, 0); p.free.lastEntryAt = Date.UTC(2026, 11, 9, 13, 30);
