@@ -18,7 +18,8 @@ export default function StudentResultSheet({title,children,onClose,contentKey}:{
       if(prior instanceof HTMLElement && prior.isConnected)prior.focus({preventScroll:true});
     };
   },[]);
-  useEffect(()=>{body.current?.scrollTo({top:0,behavior:'instant'});},[contentKey]);
+  // scrollTop works even in WebViews or DOM implementations without Element.scrollTo.
+  useEffect(()=>{if(body.current)body.current.scrollTop=0;},[contentKey]);
   function reset(){drag.current=null;dialog.current?.style.removeProperty('--sheet-drag');}
   function start(event:PointerEvent<HTMLDivElement>){
     if(!event.isPrimary||event.button!==0)return;
