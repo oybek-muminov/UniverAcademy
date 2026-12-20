@@ -1,67 +1,114 @@
 # =====================================================================
-# UNIVERACADEMY — TEST FAYLINI TAYYORLASH QO‘LLANMASI
-# "#" belgisi bilan boshlangan qatorlar izoh: kabinet ularni o‘qimaydi.
-# Qo‘llanmani o‘chirishingiz shart emas. Pastdagi namuna testni
-# o‘z testingiz bilan almashtiring.
+# UNIVERACADEMY — O‘QITUVCHI UCHUN TXT NAMUNA VA QO‘LLANMA
+# Bu namuna testni O‘ZINGIZ qo‘lda yig‘ish uchun.
+# "#" bilan boshlangan qatorlar izoh. Kabinet ularni o‘qimaydi.
+# Pastdagi ishlaydigan namunani o‘z testingiz bilan almashtiring.
 # =====================================================================
 #
-# 1. QAYERDA YOZISH VA QANDAY SAQLASH
-#    Testni Word, Bloknot (Notepad) yoki boshqa matn dasturida yozing.
-#    MUHIM: kabinet faqat .txt faylni qabul qiladi.
-#    Word fayli (.docx) YUKLANMAYDI — uni .txt qilib saqlash kerak:
-#      Word:    Fayl → Boshqacha saqlash (Save As) → fayl turi
-#               "Oddiy matn (*.txt)" → Saqlash → chiqqan oynada
-#               "Unicode (UTF-8)" ni tanlang → OK.
-#      Bloknot: Fayl → Saqlash → Kodlash: UTF-8.
+# 1. FAYLNI TAYYORLASH
+#    Bloknot (Notepad), Word yoki matn tahrirlagichda yozing.
+#    Ushbu namuna UTF-8 kodlashdagi .txt fayl uchun mo‘ljallangan.
+#    Word fayli (.docx) YUKLANMAYDI. Wordda Fayl → Boshqacha saqlash
+#    → Oddiy matn (*.txt) → Unicode (UTF-8) ni tanlang.
+#    Bloknotda: Fayl → Saqlash → Kodlash: UTF-8.
+#    Bitta fayl 512 KiB dan oshmasin. Testning rasmi yoki jadvali
+#    TXTga joylanmaydi; ularni alohida saqlang.
 #
 # 2. TEST BOSHI
-#    1-qator — test nomi. Undan keyin (har biri alohida qatorda):
-#      Fan: Fizika            — kabinetda tanlangan fan bilan bir xil
-#      Vaqt: 40 daqiqa        — yozilmasa, standart vaqt qo‘yiladi
-#      Ko‘rsatma: ...         — ixtiyoriy, o‘quvchiga test boshida ko‘rinadi
+#    Birinchi mazmunli satrda test nomi (160 belgigacha).
+#    Keyin har biri yangi qatorda:
+#      Fan: Fizika                 — kabinetda tanlangan fan bilan bir xil
+#      Vaqt: 40 daqiqa             — yoki Vaqt: 1,5 soat; ko‘pi bilan 24 soat
+#      Ko'rsatma: ...              — ixtiyoriy, o‘quvchi ko‘radi
+#    Vaqt yozilmasa tizim standart vaqt qo‘yadi. O‘zingizga kerakli
+#    vaqtni aniq yozing. Izohdan tashqari "#" ishlatmang.
 #
-# 3. SAVOL TURLARI
-#    Savollar 1 dan boshlab ketma-ket raqamlanadi: 1. 2. 3. ...
-#    Bo‘lim sarlavhasi ixtiyoriy: "I. 4 variantli savollar".
-#    a) 4 variantli savol: savol matni, keyin har bir variant yangi
-#       qatorda: A) B) C) D) — aynan 4 ta variant.
-#    b) Moslashtirish: "Umumiy shart:" qatori, keyin harfli javoblar
-#       (A) B) C) ...), keyin raqamli bandlar (3. 4. 5.). Bo‘lim
-#       sarlavhasida oraliq yozilsa, u bandlar raqamiga mos bo‘lsin:
-#       "II. Moslashtirish bloki (3–5)".
-#    c) Yozma javob: savol matni, keyin qismlar: 6(a). 6(b).
-#       O‘quvchi javobni o‘zi yozadi.
+# 3. UCH TURLI SAVOL
+#    Raqamlash 1 dan boshlanadi, turlar o‘zgarsa ham davom etadi.
+#    I. 4 variantli savollar — savol satri: 1. Savol matni.
+#    Har biri alohida qatorda aynan A), B), C), D) variantlari.
+#    Bitta to‘g‘ri variant. Savol va variantlar bo‘sh bo‘lmasin.
+#    II. Moslashtirish bloki (3–5) — "Umumiy shart:" matni,
+#    keyin 2–26 ta variant (A) dan Z) gacha ketma-ket),
+#    so‘ng 1–26 ta raqamli band. A–C, A–F va boshqalar mumkin.
+#    Har band uchun mos harfni kalitga yozing. Bir variant bir
+#    necha bandga mos kelishi mumkin. Yangi blok uchun yangi
+#    bo‘lim sarlavhasi va umumiy shart qo‘shing.
+#    III. Yozma javobli savollar — umumiy savol matni, keyin
+#    6(a)., 6(b). kabi qismlar (a–h gacha). Har qism bir javob
+#    maydoni va bir baholash katagi. Bitta yozma savolning o‘zi
+#    bo‘lsa ham kalit 7(a): ... bo‘ladi.
+#    Bir qismda ikki mustaqil javob maydoni kerak bo‘lsa,
+#    qoralama muharririda alohida to‘ldiring, ball katagini
+#    o‘zboshimchalik bilan ko‘paytirmang.
+#    Chegara: 200 ta savol yozuvi, 600 ta baholash katagi.
 #
-# 4. JAVOBLAR KALITI (fayl oxirida, majburiy)
-#    "Javoblar kaliti" qatori, keyin har bir javob alohida qatorda:
-#      1: B        3: C        6(a): 10 m/s
-#    Bir nechta to‘g‘ri javob bo‘lsa, "|" bilan ajrating:
-#      6(b): 25 m | 25 metr
-#    Har bir savol kalitda bo‘lishi shart, ortiqcha raqam bo‘lmasin.
+# 4. JAVOBLAR KALITI
+#    Fayl oxirida "Javoblar kaliti" sarlavhasi. Har bir javob
+#    yangi qatorda: 1: B, 3: C, 6(a): 10 m/s.
+#    Har savol va yozma qism uchun aynan bir kalit bo‘lsin.
+#    Oddiy va moslashtirish javobi bitta mavjud variant harfi.
+#    Sonli yozma javob: bir son va kerak bo‘lsa bitta birlik.
+#      TO‘G‘RI: 6(b): 25 m
+#      XATO:   6(b): 25 m | 25 metr
+#      XATO:   6(b): 25 | 25 m
+#    2.5 va 2,5 bir son deb hisoblanadi; ikkalasini takrorlamang.
+#    Haqiqatan turli to‘g‘ri qiymatlar bo‘lsa, bir xil birlik bilan
+#    | orqali ajratish mumkin (masalan 4 m | 6 m — faqat ikkalasi
+#    ham manbada to‘g‘ri bo‘lsa). 1–12 ta javob, takror bo‘lmasin.
+#    Muhim: tizim sonli kalitdagi ifodani hisoblab bermaydi.
+#      XATO: 1/2          TO‘G‘RI: 0.5
+#      XATO: 3 × 10^8 m/s TO‘G‘RI: 3e8 m/s
+#      XATO: −5 m         TO‘G‘RI: -5 m (klaviaturadagi oddiy minus)
+#    1/3 yoki ildizli qiymatni o‘zboshimcha yaxlitlamang;
+#    aniq baholash qoidasi kerak. Birliklar avtomatik aylantirilmaydi.
+#    O‘quvchi sonli maydonda faqat son kiritadi, birlik yonida
+#    alohida ko‘rinadi. Matnli javob: masalan 7(a): amper.
+#    Sonli va matnli javoblarni bir kalitda aralashtirmang.
 #
 # 5. FORMULALAR
-#    Formulani $...$ ichida yozing: $F = ma$, $\frac{a}{b}$, $x^2$, $\sqrt{2}$.
-#    Word'dagi "Tenglama" (Equation) vositasi .txt ga O‘TMAYDI —
-#    formulalarni albatta $...$ bilan yozing.
+#    Savol va variant formulalarini $...$ ichida LaTeXda yozing:
+#    $F=ma$, $\frac{a}{b}$, $x^2$, $\sqrt{2}$, $v_0$, $\rho$.
+#    Formuladagi qavs va $ belgilarini yoping.
+#    Word Equation formulalari TXTga avtomatik o‘tmaydi.
+#    Savol formulasini saqlang, sonli kalit uchun esa 4-bo‘lim
+#    qoidalariga amal qiling. Javob kalitiga $...$ yozmang.
 #
-# 6. RASMLAR — DIQQAT!
-#    .txt faylga rasm qo‘yib bo‘lmaydi. Rasmli savol uchun:
-#      1) faylni rasmsiz yuklang va "Fayldan qoralama saqlash" ni bosing;
-#      2) "Qoralamalar" bo‘limida testni tanlang → "Qoralamani tahrirlash";
-#      3) kerakli savolda "Rasm qo‘shish" ni bosing va saqlang.
-#    Faqat PNG (2 MB gacha) yoki SVG (256 KB gacha). JPG rasmni avval
-#    PNG ga aylantiring (masalan, Paint'da: Boshqacha saqlash → PNG).
-#    Rasmlarni NASHR QILISHDAN OLDIN qo‘shing: nashrdan keyin test o‘zgarmaydi.
+# 6. RASMLAR — DIQQAT! JADVALLAR HAM RASM
+#    Rasm, grafik, chizma, diagramma VA JADVALNI alohida rasm
+#    fayli sifatida tayyorlang. Jadvalning barcha qatorlari,
+#    ustunlari, raqamlari, sarlavhalari va birliklari aniq ko‘rinsin.
+#    Faylni PNG (afzal, 2 MiB / 2 097 152 baytgacha) yoki statik
+#    SVG (256 KiB / 262 144 baytgacha) qilib saqlang.
+#    Rasm eni ham, bo‘yi ham 1–2048 piksel; animatsiya yo‘q.
+#    JPG/WebP/GIF faylini haqiqatan PNGga aylantiring.
+#    Faqat nomini .png qilib o‘zgartirish yetarli emas.
+#    Masalan: Q01.png, Q12_jadval.png, Q04_A.png,
+#    Q33-35_common.png, Q36_b_jadval.png.
+#    TXTda "# Rasm: Q01.png" yoki "# Jadval: Q12_jadval.png"
+#    izohini qo‘yishingiz mumkin. Bular rasmni AVTOMATIK
+#    yuklamaydi va kabinetda ko‘rinmaydi. Fayllarni yo‘qotmang.
+#    Testni rasmsiz yuklab, qoralama saqlang. Qoralamalar →
+#    Qoralamani tahrirlash → kerakli savol/variant/band/
+#    umumiy shartdagi "Rasm qo‘shish" orqali har birini joylang.
+#    Hamma zarur rasm yoki jadval qo‘shilmaguncha NASHR QILMANG.
 #
 # 7. YUKLASH VA TEKSHIRISH
-#    Kabinetda: Testlar → Yangi test → Fayldan yuklash → Fayl tanlash.
-#    Xato bo‘lsa, kabinet qaysi qatorda nima xato ekanini aytadi —
-#    faylni tuzatib, qayta tanlang.
-#    Fayl to‘g‘ri bo‘lsa, test nomi, fan, vaqt va savollar soni chiqadi.
-#    "Fayldan qoralama saqlash" ni bosing. Keyin "Qoralamalar" bo‘limida
-#    savollarni "O‘quvchi ko‘rinishi", to‘g‘ri javoblarni
-#    "Qoralamani tahrirlash" orqali tekshiring.
-#    Savol yoki variantni "#" bilan boshlamang — u izoh deb o‘tkazib yuboriladi.
+#    Testlar → Yangi test → Fayldan yuklash → Fayl tanlash.
+#    Faqat tayyor test .txt faylini tanlang, ZIPni emas.
+#    Xato chiqsa, ko‘rsatilgan qatorni tuzatib qayta yuklang.
+#    Oldindan ko‘rinishda nomi, fan, vaqt, jami savollar va
+#    baholash kataklari, javoblar kalitini asl test bilan tekshiring.
+#    32 oddiy + 3 moslashtirish + 10 yozma (a/b) bo‘lsa:
+#    45 savol, 55 baholash katagi. Bu faqat misol, sonlar o‘zgarishi mumkin.
+#    "Fayldan qoralama saqlash" ni bosing.
+#    Qoralamalar → "Qoralamani tahrirlash" orqali yozma
+#    javob qiymati va birligi, barcha rasm va formulalarni tekshiring.
+#    "O‘quvchi ko‘rinishi" orqali savollar to‘g‘ri ko‘rinishini tekshiring.
+#    Import qabul qilinishi baholash to‘g‘riligini isbotlamaydi!
+#    Nashrdan keyin test o‘zgarmaydi; shoshilmasdan tekshiring.
+#    AI bilan tayyorlamoqchi bo‘lsangiz "AI uchun" tugmasidan
+#    alohida faylni oling va uni asl test/kalit bilan AI’ga bering.
 #
 # =====================================================================
 # NAMUNA TEST (shu holicha yuklasangiz ham ishlaydi)

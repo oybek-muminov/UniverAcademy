@@ -1,9 +1,10 @@
 import { verifyTelegramLaunch } from '../supabase/functions/univeracademy-api/telegram-return.ts';
+import {botConfirmationParam} from '../supabase/functions/univeracademy-api/telegram-bot-confirmation-token.ts';
 // Optional private notification, not an auth grant and not part of the DB commit.
 // Bot rereads authoritative navigation. Failed notification cannot turn a
 // committed login into an error response; durable bot reconciliation retries it.
 export const telegramMenuEnvironmentKeys = ['UA_TELEGRAM_MENU_SYNC_ENABLED', 'TELEGRAM_MENU_SYNC'];
-const paths = new Set(['/api/v1/auth/telegram/link', '/api/v1/auth/telegram/entry', '/api/v1/auth/telegram/resume']);
+const paths = new Set(['/api/v1/auth/telegram/link', '/api/v1/auth/telegram/entry', '/api/v1/auth/telegram/resume','/api/v1/auth/telegram/recover']);
 const eligible = request => request.method === 'POST' && paths.has(new URL(request.url).pathname.replace(/\/$/, ''));
 async function readBounded(request) {
   const reader = request.body?.getReader(); if (!reader) throw Error('NO_BODY');
@@ -34,10 +35,14 @@ export function withTelegramMenuCompletion(api, { verify = verifyTelegramLaunch,
       try {
         const launch = await verify(body.init_data, env.UA_TELEGRAM_BOT_TOKEN, JSON.parse(env.UA_SESSION_POLICY), now());
         const binding = env.TELEGRAM_MENU_SYNC;
-        if (typeof binding?.reconcile !== 'function') throw Error('MISSING_BINDING');
+        const recovery=new URL(request.url).pathname.replace(/\/$/,'')==='/api/v1/auth/telegram/recover';
+        const param=recovery?botConfirmationParam(body.init_data):null;
+        if(recovery&&!param)return; // Leave legacy Clerk recovery unchanged.
+        if (typeof binding?.reconcile !== 'function'&&!param) throw Error('MISSING_BINDING');
+        if(param&&typeof binding?.finishBotConfirmation!=='function')throw Error('MISSING_BINDING');
         let timer;
         try {
-          const work = Promise.resolve(binding.reconcile({ telegram_user_id: launch.telegramUserId })).then(result => { result?.[Symbol.dispose]?.(); });
+          const work = Promise.resolve(param?binding.finishBotConfirmation({telegram_user_id:launch.telegramUserId,start_param:param}):binding.reconcile({ telegram_user_id: launch.telegramUserId })).then(result => { result?.[Symbol.dispose]?.(); });
           await Promise.race([work, new Promise((_, reject) => { timer = setTimeout(() => reject(Error('NOTIFY_TIMEOUT')), 5000); })]);
         } finally { clearTimeout(timer); }
       } catch { /* No secrets/IDs emitted. Alarm reconciliation remains active. */ }

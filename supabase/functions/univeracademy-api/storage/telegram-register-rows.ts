@@ -63,9 +63,9 @@ export class TelegramRegisterRows{
    * superseded by a newer login, still running, or naturally expired) does not
    * block renewal; hard gates remain enabled account, enabled Clerk identity,
    * active Clerk user and the tg external-id match in the caller. */
-  renewTarget(telegramUserId:number,replayDigest:string):Promise<RenewTarget>{
-    const done=(value:RenewTarget,commit=false)=>({value,commit});
-    return this.transact<RenewTarget>(async c=>{
+  renewTarget(telegramUserId:number,replayDigest:string,options:{studentOnly?:boolean;readOnly?:boolean;expectedUserId?:string;expectedPersonId?:string}={}):Promise<RenewTarget & {personId?:string}>{
+    const done=(value:RenewTarget & {personId?:string},commit=false)=>({value,commit});
+    return this.transact<RenewTarget & {personId?:string}>(async c=>{
       if(typeof replayDigest!=='string'||!/^[a-f0-9]{64}$/.test(replayDigest))unavailable();
       const owners=async(name:string)=>{
         const r=await q(c,name,'SELECT person_id::text,person_enabled,issuer,subject,identity_enabled FROM ua_private.locate_telegram_return($1::bigint,$2::text)',[telegramUserId,this.o.issuer]);
@@ -103,6 +103,9 @@ export class TelegramRegisterRows{
       if(!person.rows[0].enabled)return done({kind:'disabled'});
       if(person.rows[0].telegram_id!==String(telegramUserId))unavailable();
       const roles=person.rows[0].roles as unknown[],staff=staffOrder.find(role=>roles.includes(role))??null;
+      if(options.studentOnly&&(staff||!roles.includes('student')))return done({kind:'no_identity'});
+      if((options.expectedUserId&&options.expectedUserId!==subject)||(options.expectedPersonId&&options.expectedPersonId!==personId))return done({kind:'no_identity'});
+      if(options.readOnly)return done({kind:'clerk',userId:subject,staff,...(options.studentOnly?{personId}:{})});
       // Staff renewals record no replay: the init_data_replays insert policy is
       // student-only, and the minted ticket itself is single-use and short-lived
       // behind the shared 5-per-10-minutes limit.
@@ -114,7 +117,7 @@ export class TelegramRegisterRows{
       const used=await q(c,'ua_register_renew_replay','INSERT INTO ua_private.init_data_replays(digest,person_id,consumed_at_ms) VALUES($1,$2,$3) ON CONFLICT(digest) DO NOTHING RETURNING digest',[digest,personId,now]);
       if(used.rowCount===0)return done({kind:'replayed'});
       if(used.rows.length!==1||used.rows[0].digest!==digest)unavailable();
-      return done({kind:'clerk',userId:subject,staff:null},true);
+      return done({kind:'clerk',userId:subject,staff:null,...(options.studentOnly?{personId}:{})},true);
     });
   }
   /** true when the Clerk user already maps to a cabinet. */

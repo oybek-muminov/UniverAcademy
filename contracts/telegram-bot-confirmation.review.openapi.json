@@ -1,0 +1,152 @@
+{
+  "openapi": "3.1.0",
+  "info": {
+    "title": "UniverAcademy Telegram bot confirmation (review only)",
+    "version": "1.0.0",
+    "description": "Default-off fallback for Telegram-born existing student only; private bot message, 180 second signed deep link and durable one-time redemption. Existing-only /api/v1/auth/telegram/recover must validate receipt, exact person and fresh Clerk proof; no registration or account linking."
+  },
+  "paths": {
+    "/api/v1/auth/telegram/bot-confirm/request": {
+      "post": {
+        "description": "Send at most one message per verified launch to its own private Telegram chat. Response contains no challenge.",
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "additionalProperties": false,
+                "required": [
+                  "init_data"
+                ],
+                "properties": {
+                  "init_data": {
+                    "type": "string",
+                    "minLength": 1,
+                    "maxLength": 16384
+                  }
+                }
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Confirmed bot delivery or one-time Clerk ticket",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "additionalProperties": false,
+                  "required": [
+                    "status"
+                  ],
+                  "properties": {
+                    "status": {
+                      "const": "sent"
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Invalid or expired proof"
+          },
+          "403": {
+            "description": "Not eligible, disabled, forbidden origin or required channel"
+          },
+          "404": {
+            "description": "Feature disabled"
+          },
+          "409": {
+            "description": "Already used"
+          },
+          "422": {
+            "description": "Invalid request"
+          },
+          "429": {
+            "description": "Rate limited"
+          },
+          "503": {
+            "description": "Unavailable; do not automatically retry"
+          }
+        }
+      }
+    },
+    "/api/v1/auth/telegram/bot-confirm/redeem": {
+      "post": {
+        "description": "Redeem signed start_param in fresh verified Telegram init_data; never accept a separate client token.",
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "additionalProperties": false,
+                "required": [
+                  "init_data"
+                ],
+                "properties": {
+                  "init_data": {
+                    "type": "string",
+                    "minLength": 1,
+                    "maxLength": 16384
+                  }
+                }
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Confirmed bot delivery or one-time Clerk ticket",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "additionalProperties": false,
+                  "required": [
+                    "status",
+                    "ticket"
+                  ],
+                  "properties": {
+                    "status": {
+                      "const": "ticket"
+                    },
+                    "ticket": {
+                      "type": "string",
+                      "minLength": 1,
+                      "maxLength": 4096
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Invalid or expired proof"
+          },
+          "403": {
+            "description": "Not eligible, disabled, forbidden origin or required channel"
+          },
+          "404": {
+            "description": "Feature disabled"
+          },
+          "409": {
+            "description": "Already used"
+          },
+          "422": {
+            "description": "Invalid request"
+          },
+          "429": {
+            "description": "Rate limited"
+          },
+          "503": {
+            "description": "Unavailable; do not automatically retry"
+          }
+        }
+      }
+    }
+  }
+}

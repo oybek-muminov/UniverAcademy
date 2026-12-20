@@ -3,7 +3,7 @@ import {forwardTeacherStaging} from './teacher-staging-proxy.mjs';
 import {telegramMenuEnvironmentKeys} from './telegram-menu-completion.mjs';
 import {createTelegramClerkEntryApi,atomicEntryEnabled,atomicAuthorizedParties,atomicEntryEnvironmentKeys} from "./telegram-clerk-entry-api.mjs";
 import {TELEGRAM_ENTRY_PATH,TELEGRAM_RECOVERY_PATH} from "./telegram-clerk-entry-http.mjs";
-import {createTelegramRegisterApi,telegramRegisterEnvironmentKeys,REGISTER_PATH,RENEW_PATH} from "./telegram-register-api.mjs";
+import {createTelegramRegisterApi,telegramRegisterEnvironmentKeys,REGISTER_PATH,RENEW_PATH,isBotConfirmPath} from "./telegram-register-api.mjs";
 import {createDeletionApi,isDeletionRequestPath,deletionRequestEnvironmentKeys} from "./account-deletion-api.mjs";
 import {isContractPath} from "./contract-paths.mjs";
 import {isHyperdriveConnectionString} from "./hyperdrive-connection-string.mjs";
@@ -142,8 +142,14 @@ export function createCloudflareEntrypoint({loadClient=async()=>(await import("p
       if(new URL(request.url).origin!==publics.apiOrigin)return response("MALFORMED_REQUEST",400);
       if(isDeletionRequestPath(new URL(request.url).pathname))
         return await createDeletionApi({allowedOrigins:publics.allowedOrigins,loadClient,now}).fetch(request,env);
-      if(new URL(request.url).pathname.replace(/\/$/,"")===REGISTER_PATH||new URL(request.url).pathname.replace(/\/$/,"")===RENEW_PATH)
-        return await createTelegramRegisterApi({allowedOrigins:publics.allowedOrigins,getBindings:env=>privateBindings(env,true),loadClient,transport,now}).fetch(request,env);
+      if(new URL(request.url).pathname.replace(/\/$/,"")===REGISTER_PATH||new URL(request.url).pathname.replace(/\/$/,"")===RENEW_PATH||isBotConfirmPath(new URL(request.url).pathname.replace(/\/$/,"")))
+        return await createTelegramRegisterApi({allowedOrigins:publics.allowedOrigins,getBindings:env=>privateBindings(env,true),loadClient,transport,now,
+          checkConfirmationChannel:async(raw,env,bindings)=>{
+            const directory=createTelegramDirectory({loadClient}),lookupEnv={...env};delete lookupEnv.UA_TELEGRAM_START_MODE;
+            return !!await channelGateBlocks({request:new Request(request.url,{method:'POST',body:JSON.stringify({init_data:raw})}),env,bindings,now,
+              fetcher:(url,init)=>transport(new Request(url,init)),isLinked:async id=>(await directory.lookupTelegramStart({update_id:0,telegram_user_id:id},lookupEnv)).status==='linked',
+              isStaff:async id=>(await readStaff({telegramUserId:id},env))!==null,readConfig:id=>readConfig({telegramUserId:id},env)});
+          }}).fetch(request,env);
       if([TELEGRAM_ENTRY_PATH,TELEGRAM_RECOVERY_PATH].includes(new URL(request.url).pathname))
         return await createTelegramClerkEntryApi({allowedOrigins:publics.allowedOrigins,getBindings:env=>privateBindings(env,true),loadClient,makeClerk,transport,now,numericPresentation:unavailableNumbers}).fetch(request,env);
       return await withPublicCors(async scopedRequest=>{

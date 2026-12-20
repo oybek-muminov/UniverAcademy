@@ -1,5 +1,6 @@
 import template from '../../teacher-web/src/workspace.html?raw';
 import sampleV2 from '../../teacher-web/local-pilot/sample-v2.txt?url&no-inline';
+import aiGuide from '../../teacher-web/local-pilot/ai-guide.txt?url&no-inline';
 import { groupStatusLabel, mountTeacherWorkspace } from '../../teacher-web/src/workspace.mjs';
 import { mountTeacherEditor, showStudentView } from '../../teacher-web/local-pilot/rich-editor.mjs';
 import { mountVisualFormula } from '../../teacher-web/local-pilot/visual-formula.mjs';
@@ -34,6 +35,7 @@ export function teacherView(host, port, first, lifecycle) {
     return lifecycle.signout();
   }
   host.querySelector('a[href="./sample-v2.txt"]').href = sampleV2;
+  host.querySelector('a[href="./ai-guide.txt"]').href = aiGuide;
   host.querySelector('.skip').onclick = event => {event.preventDefault(); host.querySelector('#main').focus();};
   const loading = new Map();
   function privateBlocks(container, blocks, previewSignal) {

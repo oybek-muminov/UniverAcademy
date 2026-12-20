@@ -8,6 +8,8 @@ import {requireFreshDeletionProof} from '../account-deletion.ts';
 import {verifyTelegramLaunch,checkTelegramLaunch} from '../telegram-return.ts';
 import type {TelegramSession} from '../telegram-return.ts';
 import {proofHash} from '../student-state.ts';
+import {botConfirmationParam,verifyBotConfirmationToken,botConfirmationExpiry} from '../telegram-bot-confirmation-token.ts';
+import {renewReplayDigest} from './telegram-register-rows.ts';
 import type {PgPool,PgClient} from './postgres-transaction.ts';
 import {integer,StorageUnavailable} from './postgres-transaction.ts';
 import {ClerkAuthRows} from './clerk-auth-rows.ts';
@@ -20,7 +22,7 @@ const combine=(s:ClerkAuthSnapshot):ClerkCandidateState=>({
   staff:{},groups:{},memberships:s.person&&s.membership?{[s.person.profile.person_id]:s.membership}:{},versions:{},recoveryAssignments:{},notifications:{},approvals:{},receipts:{},audit:[]},
  identities:s.identities,familyBindings:s.familyBindings,studentSessions:s.studentSessions,consumedTokens:s.consumedTokens});
 const snapshot=(s:ClerkCandidateState,id:string):ClerkAuthSnapshot=>({person:s.domain.student.people[id],membership:s.domain.memberships[id],identities:s.identities,familyBindings:s.familyBindings,studentSessions:s.studentSessions,consumedTokens:s.consumedTokens,families:s.domain.student.families,access:s.domain.student.access,refresh:s.domain.student.refresh});
-type Options={pool:PgPool;botToken:string;deps:ClerkCandidateDependencies;signal?:AbortSignal;newPersonId?:()=>string;existingOnly?:boolean};
+type Options={pool:PgPool;botToken:string;deps:ClerkCandidateDependencies;signal?:AbortSignal;newPersonId?:()=>string;existingOnly?:boolean;botConfirmationEnabled?:boolean};
 /** Review-only atomic Telegram entry. Neither app token nor cabinet is returned
  * until Clerk provisioning, Telegram link and both replay records commit. The
  * old web exchange and old Telegram link are not invoked by this operation. */
@@ -33,6 +35,8 @@ export class TelegramClerkEntryRows{
   const timestamps=telegramRequestClock(o.deps.verifier.now);
   requireFreshDeletionProof(verified,timestamps.worker());
   const launch=await verifyTelegramLaunch(raw,o.botToken,policy,timestamps.worker());
+  const confirmation=botConfirmationParam(raw);
+  if(confirmation&&(!o.existingOnly||!o.botConfirmationEnabled))fail('BOT_CONFIRM_INVALID',401);
   const c:PgClient=await o.pool.connect().catch(()=>{throw new StorageUnavailable('not_committed');});
   let began=false,committing=false,discard=false,time=0,databaseTime=0;
   const checkAt=(now:number)=>{requireFreshDeletionProof(verified,now);checkTelegramLaunch(launch,now,policy);};
@@ -78,6 +82,16 @@ export class TelegramClerkEntryRows{
    const state=combine(structuredClone(before));
    const digest=await proofHash(clerkReplayIdentity(proof));scope.exchangeDigest=digest;
    await fresh();await setTrustedPhase(c,'exchange');
+   if(confirmation){
+     const roles=before.person?.profile.roles??[];if(!roles.includes('student')||roles.some(r=>r==='owner'||r==='admin'||r==='teacher'))fail('FORBIDDEN',403);
+     await verifyBotConfirmationToken(confirmation,{issuer:proof.issuer,telegramId:launch.telegramUserId,userId:proof.userId,personId,botToken:o.botToken},Math.max(time,databaseTime));
+     const redeemed=await renewReplayDigest(await proofHash('bot-confirm-redeem:'+confirmation));
+     const receipt=await q(c,'ua_atomic_bot_confirm_receipt','SELECT digest FROM ua_private.init_data_replays WHERE digest=$1 AND person_id=$2',[redeemed,personId]);
+     if(receipt.rows.length!==1||receipt.rows[0].digest!==redeemed)fail('BOT_CONFIRM_INVALID',401);
+     const finalDigest=await proofHash('bot-confirm-final:'+confirmation);
+     const spent=await q(c,'ua_atomic_bot_confirm_final','INSERT INTO ua_private.init_data_replays(digest,person_id,consumed_at_ms) VALUES($1,$2,$3) ON CONFLICT(digest) DO NOTHING RETURNING digest',[finalDigest,personId,time]);
+     if(spent.rowCount!==1)fail('BOT_CONFIRM_USED',409);
+   }
    const result=await exchangeClerkSession({state,now:()=>time,newPersonId:()=>personId},proof,
      {...o.deps,verifier:{...o.deps.verifier,now:workerNow}},o.existingOnly===true);
    await fresh();scope.now=time;
@@ -94,6 +108,7 @@ export class TelegramClerkEntryRows{
    if(replay.rows.length!==1||replay.rows[0].digest!==launch.replayDigest)unavailable();
    await fresh();
    const expiresCheckAt=Math.max(time,databaseTime);
+   if(confirmation)botConfirmationExpiry(confirmation,expiresCheckAt);
    if(expiresCheckAt>=Date.parse(result.expires_at)||expiresCheckAt>=Date.parse(result.refresh_expires_at))fail('APP_SESSION_EXPIRED',401);
    committing=true;await q(c,'ua_atomic_commit','COMMIT');began=false;
    return {...result,token_type:'Bearer' as const};

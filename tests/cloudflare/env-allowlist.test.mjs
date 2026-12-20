@@ -1,20 +1,21 @@
 import test from 'node:test';import assert from 'node:assert/strict';
 import {readFileSync,existsSync} from 'node:fs';
-import {dirname,join,resolve} from 'node:path';
+import {join,posix} from 'node:path';
+import {fileURLToPath} from 'node:url';
 import {entryEnvironmentKeys} from '../../runtime/cloudflare-entry.mjs';
 
 // Live failure 2026-12-09: three teacher-cabinet flags were set on the API Worker but were
 // missing from the entry allow-list, so every student route (resume, register, /me) failed
 // closed with 503 while the teacher cabinet kept working. Any binding name read by code that
 // runs inside this Worker must be in the allow-list.
-const root=resolve(new URL('../..',import.meta.url).pathname);
+const root=fileURLToPath(new URL('../..',import.meta.url));
 function workerFiles(){
   const seen=new Set(),queue=['runtime/cloudflare-worker.mjs'];
   while(queue.length){
     const file=queue.pop();if(seen.has(file))continue;seen.add(file);
     const source=readFileSync(join(root,file),'utf8');
     for(const m of source.matchAll(/(?:from\s*|import\s*\(\s*)['"](\.{1,2}\/[^'"]+\.(?:mjs|ts))['"]/g)){
-      const next=join(dirname(file),m[1]);
+      const next=posix.join(posix.dirname(file),m[1]);
       if(next.startsWith('runtime/')&&existsSync(join(root,next)))queue.push(next);
     }
   }
@@ -33,3 +34,5 @@ test('every binding read by code in the API Worker is allowed by the entry',()=>
 test('the teacher authoring flags live on 2026-12-09 are allowed',()=>{
   for(const key of ['UA_MATCHING_DRAFT_AUTHORING','UA_UNIFIED_EDITOR_AUTHORING','UA_UNIFIED_EXAMS_ENABLED'])assert.ok(entryEnvironmentKeys.includes(key),key);
 });
+
+test('bot confirmation flag is allowlisted',()=>assert.ok(entryEnvironmentKeys.includes('UA_TELEGRAM_BOT_CONFIRM_ENABLED')));

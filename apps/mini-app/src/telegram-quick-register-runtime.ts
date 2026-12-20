@@ -9,7 +9,7 @@ type Identity={userId:string;sessionId:string};
 const same=(a:Identity|null|undefined,b:Identity)=>a?.userId===b.userId&&a?.sessionId===b.sessionId;
 type Connection=ReturnType<typeof createProductionOwnerConnection>;
 export type QuickNames={firstName:string;lastName:string};
-export type QuickPhase='new'|'resuming'|'name'|'registering'|'recovering'|'ready'|'blocked'|'channel_required'|'staff';
+export type QuickPhase='new'|'resuming'|'name'|'registering'|'recovering'|'confirm'|'confirming'|'confirmation_sent'|'ready'|'blocked'|'channel_required'|'staff';
 /** errorCode: short code shown in small grey text under a failure, so the next
  * report says exactly which step failed. Empty when there is nothing to report. */
 /** cabinet: set only in the "staff" phase (a teacher/admin/owner opens the browser cabinet). */
@@ -37,6 +37,7 @@ export function createQuickRegisterRuntime(options:{
   /** Present only when silent renewal is switched on: an existing student whose
    * app session ended is signed in again once, without any screen. */
   renew?(input:{init_data:string}):Promise<TelegramRenewResult>;
+  botConfirmation?:{request(input:{init_data:string}):Promise<void>;redeem(input:{init_data:string}):Promise<{status:'ticket';ticket:string}>;signIn(ticket:string):Promise<{token:string;identity:Identity}>};
   /** Signs in with the one-time ticket and returns a fresh Clerk token. */
   signInWithTicket(ticket:string):Promise<string>;
   /** Clerk sign-out without page navigation (callback form); used by logout. */
@@ -114,9 +115,11 @@ export function createQuickRegisterRuntime(options:{
    * the student would have seen without silent renewal (CLERK_SESSION_REVOKED); any other
    * failure keeps its own code and message so the report says which step failed. */
   async function silentRenew(n:number,renew:NonNullable<typeof options.renew>){
+    let studentTicket=false;
     try{
       const result=await renew({init_data:launch()});check(n);
       if(result.status==='staff'){set({phase:'staff',cabinet:result.cabinet,staffTicket:result.ticket??null,flow:null,notice:'',errorCode:''});return;}
+      studentTicket=true;
       const token=await options.signInWithTicket(result.ticket);check(n);
       await open('telegram_atomic',token,n);
     }catch(error){
@@ -137,6 +140,7 @@ export function createQuickRegisterRuntime(options:{
       connection?.auth.clear();connection=null;
       const {code}=describeFailure(error);
       if(!established&&code==='TELEGRAM_LINK_REQUIRED')set({phase:'name',notice:'',errorCode:'',flow:null});
+      else if(!established&&options.botConfirmation&&(studentTicket||['INIT_DATA_REPLAY','CLERK_SESSION_REVOKED','SERVICE_UNAVAILABLE','CLIENT_REQUEST_UNCONFIRMED'].includes(code))&&!['INIT_DATA_EXPIRED','INIT_DATA_INVALID','IDENTITY_LINK_CONFLICT','ACCOUNT_DISABLED','RENEW_NOT_ELIGIBLE','CLERK_IDENTITY_REVOKED','RATE_LIMITED','LAUNCH_CHANGED'].includes(code))set({phase:'confirm',flow:null,notice:'Telegram botidagi shaxsiy xabar orqali kabinetingizni tasdiqlang.',errorCode:code});
       else if(!established&&refused.includes(code))clear(reopen,'CLERK_SESSION_REVOKED');
       else clear(failureNotice(error),code);
     }
@@ -144,7 +148,22 @@ export function createQuickRegisterRuntime(options:{
   const fatal=(error:unknown)=>error instanceof StudentFailure&&['INIT_DATA_EXPIRED','INIT_DATA_REPLAY','INIT_DATA_INVALID','IDENTITY_LINK_CONFLICT','ACCOUNT_DISABLED'].includes(error.code);
   async function resume(){
     if(disposed)return;const n=++epoch;set({phase:'resuming',notice:'',errorCode:''});
-    try{await open('telegram_resume',launch(),n);}
+    try{
+      const current=launch();
+      // Client detection is navigation only; server verifies signed start_param.
+      if(new URLSearchParams(current).get('start_param')?.startsWith('uac1_')){
+        if(!options.botConfirmation){clear(reopen,'BOT_CONFIRM_INVALID');return;}
+        try{const result=await options.botConfirmation.redeem({init_data:current});check(n);
+          const proof=await options.botConfirmation.signIn(result.ticket);check(n);
+          if(!same(options.identity?.(),proof.identity))throw coded('RECOVERY_ACCOUNT_CHANGED');
+          await open('telegram_recover',proof.token,n,undefined,proof.identity);
+        }catch(error){if(disposed||n!==epoch)return;connection?.auth.clear();connection=null;
+          if(isChannelRequired(error))set({phase:'channel_required',notice:'',errorCode:'',flow:null});
+          else clear('Tasdiqlash amalga oshmadi. '+reopen,describeFailure(error).code);
+        }return;
+      }
+      await open('telegram_resume',current,n);
+    }
     catch(error){
       if(disposed||n!==epoch)return;const established=!!connection?.auth.person();connection?.auth.clear();connection=null;
       if(!established&&isChannelRequired(error))set({phase:'channel_required',notice:'',errorCode:'',flow:null});
@@ -161,6 +180,12 @@ export function createQuickRegisterRuntime(options:{
   return {
     snapshot:()=>state,subscribe(fn:()=>void){listeners.add(fn);return()=>{listeners.delete(fn);};},
     resume:async()=>{if(state.phase==='new')await resume();},
+    async requestBotConfirmation(){
+      if(disposed||state.phase!=='confirm'||!options.botConfirmation)return;
+      const n=++epoch;set({phase:'confirming',notice:'',errorCode:''});
+      try{await options.botConfirmation.request({init_data:launch()});check(n);set({phase:'confirmation_sent',notice:'Botga xabar yuborildi. Mini App oynasini yoping va botdagi Tasdiqlash tugmasini bosing.',errorCode:''});}
+      catch(error){if(disposed||n!==epoch)return;clear('Tasdiqlash yuborilmadi yoki uning natijasi noma’lum. Botdagi xabarni tekshiring; kerak bo‘lsa kabinetni yangidan oching.',describeFailure(error).code);}
+    },
     async submit(names:QuickNames){
       if(state.phase!=='name'||disposed)return; // also blocks double taps
       const firstName=names.firstName.trim().replace(/\s+/g,' '),lastName=names.lastName.trim().replace(/\s+/g,' ');

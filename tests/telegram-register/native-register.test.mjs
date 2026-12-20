@@ -6,8 +6,9 @@ import {TelegramRegisterRows} from '../../supabase/functions/univeracademy-api/s
 import {testPolicy,testNumbers,botKey} from '../backend/http-fixture.ts';
 const url=process.env.UA_SCHEMA_NATIVE_URL;
 const issuer='https://clerk.native.example',tg=4000000222;
-async function signed(id=tg,query=crypto.randomUUID()){
+async function signed(id=tg,query=crypto.randomUUID(),start){
  const p=new URLSearchParams({auth_date:String(Math.floor(Date.now()/1000)),user:JSON.stringify({id,first_name:'Native'}),query_id:query});
+ if(start)p.set('start_param',start);
  const enc=new TextEncoder(),data=[...p].sort(([a],[b])=>a.localeCompare(b)).map(([k,v])=>`${k}=${v}`).join('\n');
  const seed=await crypto.subtle.importKey('raw',enc.encode('WebAppData'),{name:'HMAC',hash:'SHA-256'},false,['sign']);
  const key=await crypto.subtle.importKey('raw',await crypto.subtle.sign('HMAC',seed,enc.encode(botKey)),{name:'HMAC',hash:'SHA-256'},false,['sign']);
@@ -102,10 +103,46 @@ test('quick registration, its read-only checks and silent renewal under the rest
    await admin.query("UPDATE ua_private.student_families SET revoked_at_ms=$1 WHERE revoked_at_ms IS NULL AND person_id=$2",[Date.now(),first.profile.person_id]);
    await new Promise(r=>setTimeout(r,1800));
    assert.deepEqual(await rows.renewTarget(tg2,digest()),{kind:'clerk',userId:'user_Short',staff:null},'logged out before expiry');}
+
+  // Bot confirmation uses the same durable replay table but a separate digest
+  // namespace. Read-only lookup must not spend a grant; the locked claim must
+  // bind both the person and Clerk identity and allow exactly one contender.
+  {const mark=digest();
+   const p=session.profile.person_id;
+   const expected={kind:'clerk',userId:'user_Fresh',staff:null,personId:p};
+   const before=await count();
+   assert.deepEqual(await rows.renewTarget(tg,mark,{studentOnly:true,readOnly:true}),expected);
+   assert.equal(await count(),before);
+   assert.deepEqual(await rows.renewTarget(tg,mark,{studentOnly:true,expectedPersonId:crypto.randomUUID()}),{kind:'no_identity'});
+   assert.deepEqual(await rows.renewTarget(tg,mark,{studentOnly:true,expectedUserId:'user_Other'}),{kind:'no_identity'});
+   assert.equal(await count(),before);
+   const claims=await Promise.all([1,2].map(()=>rows.renewTarget(tg,mark,{studentOnly:true,expectedPersonId:p,expectedUserId:'user_Fresh'})));
+   assert.deepEqual(claims.map(c=>c.kind).sort(),['clerk','replayed']);
+   assert.equal(await count(),before+1);
+   const confirmed=await new TelegramClerkEntryRows({pool,botToken:botKey,deps,existingOnly:true,newPersonId:()=>{throw Error('no new account');}}).enter(fresh('user_Fresh','sess_Confirmed'),await signed());
+   assert.equal(confirmed.profile.person_id,p);
+   const {createBotConfirmationToken}=await import('../../supabase/functions/univeracademy-api/telegram-bot-confirmation-token.ts');
+   const {proofHash}=await import('../../supabase/functions/univeracademy-api/student-state.ts');
+   const token=await createBotConfirmationToken({issuer,telegramId:tg,userId:'user_Fresh',personId:p,botToken:botKey},Date.now());
+   const confirmedRows=new TelegramClerkEntryRows({pool,botToken:botKey,deps,existingOnly:true,botConfirmationEnabled:true,newPersonId:()=>{throw Error('no new account');}});
+   await assert.rejects(confirmedRows.enter(fresh('user_Fresh','sess_NotRedeemed'),await signed(tg,crypto.randomUUID(),token)),e=>e?.code==='BOT_CONFIRM_INVALID');
+   const receipt=await proofHash('bot-confirm-redeem:'+token);
+   assert.deepEqual(await rows.renewTarget(tg,receipt,{studentOnly:true,expectedUserId:'user_Fresh',expectedPersonId:p}),expected);
+   await assert.rejects(new TelegramClerkEntryRows({pool,botToken:botKey,deps,existingOnly:true}).enter(fresh('user_Fresh','sess_Off'),await signed(tg,crypto.randomUUID(),token)),e=>e?.code==='BOT_CONFIRM_INVALID');
+   await assert.rejects(new TelegramClerkEntryRows({pool,botToken:botKey,deps,botConfirmationEnabled:true}).enter(fresh('user_Fresh','sess_Entry'),await signed(tg,crypto.randomUUID(),token)),e=>e?.code==='BOT_CONFIRM_INVALID');
+   const finished=await confirmedRows.enter(fresh('user_Fresh','sess_BotConfirmed'),await signed(tg,crypto.randomUUID(),token));
+   assert.equal(finished.profile.person_id,p);
+   await assert.rejects(confirmedRows.enter(fresh('user_Fresh','sess_BotReplay'),await signed(tg,crypto.randomUUID(),token)),e=>e?.code==='BOT_CONFIRM_USED');
+
+   // Recovery refuses an unmapped account rather than provisioning it.
+   await assert.rejects(new TelegramClerkEntryRows({pool,botToken:botKey,deps,existingOnly:true,newPersonId:()=>{throw Error('no new account');}}).enter(fresh('user_Unmapped','sess_Unmapped'),await signed(tg+199)),e=>e?.code==='TELEGRAM_LINK_REQUIRED'||e?.code==='IDENTITY_LINK_CONFLICT');
+  }
+
   // Staff are recognised from the cabinet's own roles; disabled cabinets get nothing.
   const setRoles=role=>admin.query(`UPDATE ua_private.people SET roles=ARRAY[$2]::text[],profile=jsonb_set(profile,'{roles}',jsonb_build_array($2::text)) WHERE telegram_id=$1`,[tg,role]);
   await setRoles('teacher');
   assert.deepEqual(await rows.renewTarget(tg,digest()),{kind:'clerk',userId:'user_Fresh',staff:'teacher'});
+  assert.deepEqual(await rows.renewTarget(tg,digest(),{studentOnly:true}),{kind:'no_identity'});
   await setRoles('student');await admin.query("UPDATE ua_private.people SET enabled=false WHERE telegram_id=$1",[tg]);
   assert.deepEqual(await rows.renewTarget(tg,digest()),{kind:'disabled'});
   await admin.query("UPDATE ua_private.people SET enabled=true WHERE telegram_id=$1",[tg]);

@@ -134,3 +134,31 @@ test('the downloadable sample with its # guide reads exactly as the bare test, w
   assert.deepEqual(shape(parseTestTextV2(raw, opts)), shape(parseTestTextV2(await sample(), opts)));
   assert.deepEqual(parseTestTextV2(raw, opts).preview.warnings, []);
 });
+
+test('AI guide example is importable and preserves exact numeric values, units and score slots', async () => {
+  const guide = await readFile(new URL('../../apps/teacher-web/local-pilot/ai-guide.txt', import.meta.url), 'utf8');
+  const example = /(?:^|\n)BEGIN_TEST\r?\n([\s\S]*?)\r?\nEND_TEST(?:\r?\n|$)/.exec(guide)?.[1];
+  assert.ok(example, 'guide has a runnable example');
+  const r = parseTeacherTestTextAny(example, opts);
+  assert.equal(r.kind, 'mixed');
+  assert.equal(r.preview.questionCount, 7);
+  assert.equal(r.preview.scoreSlots, 9);
+  assert.equal(r.preview.durationSeconds, 900);
+  const parts = r.draft.rows.filter(row => row.record.type === 'written').flatMap(row => row.record.parts);
+  assert.deepEqual(parts.map(p => [p.fields[0].mode, p.fields[0].unit, p.fields[0].accepted]),
+    [['number', 'm', ['0.5']], ['number', 'm/s', ['3e8']], ['number', 'm', ['-5']], ['text', '', ['amper']]]);
+  const { checkWrittenPart } = await import('../../packages/test-content/written-question.mjs');
+  for (const [index, value] of ['0,5', '300000000', '-5', 'AMPER'].entries()) {
+    const part = parts[index];
+    assert.ok(checkWrittenPart(part, [{ field_id: part.fields[0].id, value }]));
+  }
+  assert.equal(checkWrittenPart(parts[0], [{ field_id: parts[0].fields[0].id, value: '1' }]), false);
+  assert.equal(checkWrittenPart(parts[1], [{ field_id: parts[1].fields[0].id, value: '3' }]), false);
+  const workspace = await readFile(new URL('../../apps/teacher-web/src/workspace.html', import.meta.url), 'utf8');
+  const staff = await readFile(new URL('../../apps/mini-app/teacher-entrance/staff-views.mjs', import.meta.url), 'utf8');
+  const local = await readFile(new URL('../../runtime/teacher-local-pilot.mjs', import.meta.url), 'utf8');
+  assert.match(workspace, /href="\.\/ai-guide\.txt" download="ai-promt\.txt">AI uchun<\/a>/);
+  assert.match(workspace, /href="\.\/sample-v2\.txt" download="yuklash-namunasi\.txt">Namuna<\/a>/);
+  assert.match(staff, /ai-guide\.txt\?url&no-inline/);
+  assert.match(local, /'sample-v2\.txt', 'ai-guide\.txt'/);
+});

@@ -7,19 +7,20 @@ import {createTelegramRegisterClient,readTelegramNamePrefill} from '../src/teleg
 import {StudentFailure} from '../src/transport.ts';
 
 const profile=(complete,names={})=>({person:'p1',firstName:names.first??'',lastName:names.last??'',displayId:'0000000001',registrationComplete:complete});
-function setup({register,ticket=async()=>'jwt',linked=false,entry,readProfile,resumeError,renew,recoveryReturn,serverLogout,clerkSignOut,closeTelegram,freshToken,identity}={}){
+function setup({register,ticket=async()=>'jwt',linked=false,entry,readProfile,resumeError,renew,recoveryReturn,serverLogout,clerkSignOut,closeTelegram,freshToken,identity,botConfirmation,raw='signed-launch'}={}){
   const calls=[],registered=[];let person=null,complete=!!resumeError,names={};
   const runtime=createQuickRegisterRuntime({
-    readLaunch:()=>'signed-launch',
+    readLaunch:()=>raw,
+    ...(botConfirmation?{botConfirmation:{...botConfirmation,signIn:botConfirmation.signIn??(async t=>{calls.push('ticket:'+t);return {token:await ticket(t),identity:identity?.()};})}}:{}),
     recoveryReturn,
     register:async input=>{calls.push('register');return register?register(input):{status:'ticket',ticket:'tkt'};},
-    ...(renew?{renew:async input=>{calls.push('renew');assert.deepEqual(input,{init_data:'signed-launch'});return renew(input);}}:{}),
+    ...(renew?{renew:async input=>{calls.push('renew');assert.deepEqual(input,{init_data:raw});return renew(input);}}:{}),
     ...(clerkSignOut?{signOutClerk:clerkSignOut}:{}),
     ...(closeTelegram?{closeTelegram}:{}),
     ...(freshToken?{freshToken}:{}),
     ...(identity?{identity}:{}),
     signInWithTicket:async t=>{calls.push('ticket:'+t);return ticket(t);},
-    connect:(method,signal,raw)=>{calls.push(method);assert.equal(raw,'signed-launch');return{auth:{person:()=>person,clear(){person=null;},logout:async()=>{calls.push('server-logout');if(serverLogout)await serverLogout();},
+    connect:(method,signal,launch)=>{calls.push(method);assert.equal(launch,raw);return{auth:{person:()=>person,clear(){person=null;},logout:async()=>{calls.push('server-logout');if(serverLogout)await serverLogout();},
       login:async proof=>{
         if(method==='telegram_resume'){if(resumeError)throw resumeError;if(!linked)throw new StudentFailure('conflict','TELEGRAM_LINK_REQUIRED');complete=true;return person='p1';}
         if(entry)await entry(proof);assert.equal(proof,'jwt');linked=true;return person='p1';}},
@@ -299,4 +300,39 @@ test('wiring: the Telegram quick entry renders before Clerk loads; every Clerk s
   assert.match(entry,/signOutClerk:\(\)=>afterClerk\(/);
   assert.match(entry,/freshToken:async\(\)=>\{try\{await clerkReady\.promise;/);
   assert.match(entry,/return !clerk\.loaded\?.*:<TelegramRecoveryCard/);
+});
+
+test('failed eligible silent ticket offers manual bot fallback, only one private request',async()=>{
+  let requests=0;
+  const h=setup({resumeError:new StudentFailure('auth','CLERK_SESSION_REVOKED'),renew:async()=>({status:'ticket',ticket:'old'}),
+    ticket:async()=>{throw Error('CLERK_TICKET_FAILED');},botConfirmation:{request:async input=>{assert.equal(input.init_data,'signed-launch');requests++;},redeem:async()=>{throw Error('never');}}});
+  await h.runtime.resume();assert.equal(h.runtime.snapshot().phase,'confirm');assert.equal(requests,0);
+  await Promise.all([h.runtime.requestBotConfirmation(),h.runtime.requestBotConfirmation()]);assert.equal(requests,1);assert.equal(h.runtime.snapshot().phase,'confirmation_sent');
+});
+test('non-Telegram-origin and disabled accounts do not offer bot fallback',async()=>{
+  for(const code of ['RENEW_NOT_ELIGIBLE','ACCOUNT_DISABLED','CLERK_IDENTITY_REVOKED']){
+    const h=setup({resumeError:new StudentFailure('auth','CLERK_SESSION_REVOKED'),renew:async()=>{throw new StudentFailure('forbidden',code);},
+      botConfirmation:{request:async()=>{throw Error('never');},redeem:async()=>{throw Error('never');}}});
+    await h.runtime.resume();assert.equal(h.runtime.snapshot().phase,'blocked');
+  }
+});
+test('confirmation deep-link redeems first then opens ONLY existing recovery route',async()=>{
+  const raw='start_param=uac1_fixture';let redeemed=0;
+  const h=setup({raw,identity:()=>({userId:'user_Same',sessionId:'sess_Fresh'}),botConfirmation:{request:async()=>{throw Error('never');},redeem:async input=>{assert.equal(input.init_data,raw);redeemed++;return {status:'ticket',ticket:'confirmed'};}}});
+  await h.runtime.resume();assert.equal(redeemed,1);assert.deepEqual(h.calls,['ticket:confirmed','telegram_recover']);assert.equal(h.runtime.snapshot().phase,'ready');assert.equal(h.runtime.snapshot().flow.snapshot().student.displayId,'0000000001');assert.deepEqual(h.registered,[]);
+});
+test('bad confirmation link stops without ordinary resume/register or silent renew',async()=>{
+  const h=setup({raw:'start_param=uac1_stale',botConfirmation:{request:async()=>{},redeem:async()=>{throw new StudentFailure('auth','BOT_CONFIRM_EXPIRED');}}});
+  await h.runtime.resume();assert.equal(h.runtime.snapshot().phase,'blocked');assert.equal(h.runtime.snapshot().errorCode,'BOT_CONFIRM_EXPIRED');assert.deepEqual(h.calls,[]);
+});
+
+test('confirmation ticket proof cannot be used after Clerk account switched',async()=>{
+  const h=setup({raw:'start_param=uac1_fixture',identity:()=>({userId:'user_Replacement',sessionId:'sess_Replacement'}),
+    botConfirmation:{request:async()=>{},redeem:async()=>({status:'ticket',ticket:'t'}),
+      signIn:async()=>({token:'jwt',identity:{userId:'user_Original',sessionId:'sess_Original'}})}});
+  await h.runtime.resume();assert.equal(h.runtime.snapshot().phase,'blocked');assert.equal(h.runtime.snapshot().errorCode,'RECOVERY_ACCOUNT_CHANGED');assert.deepEqual(h.calls,[]);
+});
+test('temporary silent-renew service refusal offers user-controlled bot request, not automatic sending',async()=>{
+  let messages=0;const h=setup({resumeError:new StudentFailure('auth','CLERK_SESSION_REVOKED'),renew:async()=>{throw new StudentFailure('temporary','SERVICE_UNAVAILABLE');},botConfirmation:{request:async()=>{messages++;},redeem:async()=>{throw Error('never');}}});
+  await h.runtime.resume();assert.equal(h.runtime.snapshot().phase,'confirm');assert.equal(messages,0);
 });

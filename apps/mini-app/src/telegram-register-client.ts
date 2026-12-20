@@ -17,7 +17,7 @@ export function createTelegramRegisterClient(options: { baseUrl: string; transpo
   if (base.protocol !== 'https:' || base.username || base.password || base.search || base.hash || base.pathname.replace(/\/$/, '') !== '/api/v1'
       || typeof options.transport !== 'function') throw new StudentFailure('protocol', 'INVALID_PRODUCTION_BASE_URL');
   const timeoutMs = options.timeoutMs ?? 15000;
-  async function post(path: 'register' | 'renew', body: Record<string, string>): Promise<Record<string, unknown>> {
+  async function post(path: 'register' | 'renew' | 'bot-confirm/request' | 'bot-confirm/redeem', body: Record<string, string>): Promise<Record<string, unknown>> {
     if (!body.init_data || body.init_data.length > 16384) throw new StudentFailure('validation', 'INVALID_TELEGRAM_REQUEST');
     const controller = new AbortController(), timer = setTimeout(() => controller.abort(), timeoutMs);
     try {
@@ -46,6 +46,14 @@ export function createTelegramRegisterClient(options: { baseUrl: string; transpo
       if (value.status === 'already_registered' && Object.keys(value).length === 1) return { status: 'already_registered' };
       const result = ticket(value); if (result) return result;
       throw new StudentFailure('protocol', 'CLIENT_INVALID_RESPONSE');
+    },
+    async requestBotConfirmation(input: {init_data:string}):Promise<void> {
+      const value=await post('bot-confirm/request',{init_data:input.init_data});
+      if(value.status!=='sent'||Object.keys(value).length!==1)throw new StudentFailure('protocol','CLIENT_INVALID_RESPONSE');
+    },
+    async redeemBotConfirmation(input: {init_data:string}):Promise<{status:'ticket';ticket:string}> {
+      const result=ticket(await post('bot-confirm/redeem',{init_data:input.init_data}));
+      if(!result)throw new StudentFailure('protocol','CLIENT_INVALID_RESPONSE');return result;
     },
     /** Existing student whose app session ended: a ticket for the same account, or the staff cabinet to open. */
     async renew(input: { init_data: string }): Promise<TelegramRenewResult> {

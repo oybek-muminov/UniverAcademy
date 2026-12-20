@@ -30,7 +30,7 @@ function clerkFailure(error:unknown,step:string):Error{
 // The no-op callback matters: a plain signOut() navigates to the configured
 // after-sign-out URL, reloading this page with the same initData — which then
 // dies on INIT_DATA_REPLAY at renewal. The callback form signs out in place.
-export async function signInWithTicket(clerk:Clerk,ticket:string):Promise<string>{
+async function ticketSessionProof(clerk:Clerk,ticket:string):Promise<{token:string;identity:{userId:string;sessionId:string}}>{
   try{if(clerk.session)await clerk.signOut(()=>{});}catch(error){throw clerkFailure(error,'SIGN_OUT');}
   const signIn=clerk.client?.signIn;
   if(!signIn)throw coded('CLERK_NOT_READY');
@@ -39,10 +39,14 @@ export async function signInWithTicket(clerk:Clerk,ticket:string):Promise<string
   try{await clerk.setActive({session:attempt.createdSessionId});}catch(error){throw clerkFailure(error,'SET_ACTIVE');}
   const session=clerk.session;
   if(!session||session.id!==attempt.createdSessionId||session.status!=='active'||session.currentTask)throw coded('CLERK_SESSION_NOT_ACTIVE');
+  const identity={userId:session.user.id,sessionId:session.id};
   let token;try{token=await session.getToken({skipCache:true});}catch(error){throw clerkFailure(error,'TOKEN');}
   if(!token)throw coded('CLERK_NO_TOKEN');
-  return token;
+  const current=clerk.session;
+  if(current?.id!==identity.sessionId||current.user.id!==identity.userId||current.status!=='active'||current.currentTask)throw coded('RECOVERY_ACCOUNT_CHANGED');
+  return {token,identity};
 }
+export async function signInWithTicket(clerk:Clerk,ticket:string):Promise<string>{return (await ticketSessionProof(clerk,ticket)).token;}
 const ErrorCode=({code}:{code:string})=>code?<p className="error-code">Xato kodi: {code}</p>:null;
 
 export function QuickTelegramEntry({config,scope,recoveryReturn=false}:{config:CommonEntryConfig;scope:unknown;recoveryReturn?:boolean}){
@@ -65,6 +69,7 @@ export function QuickTelegramEntry({config,scope,recoveryReturn=false}:{config:C
       register:input=>client.register(input),
       // Renewal is always followed by Clerk steps (ticket sign-in, or the replay check's identity()).
       ...(config.telegramSilentRenew?{renew:(input:{init_data:string})=>afterClerk(()=>client.renew(input))}:{}),
+      ...(config.telegramBotConfirm?{botConfirmation:{request:input=>client.requestBotConfirmation(input),redeem:input=>client.redeemBotConfirmation(input),signIn:ticket=>afterClerk(()=>ticketSessionProof(latest.current.clerk,ticket))}}:{}),
       signInWithTicket:ticket=>afterClerk(()=>signInWithTicket(latest.current.clerk,ticket)),
       signOutClerk:()=>afterClerk(async()=>{const c=latest.current.clerk;if(c.session)await c.signOut(()=>{});}),
       closeTelegram:()=>{const bridge=readTelegramBridge(latest.current.scope);if(typeof bridge?.close==='function'){bridge.close();return true;}return false;},
@@ -87,6 +92,7 @@ export function QuickTelegramEntry({config,scope,recoveryReturn=false}:{config:C
   if(!matchesRecovery)return <main className="shell"><section className="card"><h1>Hisob o‘zgardi</h1><p>Kabinetni Telegram botidan qayta oching.</p></section></main>;
   if(state.phase==='ready'&&state.flow)return <AccountDeletionHost binding={runtime.deletionBinding()} enabled={config.deletionEnabled} cabinetDisplayId={state.flow.snapshot().student?.displayId}>{actions=><StudentApp {...actions} stagingPilot={config.stagingPilotEnabled} studentFlow={state.flow!} mode="telegram" onEnter={async()=>runtime.reset()} onLogout={()=>runtime.logout()}/>}</AccountDeletionHost>;
   if(state.phase==='channel_required')return <main className="shell"><ChannelRequiredCard/></main>;
+  if(state.phase==='confirm'||state.phase==='confirming'||state.phase==='confirmation_sent')return <main className="shell"><section className="card"><h1>Kabinetni tasdiqlash</h1><p role="status">{state.notice||'Tasdiqlash xabari tayyorlanmoqda.'}</p>{state.phase==='confirm'&&<button className="primary" type="button" onClick={()=>void runtime.requestBotConfirmation()}>Telegram orqali tasdiqlash</button>}{state.phase==='confirmation_sent'&&<button className="primary" type="button" onClick={()=>readTelegramBridge(scope)?.close?.()}>Botga qaytish</button>}</section></main>;
   if(state.phase==='staff'&&state.cabinet)return <StaffBrowserEntry role={state.cabinet} ticket={state.staffTicket}/>;
   if(state.phase==='name'||state.phase==='registering'){
     // Telegram Web runs the app inside a browser frame where the sign-in cookie is refused,

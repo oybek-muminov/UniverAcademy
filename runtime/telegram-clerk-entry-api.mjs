@@ -3,7 +3,7 @@ import {TelegramClerkEntryRows} from '../supabase/functions/univeracademy-api/st
 import {createCloudflarePostgres} from './cloudflare-postgres.mjs';
 import {createTelegramClerkEntryHttp,TELEGRAM_ENTRY_PATH,TELEGRAM_RECOVERY_PATH} from './telegram-clerk-entry-http.mjs';
 import {publicHttpsOrigin} from './local-cors.mjs';
-import {telegramRegisterEnabled} from './telegram-register-api.mjs';
+import {telegramRegisterEnabled,telegramRenewEnabled} from './telegram-register-api.mjs';
 const unavailable=()=>new ApiFault('SERVICE_UNAVAILABLE',503);
 export const atomicEntryEnvironmentKeys=Object.freeze(['UA_TELEGRAM_ATOMIC_ENTRY_ENABLED','UA_TELEGRAM_ATOMIC_AUTHORIZED_PARTIES','UA_TELEGRAM_RECOVERY_ENABLED']);
 export function atomicEntryEnabled(env){return entryFlag(env,'UA_TELEGRAM_ATOMIC_ENTRY_ENABLED');}
@@ -35,8 +35,10 @@ export function createTelegramClerkEntryApi({allowedOrigins,getBindings,loadClie
   const existingOnly=url.pathname===TELEGRAM_RECOVERY_PATH;
   if((!existingOnly&&url.pathname!==TELEGRAM_ENTRY_PATH)||url.search)return reply(404,'NOT_FOUND');
   // Recovery does not enable provisioning, generic Clerk narrowing, or old link retirement.
+  let legacyRecovery=false,botRecovery=false;
   try{
-   const enabled=existingOnly?entryFlag(env,'UA_TELEGRAM_RECOVERY_ENABLED'):(atomicEntryEnabled(env)||telegramRegisterEnabled(env));
+   if(existingOnly){legacyRecovery=entryFlag(env,'UA_TELEGRAM_RECOVERY_ENABLED');botRecovery=entryFlag(env,'UA_TELEGRAM_BOT_CONFIRM_ENABLED')&&telegramRegisterEnabled(env)&&telegramRenewEnabled(env);}
+   const enabled=existingOnly?(legacyRecovery||botRecovery):(atomicEntryEnabled(env)||telegramRegisterEnabled(env));
    if(!enabled)return reply(404,'NOT_FOUND');
   }catch{return reply(503,'SERVICE_UNAVAILABLE');}
   if(request.method==='OPTIONS')return new Response(null,{status:204,headers:{'access-control-allow-origin':origin,'access-control-allow-methods':'POST, OPTIONS','access-control-allow-headers':'authorization, content-type','cache-control':'no-store','vary':'Origin'}});
@@ -63,10 +65,10 @@ export function createTelegramClerkEntryApi({allowedOrigins,getBindings,loadClie
     const deps={mode:'local_candidate',transactions:{transaction:()=>{throw unavailable();}},verifier,
      liveness:async(identity,time)=>{check();const result=await clerk.liveness(identity,time,{signal:controller.signal});check();return result;},
      sessionPolicy:bindings.sessionPolicy,numericPresentation};
-    const entry=makeEntry({pool:postgres.pool,botToken:bindings.botToken,deps,signal:controller.signal,existingOnly});
+    const entry=makeEntry({pool:postgres.pool,botToken:bindings.botToken,deps,signal:controller.signal,existingOnly,botConfirmationEnabled:botRecovery});
     check();return entry.enter(fresh,raw);
    };
-   return createTelegramClerkEntryHttp({enabled:true,existingOnly,verifier,entry:{enter},allowedOrigins,timeoutMs})(new Request(request,{signal:controller.signal}));
+   return createTelegramClerkEntryHttp({enabled:true,existingOnly,botConfirmationOnly:existingOnly&&!legacyRecovery,verifier,entry:{enter},allowedOrigins,timeoutMs})(new Request(request,{signal:controller.signal}));
   };
   try{
    const cancelled=new Promise((_,reject)=>{stop=()=>reject(unavailable());controller.signal.addEventListener('abort',stop,{once:true});});check();response=await Promise.race([work(),cancelled]);
