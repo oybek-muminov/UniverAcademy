@@ -1,0 +1,192 @@
+{
+ "format_version": 1,
+ "base_commit": "5520bd223b92d632aba95cf45383f315ea533a46",
+ "files": [
+  {
+   "path": "apps/mini-app/production.env.example",
+   "previous_sha256": null,
+   "bytes": 1956,
+   "sha256": "0063a30b7c2bc1d56611dc8615acd8bfb6786e32fb5fcee8529c436d6a0759a5"
+  },
+  {
+   "path": "apps/mini-app/src/common-production-runtime.ts",
+   "previous_sha256": "b27bd3ff9854f84b39f1b4dcb625d8a8f657ff327b58a86695f330ee23b6b2cc",
+   "bytes": 5943,
+   "sha256": "2acc6ffdf8eec72b5df38b4d13ad32111f1cdd6984eeea7d0355743438812ef2"
+  },
+  {
+   "path": "apps/mini-app/src/telegram-quick-register-entry.tsx",
+   "previous_sha256": "4ecf432a2ae7655a13bf29b5ef621c36c26315891412a94147359a37c57b575f",
+   "bytes": 12548,
+   "sha256": "e74f32abf56d4b34a57fa0c667de84cdbde23b3b09bcd9852d586b4af307698e"
+  },
+  {
+   "path": "apps/mini-app/src/telegram-quick-register-runtime.ts",
+   "previous_sha256": null,
+   "bytes": 18100,
+   "sha256": "27ff14afe595b9ad3ef7f4356ce1769876992e160db0a026fdb7ae9592a12442"
+  },
+  {
+   "path": "apps/mini-app/src/telegram-register-client.ts",
+   "previous_sha256": null,
+   "bytes": 6716,
+   "sha256": "b781d861d17ecde25f7462d75d2f645e1a228aa742f9e7611303b776f29d54fd"
+  },
+  {
+   "path": "apps/mini-app/teacher-entrance/staff-views.mjs",
+   "previous_sha256": "9083eabe30cd96f3b3e824ab47ce7b1a1c2da59dd82c8ab46be1a1c8ec9854f4",
+   "bytes": 5578,
+   "sha256": "ac30cfa8d2e325dd19e034dccae3ae270a79e29b8f524e04ce99d839352f2c55"
+  },
+  {
+   "path": "apps/mini-app/tests/telegram-quick-register.test.mjs",
+   "previous_sha256": "728a4f51a50f32be224c9d417d09df4edbf7be9e9373fec103b0bbd5c9cf51e1",
+   "bytes": 28205,
+   "sha256": "f0c100703aa8a01a6cfcf6fa848a5628037b49afc98c1eb2e6aba3cb842f769d"
+  },
+  {
+   "path": "apps/teacher-web/local-pilot/ai-guide.txt",
+   "previous_sha256": null,
+   "bytes": 20125,
+   "sha256": "1dcc4b79e9fc253a54f1350b8ed21d2dbab1b4c467852ed5672d90ac80a7f93e"
+  },
+  {
+   "path": "apps/teacher-web/local-pilot/sample-v2.txt",
+   "previous_sha256": null,
+   "bytes": 7204,
+   "sha256": "3a1f9c8d74d2500179483c7a30d926c7c107272a5609bacfb064fd3fe6a10103"
+  },
+  {
+   "path": "apps/teacher-web/src/workspace.html",
+   "previous_sha256": "2432e7bd53b5763e6aff2fb96ce9752f79518c0336f6e4215edb30041fb9dc8e",
+   "bytes": 19971,
+   "sha256": "ea1af2ed279ed41af5d149cc8eb75e3ef2c7458923aff632514920120d9d5ec8"
+  },
+  {
+   "path": "apps/telegram-bot/src/bot-confirmation-cleanup.mjs",
+   "previous_sha256": null,
+   "bytes": 4500,
+   "sha256": "e570436f66f292ef20a2bed7972e52310c0b462cfe17b0e4e37316b7ae3de973"
+  },
+  {
+   "path": "apps/telegram-bot/src/lifecycle-cloudflare-entry.mjs",
+   "previous_sha256": null,
+   "bytes": 2671,
+   "sha256": "1b443a6c78abe2c7b1c056a5cdb8933f2e03a722fc4ea016fc40bac327c98c62"
+  },
+  {
+   "path": "apps/telegram-bot/tests/bot-confirmation-cleanup.test.mjs",
+   "previous_sha256": null,
+   "bytes": 3793,
+   "sha256": "4437b14f50e915e8980d644c60cfcf5021bc0607ac8ba5080a5af84ed1edddea"
+  },
+  {
+   "path": "apps/telegram-bot/tests/telegram-menu-completion.test.mjs",
+   "previous_sha256": null,
+   "bytes": 3735,
+   "sha256": "0a0e3166db88764aad191b5394d8f145c172c3b03c2f8480366ac5b14b42e022"
+  },
+  {
+   "path": "contracts/telegram-bot-confirmation.review.openapi.json",
+   "previous_sha256": null,
+   "bytes": 4628,
+   "sha256": "6062776e3b46b1e4cece301729a7017fbf124b1d630e0e0d859934aacc241553"
+  },
+  {
+   "path": "docs/telegram-bot-confirmation.md",
+   "previous_sha256": null,
+   "bytes": 5077,
+   "sha256": "50cc9f6f1510214d9b3ff74bce7e39a56b984b629b40cde3f386a060339b75e7"
+  },
+  {
+   "path": "runtime/cloudflare-entry.mjs",
+   "previous_sha256": "f2ccc430b5ace5d848e03b439842b6f12c5564bd69a6c2dd7f11be31f0f63312",
+   "bytes": 16642,
+   "sha256": "ce06f7e20d2d197ccb2f82a68da8e2755ca3e62e4444543e906015d04c7e5788"
+  },
+  {
+   "path": "runtime/teacher-local-pilot.mjs",
+   "previous_sha256": "5fcfeb6e6fca3fac606254c228581344281d77619c0e16e028812da8667b89f7",
+   "bytes": 11889,
+   "sha256": "291c2394b984c7d1c2ef07f7c72259960ddbe1ebc250193eec30811e096aa733"
+  },
+  {
+   "path": "runtime/telegram-bot-confirmation.mjs",
+   "previous_sha256": null,
+   "bytes": 3949,
+   "sha256": "9e5ee1d224901d42b62b4b5e182414523bec35629d0b28376d2a3bdb50dc0ded"
+  },
+  {
+   "path": "runtime/telegram-clerk-entry-api.mjs",
+   "previous_sha256": "550770305bf9aa9b3ac3cc73135ccc22e2c76ce5bd1e034a6609be5dc3b4f984",
+   "bytes": 7685,
+   "sha256": "c24a050d9a1c7798f6c5d59c0890a334035e15b5c3f59a36a7e472ae1058fcec"
+  },
+  {
+   "path": "runtime/telegram-clerk-entry-http.mjs",
+   "previous_sha256": "3f3bacee59cdedcc5c6b5ab918151299985a631c6d6f9cedb15cf39140b0e9f1",
+   "bytes": 4915,
+   "sha256": "cfe3a666c129617f6224e31c004cbb6a9f1fa4e8b6374c475b145fb1af75b4d6"
+  },
+  {
+   "path": "runtime/telegram-menu-completion.mjs",
+   "previous_sha256": "4b0a9a385c07e4c53d41829761ac431f5bffa699fbcb7e470006d5c1aa78ee37",
+   "bytes": 3830,
+   "sha256": "9e13ab38b465e447f08748fb9e9df7cd2a8dfb27b850e4b333bae92178079025"
+  },
+  {
+   "path": "runtime/telegram-register-api.mjs",
+   "previous_sha256": null,
+   "bytes": 7904,
+   "sha256": "417f22f9ae3610686ce0aedc47b39514a8a10f9afcc70757dbf91553b4ae67cb"
+  },
+  {
+   "path": "supabase/functions/univeracademy-api/storage/telegram-clerk-entry-rows.ts",
+   "previous_sha256": "310a345186f26c10b4ee4f46174d66c892e384a7a81ae71a71ef0b44988390fd",
+   "bytes": 10196,
+   "sha256": "706db17cd87e8044a9e8e068342b2ff9dafe1f47563afd1313e6fc19375b5770"
+  },
+  {
+   "path": "supabase/functions/univeracademy-api/storage/telegram-register-rows.ts",
+   "previous_sha256": null,
+   "bytes": 9671,
+   "sha256": "7128285e2083ba67bcf982a2ed5944f24aca04a208be92d9adfc102ec6e90c93"
+  },
+  {
+   "path": "supabase/functions/univeracademy-api/telegram-bot-confirmation-token.ts",
+   "previous_sha256": null,
+   "bytes": 2094,
+   "sha256": "a0efbfa83ec3adb2cfe60a405298a8088baec3038de965d9f791d9874a36d678"
+  },
+  {
+   "path": "tests/cloudflare/env-allowlist.test.mjs",
+   "previous_sha256": null,
+   "bytes": 2275,
+   "sha256": "00d99101d44a26745487a358128e5b921dc57d218f7d4d73b88ecef4d6c7e942"
+  },
+  {
+   "path": "tests/teacher-local-pilot/text-import-v2.test.mjs",
+   "previous_sha256": null,
+   "bytes": 11563,
+   "sha256": "d0ba964dde5c98ed7ba494b0ebcecc7dcd2ca93b74ec54f700a785e3c05590d7"
+  },
+  {
+   "path": "tests/telegram-entry/http.test.mjs",
+   "previous_sha256": "b98a80c664e6e8fd611705d891550cc97333b8ec6a7e62b0a2fa329c5126dfd7",
+   "bytes": 3754,
+   "sha256": "02a6c890d2c861276cb0efb23a5d48abe922745a0031940a4c3ea1fed2f290ec"
+  },
+  {
+   "path": "tests/telegram-register/bot-confirmation.test.mjs",
+   "previous_sha256": null,
+   "bytes": 8151,
+   "sha256": "17cda9e69837665f6b2cbdae34cab5bc268fde769e85728084cee02244bc9d55"
+  },
+  {
+   "path": "tests/telegram-register/native-register.test.mjs",
+   "previous_sha256": null,
+   "bytes": 15760,
+   "sha256": "ed339b6068a8dc73c6dba708de5a6e9db72cf36de6f36c094f61621663841738"
+  }
+ ]
+}
