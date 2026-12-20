@@ -1,0 +1,36 @@
+{
+ "format_version": 1,
+ "base_commit": "5ebacea3f05e253e3b78b5724788fca78aa6ed8d",
+ "files": [
+  {
+   "path": "apps/mini-app/src/feedback-form.ts",
+   "previous_sha256": "4a40b9c30620fa004df7917190c5e8ffba79eb64b35aa33ac2e7feb013e1b0f3",
+   "bytes": 6229,
+   "sha256": "71ebc1bf65f656eac0d1f2d2a2586dfa6e15a4433e8a1b561dffc804a5c99aad"
+  },
+  {
+   "path": "apps/mini-app/tests/dashboard-feedback.test.mjs",
+   "previous_sha256": "ea4ac4801cde837a89c96e7f9f871201b04e5b4766c30b1ad6189ead0f9fe8d4",
+   "bytes": 3616,
+   "sha256": "df630c0fa23bb6a1426c15c661e37bb1d5d04f07b83240005b6aa9047fcc5d91"
+  },
+  {
+   "path": "tools/generate-account-deletion-pins.mjs",
+   "previous_sha256": "2ceca020d9afa6f40375b52ca985118a1da1873e99050e89116e0ac81af8c182",
+   "bytes": 11427,
+   "sha256": "354b017ae1ca10b7a05dbbd4e8ec1e3bb1863f422971a9514ed0f669a21b3f27"
+  },
+  {
+   "path": "apps/mini-app/tests/staging-matching-browser.mjs",
+   "previous_sha256": "3f1c9749f3b2842ac623fab4ea6d929c5d2c4c0222ece32d9ef57d941f3a4742",
+   "bytes": 5030,
+   "sha256": "9b3865bba4c1234d7ade833fa164b3adeafb40c14a296a94177c11e7b9e3a0ab"
+  },
+  {
+   "path": "apps/mini-app/tests/fixtures/feedback-modal-browser.ts",
+   "previous_sha256": null,
+   "bytes": 1544,
+   "sha256": "44bbdd668a868320c7ded2cb0a79dbf752672b080ca9c482db9324ab863c5a5a"
+  }
+ ]
+}

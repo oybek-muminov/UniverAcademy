@@ -7,7 +7,7 @@ import {once} from 'node:events';
 import {createServer} from 'vite';
 
 const root = await realpath(resolve(dirname(fileURLToPath(import.meta.url)),'..'));
-const teacher=process.argv.includes('--teacher'),resultSheet=process.argv.includes('--result-sheet');
+const teacher=process.argv.includes('--teacher'),resultSheet=process.argv.includes('--result-sheet'),feedback=process.argv.includes('--feedback');
 const chrome=process.env.CHROME_BINARY||(process.platform==='win32'?'C:\\Program Files\\Google\\Chrome\\Application\\chrome.exe':'google-chrome');
 const directory=await mkdtemp(join(root,'.ua-matching-browser-'));
 const local=relative(root,await realpath(directory));
@@ -24,7 +24,7 @@ try{
   vite=await createServer({root,configFile:false,cacheDir:join(directory,'vite'),server:{host:'127.0.0.1',port:0,hmr:false,fs:{allow:[root,resolve(root,'../teacher-web'),resolve(root,'../../packages/test-content')]},watch:{ignored:['**/.ua-matching-browser-*/**']}},
     plugins:[{name:'matching-browser-test-only',configureServer(app){
       app.middlewares.use('/__matching_fixture',(_req,res)=>{
-        res.setHeader('content-type','text/html; charset=utf-8');res.end('<!doctype html><meta name="viewport" content="width=device-width,initial-scale=1"><div id="root"></div><script type="module" src="/tests/fixtures/'+(resultSheet?'student-result-sheet-browser.tsx':teacher?'staging-matching-teacher-browser.mjs':'staging-matching-browser.tsx')+'"></script>');
+        res.setHeader('content-type','text/html; charset=utf-8');res.end('<!doctype html><meta name="viewport" content="width=device-width,initial-scale=1"><div id="root"></div><script type="module" src="/tests/fixtures/'+(feedback?'feedback-modal-browser.ts':resultSheet?'student-result-sheet-browser.tsx':teacher?'staging-matching-teacher-browser.mjs':'staging-matching-browser.tsx')+'"></script>');
       });
     }}]});
   await vite.listen();
@@ -62,7 +62,7 @@ try{
     return x.result.value?.state?x.result.value:null;
   },28000);
   assert.equal(result.state,'pass',result.error??result.body);
-  console.log(resultSheet?'Chrome result sheet '+width+'px: full screen, Telegram swipe lifecycle, lazy reads and closing passed':teacher?'Chrome teacher fixture: guarded assignment, scheduled selection, exact replay and legacy regression passed':
+  console.log(feedback?'Chrome feedback modal '+width+'px: top layer, dismissal and submission passed':resultSheet?'Chrome result sheet '+width+'px: full screen, Telegram swipe lifecycle, lazy reads and closing passed':teacher?'Chrome teacher fixture: guarded assignment, scheduled selection, exact replay and legacy regression passed':
     'Chrome mobile fixture '+width+'px: graph once, independent repeated choices, refresh, submit, timer expiry and ordinary regression passed');
 }finally{
   debug?.close();
