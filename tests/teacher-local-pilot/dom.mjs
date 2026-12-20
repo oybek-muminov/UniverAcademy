@@ -153,6 +153,11 @@ test('teacher authors, previews, publishes, invites and reads an ordinary score 
   assert.equal(option().querySelector('input[type=radio]').value, before.draft.questions[0].options[0].id);
   assert(option().querySelector('img[alt="Tajriba chizmasi"]'));
   input(prompt().querySelector('textarea'), 'Yangilangan savol');
+  el('editor-back').click();
+  assert(el('draft-editor-slot').hidden, 'editor back reveals drafts list');
+  el('edit-saved').click();
+  assert(!el('draft-editor-slot').hidden, 'same editor reopens');
+  assert.equal(prompt().querySelector('textarea').value, 'Yangilangan savol', 'unsaved change retained');
   el('tab-new').click();
   assert(!el('start-new').hidden && el('tests-drafts').hidden);
   el('tab-drafts').click();

@@ -1,0 +1,42 @@
+{
+ "format_version": 1,
+ "base_commit": "af104535aa466ffe7ca7f59ccda895d2cf528f8d",
+ "files": [
+  {
+   "path": "apps/teacher-web/local-pilot/styles.css",
+   "previous_sha256": "4927c5ba4cb4c272c554bd9ef4d14a1210fd1058fd165527385d4fc365f4348f",
+   "bytes": 23138,
+   "sha256": "dcf46dec54a62c652f005d4170f8de5729f783b159576afe192e74b28bd9ae0e"
+  },
+  {
+   "path": "apps/teacher-web/src/workspace.html",
+   "previous_sha256": "ea1af2ed279ed41af5d149cc8eb75e3ef2c7458923aff632514920120d9d5ec8",
+   "bytes": 20100,
+   "sha256": "cfe0ef1be5c392aee0321707a9cb1c43501d5005546970209e544346023bf225"
+  },
+  {
+   "path": "apps/teacher-web/src/workspace.mjs",
+   "previous_sha256": "3bce3ea6d8ff25896d940ec35ae8e1f70deeb8ed8c17215c52bf7a61688774e7",
+   "bytes": 57078,
+   "sha256": "1a88238177b84c53afd7a4f7240f955bc0f863632ac8a3799ee672bec4acc3e5"
+  },
+  {
+   "path": "apps/mini-app/teacher-entrance/index.html",
+   "previous_sha256": "c0dca53bf82b51d5d6d77178297f4f2c3ecaf89edd95eca7be774a16123fe49c",
+   "bytes": 431,
+   "sha256": "6b4b3c33fe9835425795c725097ebc17d8662035c2f003f097313ae84d6c6e61"
+  },
+  {
+   "path": "apps/mini-app/tests/fixtures/staging-matching-teacher-browser.mjs",
+   "previous_sha256": "e041e29f16196e7f68037dd9e943fa48e000b8d2ff01ef3cdcd592ab6141660a",
+   "bytes": 7436,
+   "sha256": "b6577c81ad430b215a6a6c3a9e95f18dbb9801c5c41935cc16baeaa4b803b12b"
+  },
+  {
+   "path": "tests/teacher-local-pilot/dom.mjs",
+   "previous_sha256": "bad8d0daa15e90a556c6b348d39da9de2b5bc0e59d8922098ccccbeaf4ce1760",
+   "bytes": 17272,
+   "sha256": "745ad003bc8d65fed6fff657af356c077ff88b084680be0129ab72e4b227c7da"
+  }
+ ]
+}

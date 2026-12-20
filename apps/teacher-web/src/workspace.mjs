@@ -249,7 +249,7 @@ export function mountTeacherWorkspace(root, options) {
   let preview;
   let previewKind = null;
   let fileVersion = 0;
-  let editingId = null, savedSelection = 0;
+  let editingId = null, savedSelection = 0, draftEditorVisible = true;
   let activeTab = 'new', assignmentContext = '';
   const selectedTests = {drafts:'', published:''};
   const modal = mountStudentPreview(el, (box, draft, signal) => showStudentView(box, draft, renderBlocks, signal));
@@ -520,7 +520,7 @@ export function mountTeacherWorkspace(root, options) {
     el('tests-empty').textContent = published ? 'Hali nashr qilingan test yo‘q.' : 'Hali qoralama yo‘q.';
     el('test-content').hidden = !test;
     el('tests-empty').hidden = Boolean(test);
-    el('draft-editor-slot').hidden = !test || test.id !== editingId;
+    el('draft-editor-slot').hidden = !test || test.id !== editingId || !draftEditorVisible;
     matchingPane?.setTarget(!published ? test?.id : undefined);
     if (!test) { trackAssignment(); return; }
     const typed=test.format!==undefined;
@@ -959,7 +959,7 @@ export function mountTeacherWorkspace(root, options) {
       },
       onTargetChange(id) {
         if (editingId !== id) {
-          editingId = id;
+          editingId = id; draftEditorVisible = true;
           el(id ? 'draft-editor-slot' : 'new-editor-slot').append(el('editor-card'));
           el('start-new').hidden = !id;
           el('editor-heading').textContent = id ? 'Qoralamani tahrirlash' : 'Test tuzish';
@@ -975,6 +975,8 @@ export function mountTeacherWorkspace(root, options) {
     const selectedDraft = () => !disposed && savedSelection === selection && el('saved-test').value === id && dashboard.tests.some(test => test.id === id && test.status === 'draft');
     if (matchingPane?.hasTarget(id)) return notice('', 'Avval moslashtirish oynasini yoping.');
     if (!selectedDraft()) return;
+    if(editingId===id&&!draftEditorVisible){draftEditorVisible=true;renderTest();(root.ownerDocument??root).documentElement.scrollTop=0;el('editor-back').focus();return;}
+    draftEditorVisible=true;
     const failure = await editor.openSaved(id, selectedDraft);
     if (unifiedEditor || !fallbackToOrdinary(failure)) return;
     let packet;
@@ -995,8 +997,12 @@ export function mountTeacherWorkspace(root, options) {
       el(panel).hidden = !on;
     }
   }
+  el('editor-back').onclick=()=>{
+    if(editingId&&el('draft-editor-slot').contains(el('editor-card'))){draftEditorVisible=false;renderTest();el('edit-saved').focus();}
+    else {testMode('file');el('mode-manual').focus();}
+  };
   el('mode-file').onclick = () => testMode('file');
-  el('mode-manual').onclick = () => testMode('manual');
+  el('mode-manual').onclick = () => {testMode('manual');(root.ownerDocument??root).documentElement.scrollTop=0;};
   if(!unifiedEditor&&Object.getOwnPropertyDescriptor(options,'matchingAppendEnabled')?.value===true){
     void import('./matching-append-panel.mjs').then(({mountMatchingAppend})=>{
       if(disposed)return;

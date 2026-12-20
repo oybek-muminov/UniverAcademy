@@ -26,6 +26,7 @@ function mount(clientReady){
       tests:[{id:testId,title,status:'published',format:'mixed-v1',publicationRevision:9,questionCount:35,duration_seconds:300,subjectId:'physics'},
         {id:normalId,title:'Old four choices',status:'published',questionCount:1,duration_seconds:60,subjectId:'physics'}]}),
     request:async (path,body,key)=>{
+      if(path==='commands/previewTest')return {title:'Sinov ko‘rinishi',questions:[]};
       attempts.push({path,body,key});
       const opensAt=body.startsAt??now, result={id:id(30+attempts.length),testId:body.testId,groupId:body.groupId,
         title:body.testId===testId?title:'Old four choices',opensAt,closesAt:opensAt+60000,timezone:'Asia/Tashkent'};
@@ -51,6 +52,17 @@ async function check(){
   assert(getComputedStyle(document.body).backgroundColor==='rgb(244, 246, 248)'&&getComputedStyle(document.body).backgroundImage==='none','neutral page background');
   assert(getComputedStyle(document.querySelector('.card')).backgroundColor==='rgb(255, 255, 255)'&&getComputedStyle(document.querySelector('.card')).backdropFilter==='none','opaque white cards, no blur');
   assert(getComputedStyle(document.querySelector('.logo')).backgroundColor==='rgb(23, 63, 50)','brand accent');
+  if(innerWidth<=860){
+    const nav=document.querySelector('.bottom-nav');
+    assert(getComputedStyle(document.querySelector('.sidebar')).display==='none','mobile upper heading still shown');
+    assert(Math.abs(nav.getBoundingClientRect().bottom-innerHeight)<=2,'bottom navigation not flush');
+    nav.querySelector('a[href="#testlar"]').click();
+    assert(getComputedStyle($('#testlar')).animationName==='ua-screen-enter','page transition missing');
+    $('#mode-manual').click();
+    assert(getComputedStyle(nav).display==='none'&&$('#editor-card').getBoundingClientRect().height>=innerHeight-2,'editor is not full screen');
+    $('#editor-back').click();
+    assert(getComputedStyle(nav).display!=='none'&&$('#new-editor-slot').hidden,'editor back not restored');
+  }
   await openPublished();
   assert($('#assign-form').hidden&&$('#assignment-info').textContent.includes('yoqilmagan'),'server capability fence');
   serverReady=true;mount(false);await openPublished();
@@ -75,6 +87,11 @@ async function check(){
   assert([...$('#assignment-group').options].every(opt=>opt.value!==groupId),'already assigned group not removed');
   $('#saved-test').value=normalId;$('#saved-test').dispatchEvent(new Event('change',{bubbles:true}));
   await until(()=>$('#view-saved').hidden===false,'legacy preview restored');
+  $('#view-saved').click();await until(()=>$('#student-dialog').open,'preview opened');
+  const preview=$('student-dialog');const rect=preview.getBoundingClientRect();
+  assert(Math.abs(rect.height-innerHeight)<=2&&Math.abs(rect.width-innerWidth)<=2,'preview not full screen');
+  assert(getComputedStyle(document.querySelector('.bottom-nav')).display==='none','preview navigation still present');
+  $('#close-preview').click();assert(!preview.open,'preview close');
   document.querySelector('[name=start-mode][value=now]').click();
   $('#assign-form').requestSubmit();
   await until(()=>attempts.length===3,'legacy assignment');
