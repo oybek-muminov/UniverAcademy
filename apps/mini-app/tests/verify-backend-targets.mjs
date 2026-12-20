@@ -870,6 +870,8 @@ const OWNER_GROUP_DETAIL_ACTION_COVERAGE_SHA256 = 'faa218453c086129bb15ab1b9d112
 applySourceTransition('owner-group-detail-action-coverage-overlay.json', OWNER_GROUP_DETAIL_ACTION_COVERAGE_SHA256, '3496b0541caee2a9a46697c4826c6caf527a7ede', 'OWNER_GROUP_DETAIL_ACTION_COVERAGE');
 const OWNER_GROUP_DETAIL_POLISH_SHA256 = 'ad5780db3411672583fd91c78a55b364ede03c3de0896d1d7c747e3d873f385e';
 applySourceTransition('owner-group-detail-polish-overlay.json', OWNER_GROUP_DETAIL_POLISH_SHA256, '736e55e38348bc2ffae42b401fb5f76a7e671836', 'OWNER_GROUP_DETAIL_POLISH');
+const OWNER_LIST_ALIGNMENT_SHA256 = '37aec47d3daa76454c54b03c84409b29d268210433b1366daf80c84cce7b3286';
+applySourceTransition('owner-list-alignment-overlay.json', OWNER_LIST_ALIGNMENT_SHA256, '0dacf3f3bf0ecaef2d2a478b2ee73b431dfb0835', 'OWNER_LIST_ALIGNMENT');
 for (const file of selected.values()) {
   const bytes = readTarget(file.path);
   if (currentRuntimePaths.includes(file.path)) {

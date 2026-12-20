@@ -253,6 +253,34 @@ test('lists search, filter and show 50 per page', async t => {
   assert.equal(s.host.querySelectorAll('.srow').length, 1);
 });
 
+test('owner lists keep consistent cell counts and reserve the empty result slot',async t=>{
+  const p=pilot(), second={...p.group,id:id(),name:'Boshqa guruh'};
+  p.snapshot.groups.push(second);
+  p.snapshot.teachers.push({...p.teacher,id:id(),name:'Ikkinchi ustoz uzun ism bilan',cabinetId:'0807896716',enabled:false});
+  p.snapshot.tests.push({...p.test,id:id(),title:'Qoralama test uzun nom',status:'draft'});
+  p.snapshot.assignments.push({...p.open,id:id(),groupId:second.id});
+  const s=setup(t,{answer:server({data:p.snapshot})});
+  await ready(s);
+  for(const [hash,selector,count] of [['oqituvchilar','.trow',6],['guruhlar','.grow-row',5],['oquvchilar','.srow',4],['testlar','.xrow',7]]){
+    go(s,hash);await s.until(()=>s.host.querySelector(selector));
+    const rows=[...s.host.querySelectorAll(selector)];assert(rows.length>=2);
+    for(const row of rows)assert.equal(row.children.length,count);
+  }
+  go(s,'test-'+p.test.id);await s.until(()=>s.host.querySelector('.aligned-rows'));
+  const rows=[...s.host.querySelectorAll('.aligned-row')];
+  assert.equal(rows.length,2);
+  for(const row of rows){
+    assert.equal(row.children.length,3);
+    assert.equal(row.querySelectorAll('.row-value').length,2);
+    assert.equal(row.lastElementChild.className,'chev');
+  }
+  assert(rows.some(row=>row.querySelector('.row-value').textContent===''));
+  assert(rows.some(row=>row.querySelector('.row-value').textContent.includes('%')));
+  assert(!s.host.querySelector('button button'));
+  rows[1].click();await s.until(()=>s.host.querySelector('.oc-main[data-kind=guruh]'));
+  assert.equal(s.calls.filter(x=>x.target.includes('/commands/')).length,0);
+});
+
 test('names are shown as text, never as markup', async t => {
   const p = pilot();
   const s = setup(t, { answer: server({ data: { ...p.snapshot, teachers: [{ ...p.teacher, name: '<img src=x onerror=alert(1)>' }] } }) });

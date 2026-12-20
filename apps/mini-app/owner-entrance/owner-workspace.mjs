@@ -145,8 +145,14 @@ export function mountOwnerCabinet(host, options) {
     const entryRows = p => m.snap.entryTimes ? [['Ro‘yxatdan o‘tgan (birinchi kirish)', p.firstEntryAt ? full(p.firstEntryAt) : '—'], ['Oxirgi kirish', p.lastEntryAt ? full(p.lastEntryAt) : '—']] : [];
     const kv = (title, rows) => h('section.card', null, h('div.cardhead', null, title), h('dl.kv', null, rows.flatMap(([k, v]) => [h('dt', null, k), h('dd', null, v)])));
     const section = (title, ...body) => h('section', null, h('h3.group-title', null, title), ...body);
-    const rowsList = items => h('ul.card.rows', null, items.map(([props, left, right]) => h('li', null,
-      h('button.row-open', { type: 'button', ...props }, h('span.t', null, ...left), h('span.r', null, ...right, h('span.chev', { 'aria-hidden': 'true' }, '›'))))));
+    const rowsList = items => {
+      const columns = items.reduce((n, [, , right]) => Math.max(n, right.length), 1);
+      return h('ul.card.rows.aligned-rows', { '--value-columns': String(columns), '--value-width': (columns * 150) + 'px' },
+        items.map(([props, left, right]) => h('li', null, h('button.row-open.aligned-row', { type: 'button', ...props },
+          h('span.t', null, ...left),
+          h('span.r', null, Array.from({ length: columns }, (_, i) => h('span.row-value', null, right[i]))),
+          h('span.chev', { 'aria-hidden': 'true' }, '›')))));
+    };
     const pager = (res, set) => res.pages > 1 ? h('div.pager', null, h('span', null, `${res.index * 50 + 1}–${res.index * 50 + res.rows.length} / ${res.total}`),
       h('span.tools', null, button('‹ Oldingi', () => set(res.index - 1), 'small', { disabled: res.index === 0 }), h('span', null, `${res.index + 1} / ${res.pages}`),
         button('Keyingi ›', () => set(res.index + 1), 'small', { disabled: res.index >= res.pages - 1 }))) : res.total ? h('div.pager', null, h('span', null, res.total + ' ta')) : null;
@@ -665,7 +671,7 @@ export function mountOwnerCabinet(host, options) {
         h('div.headline', null, h('div', null, h('div.kind', null, 'Sozlamalar'), h('h2', null, 'Majburiy kanallar'),
           h('p', null, 'Kabineti bor o‘quvchi barcha kanallarga a’zo bo‘lmaguncha kabinet ochilmaydi. Ustozlar va yangi ro‘yxatdan o‘tayotganlardan so‘ralmaydi.')),
           button('Kanal qo‘shish', () => openSheet(channelAdd()), 'primary', { disabled: chs.length >= 10 })),
-        chs.length ? h('div.card', null, chs.map(c => h('div.line', null, h('div.t', null, h('b', null, c.title), h('span', null, c.username)),
+        chs.length ? h('div.card', null, chs.map(c => h('div.line.channel-row', null, h('div.t', null, h('b', null, c.title), h('span', null, c.username)),
           h('div.chips', null, h('a.btn.small', { href: 'https://t.me/' + c.username.slice(1), target: '_blank', rel: 'noopener noreferrer' }, 'Kanalni ochish'),
             button('Olib tashlash', () => openSheet(confirmSheet({ kind: 'sorov', what: 'Kanalni olib tashlash', heading: c.title,
               rule: 'O‘quvchilardan bu kanalga a’zolik endi so‘ralmaydi.' + (chs.length === 1 ? ' Bu oxirgi kanal: olib tashlansa, a’zolik sharti ham o‘chadi.' : ''),
