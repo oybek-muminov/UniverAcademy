@@ -57,12 +57,28 @@ try{
   const width=teacher?1152:process.argv.includes('--narrow')?320:390;
   await cmd('Emulation.setDeviceMetricsOverride',{width,height:844,deviceScaleFactor:1,mobile:!teacher});
   await cmd('Page.navigate',{url:'http://127.0.0.1:'+port+'/__matching_fixture'});
+  if(resultSheet){
+    await cmd('Emulation.setTouchEmulationEnabled',{enabled:true,maxTouchPoints:1});
+    for(const phase of ['up','down']){
+      const at=await eventually(async()=>{const v=await cmd('Runtime.evaluate',{expression:"document.body.dataset.failure?{error:document.body.dataset.failure}:document.body.dataset.gesture==='"+phase+"'?(()=>{const b=document.querySelector('.student-result-handle').getBoundingClientRect();const h=document.querySelector('.student-result-sheet').getBoundingClientRect().height;return {x:b.x+30,y:b.y+b.height/2,h}})():null",returnByValue:true});return v.result.value;});
+      assert(!at.error,at.error);const end=phase==='up'?Math.max(4,at.y-85):at.y+140;
+      const point={x:at.x,y:at.y};
+      await cmd('Input.dispatchTouchEvent',{type:'touchStart',touchPoints:[point]});
+      await cmd('Input.dispatchTouchEvent',{type:'touchMove',touchPoints:[{x:at.x,y:at.y+(end-at.y)*.5}]});await sleep(100);
+      const mid=await cmd('Runtime.evaluate',{expression:"document.querySelector('.student-result-sheet').getBoundingClientRect().height",returnByValue:true});
+      assert(phase==='up'?mid.result.value>at.h+15:mid.result.value<at.h-20,'sheet did not track finger');
+      await cmd('Input.dispatchTouchEvent',{type:'touchMove',touchPoints:[{x:at.x,y:end}]});await sleep(35);
+      await cmd('Input.dispatchTouchEvent',{type:'touchEnd',touchPoints:[]});
+      const snap=await cmd('Runtime.evaluate',{expression:"(()=>{const el=document.querySelector('.student-result-sheet');if(!el)return false;el.getBoundingClientRect();return el.getAnimations().some(a=>a.transitionProperty==='height')})()",returnByValue:true});
+      assert(snap.result.value,'snap must animate height');
+    }
+  }
   const result=await eventually(async()=>{
     const x=await cmd('Runtime.evaluate',{expression:'({state:document.body?.dataset.fixture, error:document.body?.dataset.failure, body:document.body?.innerText?.slice(-500)})',returnByValue:true});
     return x.result.value?.state?x.result.value:null;
   },28000);
   assert.equal(result.state,'pass',result.error??result.body);
-  console.log(feedback?'Chrome feedback modal '+width+'px: top layer, dismissal and submission passed':resultSheet?'Chrome result sheet '+width+'px: full screen, Telegram swipe lifecycle, lazy reads and closing passed':teacher?'Chrome teacher fixture: guarded assignment, scheduled selection, exact replay and legacy regression passed':
+  console.log(feedback?'Chrome feedback modal '+width+'px: top layer, dismissal and submission passed':resultSheet?'Chrome result sheet '+width+'px: expanded hit area, continuous drag, Telegram swipe lifecycle, lazy reads and closing passed':teacher?'Chrome teacher fixture: guarded assignment, scheduled selection, exact replay and legacy regression passed':
     'Chrome mobile fixture '+width+'px: graph once, independent repeated choices, refresh, submit, timer expiry and ordinary regression passed');
 }finally{
   debug?.close();

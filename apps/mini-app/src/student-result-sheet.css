@@ -1,10 +1,23 @@
 .student-result-sheet {
   position: fixed; z-index: 90; width: 100%; max-width: none; height: 100%; max-height: none;
-  inset: 0; margin: 0; border: 0; padding: 0; background: #f4f7f5;
-  overflow: hidden; color: #0f1f17; border-radius: 0; box-sizing: border-box;
+  inset: auto 0 0; margin: 0; border: 0; padding: 0; background: #f4f7f5;
+  overflow: hidden; color: #0f1f17; border-radius: 0; box-sizing: border-box; transition: height .22s cubic-bezier(.2,.8,.2,1), border-radius .22s ease;
 }
 .student-result-sheet[open] { animation: student-sheet-enter .18s ease-out; }
-.student-result-sheet::backdrop { background: #f4f7f5; }
+.student-result-sheet::backdrop { background: rgb(12 30 22 / 44%); }
+.student-result-sheet.can-drag { height: 88%; border-radius: 26px 26px 0 0; }
+.student-result-sheet.can-drag.full { height: 100%; border-radius: 0; }
+.student-result-sheet.dragging { transition: none; }
+.student-result-sheet.closing { pointer-events: none; }
+.student-result-handle { display: none; }
+.student-result-sheet.can-drag .student-result-handle {
+  flex: none; display: grid; place-items: center; width: 100%; height: 48px; min-height: 48px;
+  margin: 0; padding: 0; border: 0; border-radius: 0; background: transparent;
+  cursor: grab; touch-action: none; user-select: none;
+}
+.student-result-handle span { width: 42px; height: 5px; border-radius: 4px; background: #bacac0; pointer-events: none; }
+.student-result-sheet.can-drag .student-result-header { padding-top: 0; }
+.student-result-sheet.can-drag.full .student-result-handle { padding-top: env(safe-area-inset-top,0px); }
 @keyframes student-sheet-enter { from { opacity: 0; } to { opacity: 1; } }
 .student-result-surface { height: 100%; min-height: 0; display: flex; flex-direction: column; background: #f4f7f5; }
 .student-result-header { display: flex; align-items: center; gap: 9px; flex: none; padding: max(12px,env(safe-area-inset-top,0px)) 16px 12px; border-bottom: 1px solid #e1e8e3; }
@@ -15,6 +28,6 @@
 .student-result-body .result-screen .result-ring { flex-shrink: 0; }
 .student-result-body .analysis-block img { max-width: 100%; height: auto; }
 @media (max-width: 360px) { .student-result-body { padding-inline: 12px; } .student-result-body .result-card { gap: 10px; padding: 12px; } }
-@media (prefers-reduced-motion: reduce) { .student-result-sheet[open] { animation: none; } }
+@media (prefers-reduced-motion: reduce) { .student-result-sheet[open] { animation: none; transition: none; } }
 
 .analysis-unlock-note { margin: 4px 0; padding: 12px 14px; border-radius: 12px; background: #e5eee8; color: #25563c; font-size: .9rem; line-height: 1.45; }
