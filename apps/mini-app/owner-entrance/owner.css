@@ -228,3 +228,26 @@ html,body{margin:0;background:var(--window)}
 /* Majburiy kanallar: o'quvchi ko'radigan ekranning kichik ko'rinishi */
 .oc .stuview{display:grid;gap:8px;justify-items:center;text-align:center;max-width:280px;margin:0 auto;padding:16px;border:1px solid var(--card-line);border-radius:18px;background:var(--card)}
 .oc .stuview .pill{width:100%;border-radius:999px;padding:7px 12px;background:var(--accent);color:var(--accent-ink);font-size:13px;font-weight:500;overflow-wrap:anywhere}
+
+/* Group detail: the profile and the action buttons are separate siblings. */
+.oc .group-public-controls{display:grid;justify-items:end;gap:6px}
+.oc .group-switch{border-radius:999px;min-width:106px;background:var(--sel);font-weight:600}
+.oc .group-switch[aria-checked=true]{background:var(--good-soft);color:var(--good)}
+.oc .group-tabs{display:flex;gap:6px;flex-wrap:wrap;border-bottom:1px solid var(--card-line);padding-bottom:6px}
+.oc .group-tab[aria-selected=true]{background:var(--accent-soft);color:var(--accent);font-weight:700}
+.oc .group-panel{display:grid;gap:12px;min-width:0}
+.oc .group-detail-row{display:grid;grid-template-columns:minmax(0,1fr) auto auto;gap:8px;padding:10px 14px;align-items:center}
+.oc .group-detail-row.supervisor-row{background:color-mix(in srgb,var(--good-soft) 45%,transparent)}
+.oc .group-profile{justify-content:flex-start;text-align:left;white-space:normal;overflow-wrap:anywhere;min-width:0;font-weight:600}
+.oc .group-row-meta{font-size:12.5px;color:var(--muted)}
+.oc .group-row-actions,.oc .group-footer,.oc .group-misc{display:flex;gap:6px;align-items:center;justify-content:flex-end;flex-wrap:wrap}
+.oc .group-misc:empty{display:none}
+.oc .sheet.compact{width:min(440px,100%)}
+.oc .group-description textarea{width:100%;min-height:110px;resize:vertical;padding:9px;background:var(--card);color:var(--ink);border:1px solid var(--card-line);border-radius:8px;font:inherit}
+@media(max-width:760px){
+  .oc .group-detail-row{grid-template-columns:minmax(0,1fr) auto}
+  .oc .group-row-actions{grid-column:1/-1}
+  .oc .group-row-meta{text-align:right;overflow-wrap:anywhere}
+  .oc .group-tabs{gap:4px}
+  .oc .group-tab{flex:1 1 auto}
+}

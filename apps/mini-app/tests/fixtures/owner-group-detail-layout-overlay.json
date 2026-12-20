@@ -1,0 +1,24 @@
+{
+ "format_version": 1,
+ "base_commit": "c8441f90d5d1e22cbac1d193362fa86de713fdc8",
+ "files": [
+  {
+   "path": "apps/mini-app/owner-entrance/owner-workspace.mjs",
+   "previous_sha256": "9719a66c580d0565b368a8142cf9c3624dc7aa5b4a63c531d72a6d6bb9a5f2b4",
+   "bytes": 97379,
+   "sha256": "b782b63d791b20df87a020a8720643aa0cabdfeb12d383d591ab158026e57b07"
+  },
+  {
+   "path": "apps/mini-app/owner-entrance/owner.css",
+   "previous_sha256": "86ea030278f6e3ef9aa1c5752c7bd78b4194ac27d9f27dd99a4da5143bb62897",
+   "bytes": 23012,
+   "sha256": "46721f29e1ca9c75595ba05b0906d659bdfb1e2c5096769d08d98544ea78acb2"
+  },
+  {
+   "path": "tests/teacher-staging-pilot/owner-browser.test.mjs",
+   "previous_sha256": "286a0e5ab84bf7a3e5cd94c026bc5d6d2e8db5df1f32a045fed81ff7209049b8",
+   "bytes": 60760,
+   "sha256": "141b6dcc4399b88408a165115dda80e301cc6d32e18990262a72f1de05a42dd3"
+  }
+ ]
+}

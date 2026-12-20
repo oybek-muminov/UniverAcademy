@@ -481,7 +481,7 @@ test('the Owner stops a student’s access, releases a teacher and removes the t
   await openPage(s, '#oquvchi-' + p.free.id, /Kirishni to‘xtatish/);
   press(s, 'Kirishni to‘xtatish'); assert.equal(sent.length, 0); inSheet(s, 'Tasdiqlash');
   await s.until(() => sent.length === 1);
-  go(s, '#guruh-' + p.group.id); await s.until(() => buttons(s).some(b => b.textContent === 'Ustozni bo‘shatish')); await settle();
+  await openPage(s,'#guruh-'+p.group.id,/Ochiq testlar/); s.host.querySelector('[data-group-tab=teachers]').click();
   press(s, 'Ustozni bo‘shatish'); inSheet(s, 'Tasdiqlash');
   await s.until(() => sent.length === 2);
   go(s, '#ustoz-' + p.teacher.id); await s.until(() => buttons(s).some(b => b.textContent === 'Ustozlikdan olish')); await settle();
@@ -495,7 +495,7 @@ test('the Owner stops a student’s access, releases a teacher and removes the t
 test('a group without a teacher offers neither students nor tests', async t => {
   const p = pilot(); p.group.teacherIds = []; p.open.closesAt = now - 1000;
   const s = setup(t, { answer: server({ data: p.snapshot }) });
-  await openPage(s, '#guruh-' + p.group.id, /Guruh ustozsiz/);
+  await openPage(s, '#guruh-' + p.group.id, /Ochiq testlar/); s.host.querySelector('[data-group-tab=teachers]').click(); assert.match(s.host.textContent,/Guruh ustozsiz/);
   for (const name of ['O‘quvchi qo‘shish', 'Test berish', 'Ustozni bo‘shatish']) assert(!buttons(s).some(b => b.textContent === name));
 });
 test('a teacher without groups can move to another listed subject after a confirmation', async t => {
@@ -528,7 +528,7 @@ test('giving a test lists every published test of the group’s subject, from an
   const maths = { ...p.test, id: id(), title: 'Matematika testi', subjectId: 'math' };
   p.snapshot.teachers.push(otherAuthor); p.snapshot.tests.push(theirs, maths); p.open.closesAt = now - 1000;
   const s = setup(t, { answer: server({ data: p.snapshot, commands: { assignTest: body => { sent.push(body); return { id: id() }; } } }) });
-  await openPage(s, '#guruh-' + p.group.id, /Test berish/);
+  await openPage(s, '#guruh-' + p.group.id, /Ochiq testlar/); s.host.querySelector('[data-group-tab=tests]').click();
   press(s, 'Test berish');
   await s.until(() => s.host.querySelector('.sheet'));
   const sheet = s.host.querySelector('.sheet').textContent;
@@ -553,7 +553,7 @@ test('both assignment pickers exclude every previously assigned demo, including 
   p.snapshot.tests.push(cancelled, version, mixed);
   p.snapshot.assignments.push({ ...p.open, id:id(), testId:cancelled.id, demoId:cancelled.demoId, cancelled:true });
   const s = setup(t, {answer:server({data:p.snapshot,commands:{assignTest:body=>{sent.push(body);return {id:id()};}}})});
-  await openPage(s,'#guruh-'+p.group.id,/Test berish/);
+  await openPage(s,'#guruh-'+p.group.id,/Ochiq testlar/); s.host.querySelector('[data-group-tab=tests]').click();
   press(s,'Test berish');
   const sheet = ()=>s.host.querySelector('.sheet');
   const list = ()=>sheet().textContent;
@@ -574,7 +574,7 @@ test('assignment errors explain duplicate, mixed schema and temporary contention
   const s=setup(t,{answer:server({data:p.snapshot,commands:{assignTest:body=>{
     const code=codes[seen.length];seen.push(body);return {__status:code==='MATCHING_SCHEMA_UNAVAILABLE'?503:409,error:{code}};
   }}})});
-  await openPage(s,'#guruh-'+p.group.id,/Test berish/);
+  await openPage(s,'#guruh-'+p.group.id,/Ochiq testlar/); s.host.querySelector('[data-group-tab=tests]').click();
   press(s,'Test berish');s.host.querySelector('.sheet .line button').click();
   for(const expected of [/oldin berilgan/,/Tizim sozlamasini tekshirish kerak/,/hozir band/]){
     inSheet(s,'Tasdiqlash');
@@ -600,9 +600,9 @@ test('a group shows its supervisor; the Owner changes it to another teacher of t
   const maths = { ...p.teacher, id: id(), cabinetId: '0807896718', name: 'Matematik Ustoz', subjects: ['math'] };
   p.snapshot.teachers.push(other, maths); p.snapshot.supervisorCommand = true;
   const s = setup(t, { answer: server({ data: p.snapshot, commands: { setGroupSupervisor: body => { sent.push(body); return { id: body.teacherId, groupId: body.groupId }; } } }) });
-  await openPage(s, '#guruh-' + p.group.id, /Nazoratchini almashtirish/);
+  await openPage(s, '#guruh-' + p.group.id, /Ochiq testlar/); s.host.querySelector('[data-group-tab=teachers]').click();
   // No supervisorId in the snapshot: the teacher who opened the group.
-  assert.match(s.host.textContent, new RegExp('🏅 ' + p.teacher.name)); assert.match(s.host.textContent, /Guruhni ochgan/);
+  assert.match(s.host.textContent,/Madina Yusupova/);assert.match(s.host.textContent,/Nazoratchi/);assert.doesNotMatch(s.host.textContent,/Guruhni ochgan/);
   press(s, 'Nazoratchini almashtirish');
   await s.until(() => s.host.querySelector('.sheet'));
   const sheet = s.host.querySelector('.sheet').textContent;
@@ -618,8 +618,8 @@ test('a named supervisor shows on the group and the teacher; without the list in
   const other = { ...p.teacher, id: id(), cabinetId: '0807896717', name: 'Nodir Karimov' };
   p.snapshot.teachers.push(other); p.group.supervisorId = other.id;
   const s = setup(t, { answer: server({ data: p.snapshot }) });
-  await openPage(s, '#guruh-' + p.group.id, /Ega tayinlagan/);
-  assert.match(s.host.textContent, /🏅 Nodir Karimov/);
+  await openPage(s, '#guruh-' + p.group.id, /Ochiq testlar/); s.host.querySelector('[data-group-tab=teachers]').click();
+  assert.match(s.host.textContent,/Nodir Karimov/);assert.match(s.host.textContent,/Nazoratchi/);
   assert(!buttons(s).some(b => b.textContent === 'Nazoratchini almashtirish'));
   go(s, '#ustoz-' + other.id); await s.until(() => new RegExp('🏅 ' + p.group.name).test(s.host.textContent));
 });
@@ -654,9 +654,46 @@ test('group list shows only confirmed supervisor, while subject filter and full 
   const filter=s.host.querySelector('#gr-subj');
   filter.value='math';filter.dispatchEvent(new window.Event('change',{bubbles:true}));
   assert(row(p.group.name));assert(!row(legacy.name));
-  row(p.group.name).click();await s.until(()=>s.host.querySelector('.oc-main[data-kind=guruh]'));
+  row(p.group.name).click();await s.until(()=>s.host.querySelector('.oc-main[data-kind=guruh]')); s.host.querySelector('[data-group-tab=teachers]').click();
   assert.match(s.host.textContent,/Madina Yusupova/);assert.match(s.host.textContent,/Nodir Karimov/);
   assert.match(s.host.textContent,/Fizika/);assert.match(s.host.textContent,/Matematika/);
+});
+
+test('group tabs retain selection; profile and row actions are siblings; guarded removals and completed ordering',async t=>{
+  const p=pilot(),sent=[];
+  const maths={...p.teacher,id:id(),name:'Math teacher',cabinetId:'0807896718',subjects:['math']};
+  p.snapshot.teachers.push(maths);
+  p.snapshot.groupTeachers=true;p.snapshot.supervisorCommand=true;
+  p.group.supervisorId=maths.id;p.group.teacherIds=[p.teacher.id,maths.id];
+  p.group.teachers=[{teacherId:p.teacher.id,subjectId:'physics',name:p.teacher.name,active:true,supervisor:false},
+    {teacherId:maths.id,subjectId:'math',name:maths.name,active:true,supervisor:true}];
+  p.open.closedEarlyAt=now-10;
+  const future={...p.test,id:id(),title:'Scheduled test',subjectId:'physics'};
+  const ended={...p.test,id:id(),title:'Expired test'};
+  p.snapshot.tests.push(future,ended);p.snapshot.assignments.push({...p.open,id:id(),testId:future.id,closedEarlyAt:undefined,opensAt:now+1000,closesAt:now+10000},
+    {...p.open,id:id(),testId:ended.id,closedEarlyAt:undefined,opensAt:now-10000,closesAt:now-1000});
+  const s=setup(t,{answer:server({data:p.snapshot,commands:{setGroupSupervisor:body=>{sent.push(body);p.group.supervisorId=body.teacherId;return {id:body.teacherId,groupId:body.groupId};}}})});
+  await openPage(s,'#guruh-'+p.group.id,/Ochiq testlar/);
+  const tab=k=>s.host.querySelector('[data-group-tab="'+k+'"]');
+  assert.equal(tab('students').getAttribute('aria-selected'),'true');
+  assert(!s.host.querySelector('.ownbox'));
+  const remove=buttons(s).find(b=>b.textContent==='Guruhdan chiqarish');assert(remove.disabled);remove.click();assert(!s.host.querySelector('.sheet'));
+  tab('teachers').click();
+  assert.equal(s.host.querySelector('.supervisor-row button.group-profile').textContent,maths.name);
+  assert.equal(s.host.querySelector('.group-detail-row button.group-profile').textContent,maths.name);
+  assert(!s.host.querySelector('button button'));
+  const rows=[...s.host.querySelectorAll('.group-detail-row')],teacherRow=rows.find(r=>r.textContent.includes(p.teacher.name));
+  const release=row=>[...row.querySelectorAll('button')].find(b=>b.textContent==='Bo\u2018shatish');
+  assert(release(teacherRow).disabled);assert(!release(rows[0]).disabled);
+  const add=buttons(s).find(b=>b.textContent==='Ustoz qo\u2018shish');assert(add.disabled);assert.equal(add.title,'Ustozlar yetarli');
+  teacherRow.querySelector('.group-row-actions button').click();
+  assert.equal(s.host.querySelector('.oc-main').dataset.kind,'guruh');
+  inSheet(s,'Tasdiqlash');await s.until(()=>sent.length===1&&tab('teachers')?.getAttribute('aria-selected')==='true'&&!s.host.querySelector('.sheet'));
+  assert.equal(s.host.querySelector('.supervisor-row button.group-profile').textContent,p.teacher.name);
+  tab('tests').click();
+  assert.match(s.host.querySelector('.group-panel .rows li:first-child').textContent,/Scheduled test/);
+  press(s,'Yangilash');await s.until(()=>tab('tests')?.getAttribute('aria-selected')==='true');
+  assert.equal(location.hash,'#guruh-'+p.group.id);
 });
 test('Settings: the default test minutes and the channel switch change after a confirmation', async t => {
   const p = pilot(), sent = [];
@@ -749,7 +786,7 @@ test('owner can explicitly open and close an existing active group; old and pend
     {...p.group,id:id(),name:'Eski sinf',selfJoinOpen:undefined},
     {...p.group,id:id(),name:'Arxiv sinf',status:'archived',selfJoinOpen:true});
   const s=setup(t,{answer:server({data:p.snapshot,commands:{setGroupJoinOpen:body=>{
-    sent.push(body);p.group.selfJoinOpen=body.open;p.group.selfJoinDescription=body.description;return {id:body.groupId,open:body.open,description:body.description};
+    sent.push(body);p.group.selfJoinOpen=body.open;if(body.description!==undefined)p.group.selfJoinDescription=body.description;return {id:body.groupId,open:body.open,description:p.group.selfJoinDescription};
   }}})});
   await openPage(s,'#guruhlar',/Ochiq sinf/);
   const groupRow=name=>[...s.host.querySelectorAll('.grow-row')].find(r=>r.textContent.includes(name));
@@ -758,33 +795,45 @@ test('owner can explicitly open and close an existing active group; old and pend
   assert.equal(marker(groupRow('Ochiq sinf')).textContent,'\u{1F310} Ochiq');
   for(const name of ['Eski sinf','Arxiv sinf',p.pending.name])assert(!marker(groupRow(name)));
   assert.match(groupRow(p.group.name).textContent,/Ochiq test:/);
-  await openPage(s,'#guruh-'+p.group.id,/Ommaviy kirishni ochish/);
-  assert.equal(marker(s.host).dataset.groupVisibility,'closed');
-  const desc=()=>s.host.querySelector('textarea[aria-label="Guruh kimlar uchun?"]');
+  await openPage(s,'#guruh-'+p.group.id,/Yopiq/);
+  const toggle=()=>s.host.querySelector('[role=switch]');
+  assert.equal(toggle().getAttribute('aria-checked'),'false');
+  assert(!s.host.querySelector('textarea'));
+  press(s,'Tavsif');
+  const desc=()=>s.host.querySelector('.sheet textarea');
   assert.equal(desc().value,'Boshlangich');assert.equal(desc().maxLength,500);
-  desc().value='7-sinf';
-  press(s,'Tavsifni saqlash');await s.until(()=>s.host.querySelector('.sheet'));press(s,'Tasdiqlash');
-  await s.until(()=>sent.length===1&&desc()?.value==='7-sinf'&&!s.host.querySelector('.sheet'));
+  desc().value='Tashlab ketilgan';inSheet(s,'Bekor qilish');assert.equal(sent.length,0);
+  press(s,'Tavsif');assert.equal(desc().value,'Boshlangich');desc().value='7-sinf';
+  inSheet(s,'Saqlash');
+  await s.until(()=>sent.length===1&&toggle()&&!s.host.querySelector('.sheet'));
   assert.deepEqual(sent,[{groupId:p.group.id,open:false,description:'7-sinf'}]);
-  desc().value='8-sinf';
-  press(s,'Ommaviy kirishni ochish');await s.until(()=>s.host.querySelector('.sheet'));
-  assert.equal(sent.length,1);press(s,'Tasdiqlash');
-  await s.until(()=>buttons(s).some(b=>b.textContent==='Ommaviy kirishni yopish'));
-  assert.equal(marker(s.host).dataset.groupVisibility,'open');
-  assert.deepEqual(sent,[{groupId:p.group.id,open:false,description:'7-sinf'},{groupId:p.group.id,open:true,description:'8-sinf'}]);
-  press(s,'Ommaviy kirishni yopish');await s.until(()=>s.host.querySelector('.sheet'));press(s,'Tasdiqlash');
-  await s.until(()=>buttons(s).some(b=>b.textContent==='Ommaviy kirishni ochish'));
-  assert.deepEqual(sent,[{groupId:p.group.id,open:false,description:'7-sinf'},{groupId:p.group.id,open:true,description:'8-sinf'},{groupId:p.group.id,open:false,description:'8-sinf'}]);
+  toggle().click();await s.until(()=>s.host.querySelector('.sheet'));assert.equal(sent.length,1);inSheet(s,'Tasdiqlash');
+  await s.until(()=>toggle()?.getAttribute('aria-checked')==='true');
+  assert.deepEqual(sent,[{groupId:p.group.id,open:false,description:'7-sinf'},{groupId:p.group.id,open:true}]);
+  press(s,'Tavsif');assert.equal(desc().value,'7-sinf');inSheet(s,'Bekor qilish');
+  toggle().click();inSheet(s,'Tasdiqlash');await s.until(()=>toggle()?.getAttribute('aria-checked')==='false');
+  assert.deepEqual(sent,[{groupId:p.group.id,open:false,description:'7-sinf'},{groupId:p.group.id,open:true},{groupId:p.group.id,open:false}]);
   await openPage(s,'#guruh-'+p.pending.id,/Olimpiada/);
-  assert(!buttons(s).some(b=>b.textContent.includes('Ommaviy kirishni')));assert(!marker(s.host));
+  assert(!toggle());
 });
 
+
+test('description save refuses stale openness before issuing a command',async t=>{
+  const p=pilot(),sent=[];p.group.selfJoinOpen=false;p.group.selfJoinDescription='Eski tavsif';
+  const s=setup(t,{answer:server({data:p.snapshot,commands:{setGroupJoinOpen:body=>{sent.push(body);return {id:p.group.id,open:body.open,description:body.description};}}})});
+  await openPage(s,'#guruh-'+p.group.id,/Yopiq/);
+  press(s,'Tavsif');s.host.querySelector('.sheet textarea').value='Yangi tavsif';
+  p.group.selfJoinOpen=true;
+  inSheet(s,'Saqlash');await s.until(()=>s.host.querySelector('.sheet [role=status]')?.textContent.includes('o\u2018zgargan'));
+  assert.equal(sent.length,0);assert.equal(s.host.querySelector('.sheet textarea').value,'Yangi tavsif');
+  inSheet(s,'Bekor qilish');assert(!s.host.querySelector('.sheet'));
+});
 test('the Owner treats a durable early closure as ended while preserving the scheduled deadline and result',async t=>{
   const p=pilot();
   const original=p.open.closesAt;
   p.open.closedEarlyAt=now-1000;
   const s=setup(t,{answer:server({data:p.snapshot})});
-  await openPage(s,'#guruh-'+p.group.id,/Muddatidan oldin yakunlangan/);
+  await openPage(s,'#guruh-'+p.group.id,/Ochiq testlar/); assert(buttons(s).find(b=>b.textContent==='Guruhdan chiqarish').disabled); s.host.querySelector('[data-group-tab=tests]').click();
   assert.match(s.host.textContent,/Muddatidan oldin yakunlangan/);
   assert.doesNotMatch(s.host.textContent,/Guruhda ochiq test bor/);
   assert.match(s.host.textContent,/1 topshirgan/);
