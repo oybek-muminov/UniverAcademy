@@ -33,6 +33,8 @@ async function check(){
   const first=await until(dialog,'result dialog');
   await until(()=>first.querySelector('[aria-label="Savollar natijasi"]'),'review grid');
   assert(num('reviewAttempt')===1&&num('attemptAnalysis')===0,'result fetch only');
+  assert(!first.querySelector('.student-result-header strong')&&!btn('Kabinetga qaytish',first),'redundant result controls');
+  assert(first.querySelector('h2')?.textContent==='Sinov testi','test title retained');
   assert(document.querySelector('.group-tests .test-card'),'underlying list removed');
   await until(()=>first.getAnimations().length===0,'sheet enter animation finished');
   const bounds=first.getBoundingClientRect(),handle=first.querySelector<HTMLElement>('.student-result-handle')!;
@@ -51,6 +53,8 @@ async function check(){
   const second=await until(dialog,'analysis dialog');
   await until(()=>second.querySelector('[aria-label="Savollar tahlili"]'),'analysis grid');
   assert(num('attemptAnalysis')===1&&num('reviewAttempt')===1,'direct analysis fetched review too');
+  assert(!second.querySelector('.student-result-header strong')&&!second.querySelector('.result-kicker'),'redundant analysis titles');
+  assert(second.querySelector('h2')?.textContent==='Sinov testi','analysis test title retained');
   second.querySelector<HTMLButtonElement>('.review-cell')!.click();
   await until(()=>second.querySelector('.analysis-detail'),'detail visible within dialog');
   assert(document.querySelectorAll('dialog[open]').length===1,'nested modal');

@@ -68,7 +68,6 @@ export default function StudentResultSheet({title,children,onClose,contentKey}:{
         onPointerCancel={event=>settle(event,true)} onLostPointerCapture={event=>settle(event,true)}
         onClick={event=>{if(event.detail===0)expand();}}><span/></button>
       <header className="student-result-header">
-        <strong>{title}</strong>
         <button type="button" className="student-result-icon" aria-label="Oynani yopish" onClick={()=>close.current()}>×</button>
       </header>
       <div className="student-result-body" ref={body}>{children}</div>

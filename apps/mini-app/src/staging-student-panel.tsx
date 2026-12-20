@@ -482,7 +482,7 @@ export default function StagingStudentPanel({port,person,groupId=null,onAuthLost
   const readStatus=(title:string)=><p role="status">{resultReadError?<><span>{title} yuklanmadi. </span><button type="button" className="secondary" onClick={()=>{setResultReadError(false);setResultReadRetry(n=>n+1);}}>Qayta urinish</button></>:title+" yuklanmoqda..."}</p>;
   if (result && resultView==='analysis' && analysis) { const open = detail === null ? null : analysis.items[detail] ?? null, last = analysis.items.length-1, closeSheet = ()=>setDetail(null);
     resultContent = <section className="review-analysis">
-    <div><p className="result-kicker">Tahlil</p><h2>{result.title || 'Tahlil'}</h2></div>
+    <h2>{result.title || 'Test'}</h2>
     {!open && <><div className="review-card"><div className="review-grid" role="group" aria-label="Savollar tahlili">
       {analysis.items.map((item,index) => { const cell = reviewCell(item.result);
         return <button type="button" key={item.label} className={'review-cell tap '+cell.className+(index===detail?' sel':'')} aria-label={item.label+'-savol, '+cell.word} onClick={()=>setDetail(index)}><b>{item.label}</b><CellIcon kind={cell.className}/></button>; })}</div></div>
@@ -503,7 +503,7 @@ export default function StagingStudentPanel({port,person,groupId=null,onAuthLost
       <div className="sheet-nav"><button type="button" className="circle" aria-label="Oldingi savol" disabled={detail === 0} onClick={()=>setDetail(stepIndex(detail!,-1,analysis.items.length))}>‹</button>
         <button type="button" className="primary wide" onClick={()=>detail === last ? closeSheet() : setDetail(stepIndex(detail!,1,analysis.items.length))}>{detail === last ? 'Yopish' : 'Keyingi savol ›'}</button></div>
     </div>}</section>; }
-  else if(result && resultView==='analysis'){resultContent=<section className="review-analysis"><h2>{result.title || 'Tahlil'}</h2>{readStatus('Tahlil')}</section>;}
+  else if(result && resultView==='analysis'){resultContent=<section className="review-analysis"><h2>{result.title || 'Test'}</h2>{readStatus('Tahlil')}</section>;}
   else if (result) {
     const percent = Math.max(0, Math.min(100, Number(result.percentage) || 0)), shown = Math.round(percent), level = resultLevel(shown);
     const count = (kind:string) => review?.items.filter(item => reviewCell(item.result).className === kind).length ?? 0;
@@ -524,7 +524,7 @@ export default function StagingStudentPanel({port,person,groupId=null,onAuthLost
           return <span role="listitem" key={item.label} className={'review-cell '+cell.className} aria-label={item.label+'-savol, '+cell.word}><b>{item.label}</b><CellIcon kind={cell.className}/></span>; })}</div>
         <p className="review-legend"><span><i className="correct"/>to‘g‘ri</span><span><i className="wrong"/>xato</span><span><i className="blank"/>javobsiz</span></p></div></>}
       {review?.analysisAvailable!==true && result.analysisAvailable!==true && !dashboard?.results.some(r=>r.attemptId===result.attemptId&&r.analysisAvailable===true) && !(Number.isSafeInteger(resultClosesAt)&&Number.isSafeInteger(dashboard?.serverNow)&&dashboard!.serverNow!>=resultClosesAt!) && <p className="analysis-unlock-note">{analysisUnlockLabel(resultClosesAt)}</p>}
-      <button className="primary" disabled={busy} onClick={closeResult}>Kabinetga qaytish</button></section>;
+      </section>;
   }
   const resultModal=resultAuthorized&&result&&resultContent?<StudentResultSheet title={resultView==='result'?'Natija':'Tahlil'} onClose={closeResult} contentKey={resultView+'/'+String(detail)}>{resultContent}</StudentResultSheet>:null;
   const grouped = dashboard?.group?.status === 'active';

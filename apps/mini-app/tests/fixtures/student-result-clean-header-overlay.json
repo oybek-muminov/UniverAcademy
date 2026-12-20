@@ -1,0 +1,42 @@
+{
+ "format_version": 1,
+ "base_commit": "53b70ca16ddf808a81008dd5890dc8454a59fc74",
+ "files": [
+  {
+   "path": "apps/mini-app/src/student-result-sheet.tsx",
+   "previous_sha256": "06b8f2126d95749e0efc0aaca0e4bf0482cd02ece2d5b528e4bfade7c0f62eaf",
+   "bytes": 5007,
+   "sha256": "47dc479d4085512a365b2b68ac5024b2f51f5cd85ed16c3f4218531b5f6491c6"
+  },
+  {
+   "path": "apps/mini-app/src/student-result-sheet.css",
+   "previous_sha256": "9c1c37de385b0f55deb8243d1a976312bc028ca373dc227666ce9586891a778a",
+   "bytes": 2806,
+   "sha256": "9206402472b0b5d7db10f95cdef0624a585fbf32222182fab82fb61cbf99e4e2"
+  },
+  {
+   "path": "apps/mini-app/src/staging-student-panel.tsx",
+   "previous_sha256": "f24dc2335dbee1d5cb6fc039266b23a8e01b307abccd49ab8f4e26d9734e2849",
+   "bytes": 50918,
+   "sha256": "0c3a7da65e0225646ec1d257d4eb44b26a579ddb15f49f7399c39b1f51e6cf37"
+  },
+  {
+   "path": "apps/mini-app/tests/fixtures/student-result-sheet-browser.tsx",
+   "previous_sha256": "a6348f4cbb4a5ae7efaf8bd3648a5aa9d661d6f14c4f6718655ca6cb69def0de",
+   "bytes": 8122,
+   "sha256": "24a7fce03805526682727e69c4f3f9885372a1ac092e59a2670ee15c72da3178"
+  },
+  {
+   "path": "tests/teacher-staging-pilot/student-browser.test.mjs",
+   "previous_sha256": "787e722a4ce5868503b8b241d538997992e808af44f3f2fde0f8e29182ef83b7",
+   "bytes": 18655,
+   "sha256": "e0747951bd74ed3a45192b980ce272f0a4bf435350470de0871fef61f46dd82b"
+  },
+  {
+   "path": "tests/teacher-local-pilot/browser.py",
+   "previous_sha256": "ecc9f9f7ccb1c4d8460d0cac2f49875074eb889e599a205d9f21c6dcee5a5494",
+   "bytes": 10123,
+   "sha256": "cec747d1dc688031e18b6eac9c4a4995072f8142edfa3b589afd3a923d07f00b"
+  }
+ ]
+}

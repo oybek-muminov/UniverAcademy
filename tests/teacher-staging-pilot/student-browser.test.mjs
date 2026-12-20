@@ -93,7 +93,9 @@ test('normal ready StudentApp accepts a scoped invitation and saves and submits 
   await until(()=>document.body.textContent.includes('100%'));
   assert.equal(submitKeys.length,5);assert.equal(new Set(submitKeys).size,1);
   assert(!document.body.textContent.includes('Sinov hisobiga'));
-  await click('Kabinetga qaytish');
+  assert(!button('Kabinetga qaytish'));
+  (await until(()=>document.querySelector('dialog[open] [aria-label="Oynani yopish"]'))).click();
+  await until(()=>!document.querySelector('dialog.student-result-sheet[open]'));
   dashboardReply=()=>Response.json({data:{...data,person_id:'another',group:{...group,name:'Begona guruh'}}});
   await click('Yangilash');await until(()=>document.body.textContent.includes(overlap.title));
   assert(!document.body.textContent.includes('Begona guruh'));
