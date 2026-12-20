@@ -87,6 +87,7 @@ export function cleanSnapshot(raw) {
 
 // One model object for the page: lookups plus derived figures.
 export function buildModel(snap) {
+  const isEarlyClosed = a => Number.isSafeInteger(a?.closedEarlyAt) && a.closedEarlyAt > 0;
   const byId = rows => new Map(rows.map(r => [r.id, r]));
   const T = byId(snap.teachers), G = byId(snap.groups), S = byId(snap.students), X = byId(snap.tests), A = byId(snap.assignments);
   listed = new Map((snap.subjects ?? []).map(s => [s.id, s.title]));
@@ -98,7 +99,7 @@ export function buildModel(snap) {
   const subjects = [...ids].sort((a, b) => order(a) - order(b) || a.localeCompare(b)).map((id, i, all) => ({ id, name: subjectName(id), hue: hueFor(i, all.slice(0, i).map((_, j) => hueFor(j))) }));
   const hue = id => subjects.find(s => s.id === id)?.hue ?? 220;
   const now = snap.serverNow;
-  const isOpen = a => !a.cancelled && a.opensAt !== null && a.closesAt !== null && a.opensAt < a.closesAt && a.closesAt > now;
+  const isOpen = a => !a.cancelled && !isEarlyClosed(a) && a.opensAt !== null && a.closesAt !== null && a.opensAt < a.closesAt && a.closesAt > now;
   const activeGroups = snap.groups.filter(g => g.status === 'active');
   const studentsOf = gid => snap.students.filter(s => s.groupId === gid);
   const assignmentsOf = gid => snap.assignments.filter(a => a.groupId === gid);
@@ -107,7 +108,7 @@ export function buildModel(snap) {
   // Only groups the teacher still holds; a released group is without a teacher.
   const teacherGroups = tid => activeGroups.filter(g => g.teacherIds.includes(tid));
   const teacherTests = tid => snap.tests.filter(t => t.teacherId === tid && !t.archived);
-  return { snap, T, G, S, X, A, subjects, hue, now, isOpen, activeGroups, studentsOf, assignmentsOf, resultsOfTest, resultsOfStudent, teacherGroups, teacherTests };
+  return { snap, T, G, S, X, A, subjects, hue, now, isOpen, isEarlyClosed, activeGroups, studentsOf, assignmentsOf, resultsOfTest, resultsOfStudent, teacherGroups, teacherTests };
 }
 
 export function distribution(percentages) {

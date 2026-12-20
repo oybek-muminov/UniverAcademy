@@ -12,12 +12,14 @@ import {checkRequiredChannel,openAssignmentIn,ownerStaffActions,ownerStaffComman
 import {installed,ownerCreateReady,teachersOf,roleIn,subjectTeacher,supervisorOf,subjectIdsOf,registerCreator} from './group-teachers.mjs';
 import {readOwnerSnapshot} from './owner-cabinet-read.mjs';
 import {readPlatformSettings} from './platform-settings.mjs';
+import {listOpenGroups} from './open-groups.mjs';
+import {earlyCloseInstalled,closeCompletedAssignment} from './assignment-early-close.mjs';
 const hash=s=>createHash('sha256').update(s).digest('hex');
-const actions={teacher:new Set(['dashboard','previewText','availableStudents','createGroup','addMember','removeMember','createInvite','sendInvite','importTest','readDraft','updateDraft','appendMatching','removeMatching','publishMatching','assignMatching','previewTest','publishTest','assignTest','deleteGroup','deleteTest','readMedia','putMedia','requestAccountDeletion','updateName']),
- student:new Set(['dashboard','acceptInvite','startAttempt','saveAnswer','submitAttempt','resumeAttempt','reviewAttempt','attemptAnalysis','readMedia']),admin:new Set(['dashboard','approveGroup']),owner:new Set(['dashboard','ownerGroups','ownerSnapshot','ownerQuestions','ownerTelegram','readMedia','findStudent','assignTeacher','addSubject',
+const actions={teacher:new Set(['dashboard','previewText','availableStudents','createGroup','addMember','removeMember','createInvite','sendInvite','importTest','readDraft','updateDraft','appendMatching','removeMatching','publishMatching','assignMatching','previewTest','publishTest','assignTest','deleteGroup','deleteTest','readMedia','putMedia','requestAccountDeletion','updateName','setGroupJoinOpen']),
+ student:new Set(['dashboard','acceptInvite','openGroups','joinOpenGroup','startAttempt','saveAnswer','submitAttempt','resumeAttempt','reviewAttempt','attemptAnalysis','readMedia']),admin:new Set(['dashboard','approveGroup']),owner:new Set(['dashboard','ownerGroups','ownerSnapshot','ownerQuestions','ownerTelegram','readMedia','findStudent','assignTeacher','addSubject',
   'assignTest','addMember','removeMember','moveMember','deleteGroup','deleteTest','approveGroup',
   'setStudentAccess','releaseTeacher','removeTeacher','changeTeacherSubject','setGroupSupervisor','clearGroupSupervisor',
-  'attachGroupTeacher','detachGroupTeacher','createGroup','setPlatformSetting','checkRequiredChannel','addRequiredChannel','removeRequiredChannel'])};
+  'attachGroupTeacher','detachGroupTeacher','createGroup','setPlatformSetting','checkRequiredChannel','addRequiredChannel','removeRequiredChannel','setGroupJoinOpen'])};
 // Owner commands carried out through the group's or test's own teacher; the receipt and history name the Owner.
 const ownerVia=new Set(['assignTest','addMember','removeMember','moveMember','deleteGroup','deleteTest','approveGroup']);
 // A new test whose file gives no duration takes the Owner's default (platform-settings), else the importer's own 30 minutes.
@@ -171,10 +173,14 @@ async function byCabinet(tx,id){
 // A student who joins later gets access to the group's tests that are still open (same rule as openAssignmentIn).
 // The epoch is the one just written, so the start-attempt checks (rostered + matching epoch) pass; closed tests stay closed.
 async function grantOpenAssignments(tx,personId,groupId){
+  const closureInstalled=await earlyCloseInstalled(tx);
+  const cutoff=closureInstalled?'GREATEST($3::numeric,floor(extract(epoch FROM clock_timestamp())*1000))':'$3';
+  const markerExclusion=closureInstalled?'AND NOT EXISTS(SELECT 1 FROM ua_cabinet.assignment_early_closures c WHERE c.assignment_id=a.id)':'';
   return (await query(tx,`INSERT INTO ua_private.grants(person_id,assignment_id,rostered,grant_epoch)
     SELECT m.person_id,a.id,true,m.epoch FROM ua_private.assignments a JOIN ua_private.memberships m ON m.person_id=$1
     WHERE a.group_id=$2 AND m.active AND m.affinity_group_id=$2 AND NOT COALESCE(a.record->'cancelled'='true'::jsonb,false)
-      AND jsonb_typeof(a.record#>'{admission,closesAt}')='number' AND (a.record#>>'{admission,closesAt}')::numeric>$3
+      AND jsonb_typeof(a.record#>'{admission,closesAt}')='number' AND (a.record#>>'{admission,closesAt}')::numeric>${cutoff}
+      ${markerExclusion}
     ON CONFLICT DO NOTHING RETURNING 1`,[personId,groupId,tx.now])).length;
 }
 async function enroll(tx,g,studentId){
@@ -189,6 +195,16 @@ async function enroll(tx,g,studentId){
   const m=need(rows);
   if(m.active&&m.affinity_group_id===g.id)return groupView(g);
   if(m.active||m.affinity_group_id!==null||m.profile_group!==null)fail('GROUP_MEMBERSHIP_CONFLICT',409);
+  // Group row is already exclusively locked, and the old roster is still intact.
+  if(tx.earlyCloseEnabled===true){
+    const candidates=await query(tx,`SELECT a.id FROM ua_private.assignments a WHERE a.group_id=$1
+      AND NOT COALESCE(a.record->'cancelled'='true'::jsonb,false)
+      AND jsonb_typeof(a.record#>'{admission,opensAt}')='number' AND jsonb_typeof(a.record#>'{admission,closesAt}')='number'
+      AND (a.record#>>'{admission,opensAt}')::numeric<=floor(extract(epoch FROM clock_timestamp())*1000)
+      AND (a.record#>>'{admission,closesAt}')::numeric>floor(extract(epoch FROM clock_timestamp())*1000)
+      AND NOT EXISTS(SELECT 1 FROM ua_cabinet.assignment_early_closures c WHERE c.assignment_id=a.id) ORDER BY a.id`,[g.id]);
+    for(const a of candidates)await closeCompletedAssignment(tx,g.id,a.id);
+  }
   need(await query(tx,'UPDATE ua_private.memberships SET active=true,affinity_group_id=$2,revision=revision+1,epoch=epoch+1 WHERE person_id=$1 AND revision=$3 AND NOT active AND affinity_group_id IS NULL RETURNING person_id',[studentId,g.id,m.revision]));
   await query(tx,"UPDATE ua_private.people SET profile=jsonb_set(profile,'{active_group_id}',to_jsonb($2::text)) WHERE id=$1",[studentId,g.id]);
   await query(tx,'UPDATE ua_private.groups SET revision=revision+1 WHERE id=$1',[g.id]);
@@ -347,6 +363,12 @@ async function media(tx,actor,action,input){
   return {bytes:need(rows).png,contentType:'image/png'};
 }
 async function authorizeResource(tx,actor,action,input,{supervisor=true}={}){
+  if(action==='setGroupJoinOpen'){
+    if(Object.keys(input).sort().join(',')!=='groupId,open'||typeof input.open!=='boolean')fail('VALIDATION_ERROR',422);
+    const g=await group(tx,input.groupId,actor);
+    if(actor.role==='teacher')await requireSupervisor(tx,g,actor);
+    return g;
+  }
   if(['approveGroup','addMember','removeMember','deleteGroup','createInvite','sendInvite','assignTest'].includes(action)){
     const g=await group(tx,input.groupId,actor,{requireActive:!['approveGroup','removeMember','deleteGroup'].includes(action),recoverPending:actor.role==='teacher'});
     // Roster and invitations belong to the group's supervisor; a subject teacher still assigns tests.
@@ -383,6 +405,10 @@ async function effect(tx,actor,action,input,subjectId,g){
       const owner=await actorFor(tx,{role:'teacher',personId:g.teacher_id});
       subjectFor(owner,g.subject_id);
       return groupView(await decorate(tx,need(await activatePending(tx,g.teacher_id,[g.subject_id],actor.personId,g.id)),actor));
+    }
+    case 'setGroupJoinOpen':{
+      if(g.self_join_open!==input.open)await query(tx,'UPDATE ua_cabinet.group_requests SET self_join_open=$2 WHERE id=$1',[g.id,input.open]);
+      return {id:g.id,open:input.open};
     }
     case 'addMember':{
       const student=await byCabinet(tx,input.univeracademy_id);if(!student)fail('NOT_FOUND',404);
@@ -580,6 +606,8 @@ export async function runStagingPilot(tx,identity,action,input={},key,mixedDraft
   if(!input||typeof input!=='object'||Array.isArray(input))fail('VALIDATION_ERROR',422);
   const actor=await actorFor(tx,identity);
   if(!actions[actor.role].has(action))fail('FORBIDDEN',403);
+  if(['openGroups','joinOpenGroup','setGroupJoinOpen'].includes(action)&&tx.openGroupsReady!==true)fail('NOT_FOUND',404);
+  if(action==='openGroups')return listOpenGroups(tx,actor,input);
   if(action==='assignMatching'){
     if(actor.role!=='teacher'||typeof mixedAssignPort!=='function'||assignmentReady!==true)fail('NOT_FOUND',404);
     return mixedAssignPort(tx,actor,input,key);
@@ -643,13 +671,26 @@ export async function runStagingPilot(tx,identity,action,input={},key,mixedDraft
   if(attemptActions.has(action)){
     if(Object.hasOwn(input,'format')){
       if(actor.role!=='student'||typeof mixedAttemptPort!=='function')fail('NOT_FOUND',404);
-      return mixedAttemptPort(tx,actor,action,input,key,studentCapability);
+      return mixedAttemptPort(tx,actor,action,input,key,studentCapability,tx.earlyCloseEnabled===true);
     }
     const {runStagingAttempt}=await import('./teacher-staging-attempts.mjs');
-    return runStagingAttempt(tx,actor,action,input,key);
+    return runStagingAttempt(tx,actor,action,input,key,tx.earlyCloseEnabled===true);
   }
   if(typeof key!=='string'||key.length>128||!key.length)fail('IDEMPOTENCY_KEY_REQUIRED',400);
   if(action==='acceptInvite')return accept(tx,actor,input,key);
+  if(action==='joinOpenGroup'){
+    if(Object.keys(input).join(',')!=='groupId')fail('VALIDATION_ERROR',422);
+    // This row and its canonical group are locked in the existing order; a close/archive cannot race the join.
+    const g=await group(tx,input.groupId,actor);
+    if(g.active_group_id!==g.id)fail('NOT_FOUND',404);
+    if(g.self_join_open!==true){
+      const [m]=await query(tx,`SELECT m.active,m.affinity_group_id,p.profile->>'active_group_id' AS profile_group
+        FROM ua_private.memberships m JOIN ua_private.people_registration p ON p.id=m.person_id WHERE m.person_id=$1`,[actor.personId]);
+      if(!(m?.active&&m.affinity_group_id===g.id&&m.profile_group===g.id))fail('NOT_FOUND',404);
+    }
+    const joined=await enroll(tx,g,actor.personId);
+    return {id:joined.id,name:joined.name,status:joined.status,...(joined.openTestsGranted===undefined?{}:{openTestsGranted:joined.openTestsGranted})};
+  }
   const importSubject=action==='importTest'?subjectFor(actor,input.subjectId):null;
   const receiptKey=actor.personId+'/staging/'+action+'/'+hash(key),payload=hash(canonical(input));
   if(action==='assignTeacher')return assignTeacher(tx,actor,input,receiptKey,payload);

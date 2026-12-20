@@ -3,8 +3,8 @@ import type {ReactNode} from 'react';
 import {MATCHING_FORMAT} from './staging-matching.ts';
 import type {MixedAnswer,MixedAttempt,MixedCommands,MixedQuestion,MixedSaveCommand,WrittenValue} from './staging-matching.ts';
 type OpenAttempt=(PilotAttempt & {format?:undefined})|MixedAttempt;
-import {readStagingInvite} from './staging-student-port.ts';
-import type {AttemptAnalysis, AttemptReview, EntryGroupDashboard, PilotAttempt, PilotCommands, PilotDashboard, PilotResult, QuestionBlock, StagingStudentPort} from './staging-student-port.ts';
+import {isMembershipBusyFailure,readStagingInvite} from './staging-student-port.ts';
+import type {AttemptAnalysis, AttemptReview, EntryGroupDashboard, PilotAttempt, PilotCommands, PilotDashboard, PilotResult, SubmitRetry, OpenGroup, OpenGroupPage, QuestionBlock, StagingStudentPort} from './staging-student-port.ts';
 import {openingLabel,nextScheduleDelay,tashkentTime} from './group-test-schedule.mjs';
 import {isTransient,failureOutcome,remainingSeconds,resyncDelay,clockText,reviewCell,resultLevel,stepIndex} from './staging-panel-policy.mjs';
 import {renderBlocks} from './rich-blocks.mjs';
@@ -105,6 +105,8 @@ export default function StagingStudentPanel({port,person,groupId=null,onAuthLost
   const [pendingWritten,setPendingWritten]=useState<Record<string,WrittenValue[]>>({});
   const [invite,setInvite] = useState(() => readStagingInvite()), [notice,setNotice] = useState(''), [busy,setBusy] = useState(false);
   const [previouslyGrouped,setPreviouslyGrouped] = useState(false);
+  const [openGroups,setOpenGroups]=useState<OpenGroupPage|null>(null);
+  const [joinIntent,setJoinIntent]=useState<OpenGroup|null>(null);
   // Until the first group answer arrives, "no tests" would be a false statement.
   const [firstLoad,setFirstLoad] = useState(true);
   const [confirm,setConfirm] = useState(false), [needsRead,setNeedsRead] = useState(false);
@@ -112,25 +114,27 @@ export default function StagingStudentPanel({port,person,groupId=null,onAuthLost
   const [clock,setClock] = useState<{serverNow:number;receivedAt:number}|null>(null), [seconds,setSeconds] = useState<number|null>(null);
   const [syncDue,setSyncDue] = useState(false), [reloadDue,setReloadDue] = useState(false), retries = useRef(0);
   const mounted = useRef(false), lock = useRef(false), dashboardReceived = useRef(0);
+  const currentPort=useRef(port);currentPort.current=port;
+  const submitAbort=useRef<AbortController|null>(null);
   const attemptRef = useRef<OpenAttempt|null>(null); attemptRef.current = attempt;
   const saves = useRef<Promise<void>>(Promise.resolve()), saveEpoch = useRef(0), [saving,setSaving] = useState(0), [retrying,setRetrying] = useState(false);
   const bodyRef = useRef<HTMLDivElement>(null);
   const [journal] = useState(() => {
     try { return createOperationJournal(window.sessionStorage); } catch { return createOperationJournal(); }
   });
-  async function command<K extends keyof PilotCommands>(action:K, body:PilotCommands[K][0]) {
+  async function command<K extends keyof PilotCommands>(action:K, body:PilotCommands[K][0], retry?:SubmitRetry) {
     // Only digests of the actor and payload are journalled. Persisted retry keys
     // cannot reveal a student's selected answer or invitation.
     const bytes = await crypto.subtle.digest('SHA-256',new TextEncoder().encode(JSON.stringify([person,action,body])));
     const scope = Array.from(new Uint8Array(bytes),n => n.toString(16).padStart(2,'0')).join('');
-    const value = await port.command(action,body,journal.key(scope));
+    const value = await port.command(action,body,journal.key(scope),retry);
     journal.clear(scope);
     return value;
   }
-  async function matchingCommand<K extends keyof MixedCommands>(action:K,body:MixedCommands[K][0]) {
+  async function matchingCommand<K extends keyof MixedCommands>(action:K,body:MixedCommands[K][0],retry?:SubmitRetry) {
     const bytes=await crypto.subtle.digest('SHA-256',new TextEncoder().encode(JSON.stringify([person,MATCHING_FORMAT,action,body])));
     const scope=Array.from(new Uint8Array(bytes),n=>n.toString(16).padStart(2,'0')).join('');
-    const value=await port.mixedCommand(action,body,journal.key(scope));
+    const value=await port.mixedCommand(action,body,journal.key(scope),retry);
     journal.clear(scope);
     return value;
   }
@@ -150,6 +154,7 @@ export default function StagingStudentPanel({port,person,groupId=null,onAuthLost
     if (!mounted.current) return;
     dashboardReceived.current = entry?.receivedAt ?? performance.now();
     setPreviouslyGrouped(next.group?.status === 'active');
+    if(next.group!==null||next.openGroupsEnabled!==true){setOpenGroups(null);setJoinIntent(null);}
     setStartIntent(null); setDashboard(next); setAttempt(null); if (!keepResult) setResult(null);
     setNeedsRead(false); setConfirm(false); setSyncDue(false); retries.current = 0;
     return next;
@@ -191,7 +196,7 @@ export default function StagingStudentPanel({port,person,groupId=null,onAuthLost
   useEffect(() => {
     mounted.current = true;
     void run(() => refresh(takeEntryDashboard?.()));
-    return () => { mounted.current = false; };
+    return () => { mounted.current = false; submitAbort.current?.abort(); };
   },[port]);
   // The profile's group changed outside this panel (joined or removed elsewhere): read the group content again.
   // Accepting an invitation here already read it, so the same group causes no second request.
@@ -388,9 +393,25 @@ export default function StagingStudentPanel({port,person,groupId=null,onAuthLost
     const submit = () => void run(async () => {
       const epoch = saveEpoch.current;
       await saves.current;
-      if (epoch !== saveEpoch.current || !attemptRef.current) return;
-      if (attempt.format===MATCHING_FORMAT) { await adopt(await matchingCommand('submitAttempt',{attemptId:attempt.id})); return; }
-      const score = await command('submitAttempt',{attemptId:attempt.id});
+      const live=()=>mounted.current&&currentPort.current===port&&epoch===saveEpoch.current&&attemptRef.current?.id===attempt.id;
+      const beforeDeadline=()=>clock!==null&&clock.serverNow+Math.max(0,performance.now()-clock.receivedAt)<Date.parse(attempt.deadlineAt);
+      if(!live())return;
+      const expire=()=>{setNeedsRead(true);setConfirm(false);setNotice('Vaqt tugadi. Natija tekshirilmoqda.');retries.current=0;setSyncDue(true);};
+      if(!beforeDeadline()){expire();return;}
+      const controller=new AbortController();submitAbort.current=controller;
+      const retry={signal:controller.signal,canRetry:()=>live()&&beforeDeadline()};
+      let score:PilotResult;
+      try {
+        if (attempt.format===MATCHING_FORMAT) { const data=await matchingCommand('submitAttempt',{attemptId:attempt.id},retry);if(live())await adopt(data);return; }
+        score=await command('submitAttempt',{attemptId:attempt.id},retry);
+      } catch(error){
+        if(!live())return;
+        if(!isMembershipBusyFailure(error))throw error;
+        if(!beforeDeadline())expire();
+        else setNotice('Testni yakunlash vaqtincha band. Javoblar saqlangan. Birozdan keyin Yakunlash tugmasini yana bosing.');
+        return;
+      } finally { if(submitAbort.current===controller)submitAbort.current=null; }
+      if(!live())return;
       // The score is on screen as soon as the server confirms; reloading the list afterwards cannot take it away.
       setAttempt(null); setConfirm(false); setNeedsRead(false); setSyncDue(false); setResult({...score,title:attemptTitle,attemptId:attempt.id});
       try { await refresh(undefined,true); }
@@ -484,7 +505,8 @@ export default function StagingStudentPanel({port,person,groupId=null,onAuthLost
   }
   const grouped = dashboard?.group?.status === 'active';
   const invites = !grouped && !invite ? dashboard?.invites ?? [] : [];
-  if (!grouped && !invite && !previouslyGrouped && !invites.length) return <>{notice && feedback}{firstLoad ? testsLoading : ordinaryExams()}</>;
+  const canSelfJoin = dashboard?.group===null && dashboard.openGroupsEnabled===true && !invite;
+  if (!grouped && !invite && !previouslyGrouped && !invites.length && !canSelfJoin) return <>{notice && feedback}{firstLoad ? testsLoading : ordinaryExams()}</>;
   const assignedAttempts = new Set(dashboard?.assignments.map(exam => exam.attemptId));
   const resultByAttempt = new Map<string,PilotResult>();
   for (const row of dashboard?.results ?? []) {
@@ -502,6 +524,32 @@ export default function StagingStudentPanel({port,person,groupId=null,onAuthLost
     const url = new URL(location.href); url.searchParams.delete('invite'); history.replaceState(null,'',url);
     setInvite(null); setNotice('Siz «'+joined.group.name+'» guruhiga qo‘shildingiz.');
   });
+  const loadOpenGroups = (after:string|null=null) => run(async()=>{
+    const page=await port.openGroups(after);
+    if(!mounted.current)return;
+    setJoinIntent(null);
+    setOpenGroups(prior=>after!==null&&prior?{groups:[...prior.groups,...page.groups.filter(group=>!prior.groups.some(g=>g.id===group.id))],nextAfter:page.nextAfter}:page);
+  });
+  const joinOpenGroup=(group:OpenGroup)=>run(async()=>{
+    try {
+      const result=await command('joinOpenGroup',{groupId:group.id});
+      const joined=await refresh();
+      if(!mounted.current)return;
+      if(joined?.group?.id!==result.id||joined.group.status!=='active')throw new StudentFailure('protocol','RESPONSE_INVARIANT_FAILED');
+      await onJoined();
+      if(!mounted.current)return;
+      setOpenGroups(null);setJoinIntent(null);setNotice('Siz '+joined.group.name+' guruhiga qo`shildingiz.');
+    } catch(error){
+      const fault=asFailure(error);
+      if(!['NOT_FOUND','GROUP_ARCHIVED','GROUP_MEMBERSHIP_CONFLICT'].includes(fault.code))throw error;
+      setOpenGroups(null);setJoinIntent(null);
+      const next=await refresh();
+      if(!mounted.current)return;
+      if(next?.group?.status==='active')await onJoined();
+      if(!mounted.current)return;
+      setNotice(next?.group?.status==='active'?'Siz allaqachon guruhga biriktirilgansiz. Kabinet yangilandi.':'Bu guruhga hozir qo`shilib bo`lmaydi. Guruhlar ro`yxatini qayta oching.');
+    }
+  });
   const facts = (exam:PilotDashboard['assignments'][number]) => [exam.subjectName,exam.questionCount && exam.questionCount+' savol',
     exam.durationSeconds && Math.round(exam.durationSeconds/60)+' daqiqa'].filter(Boolean).join(' · ');
   const card = (key:string, title:string, meta:string, badge:ReactNode, body:ReactNode, tone:'new'|'done'|'wait') =>
@@ -515,6 +563,21 @@ export default function StagingStudentPanel({port,person,groupId=null,onAuthLost
     {invites.map(row => <article className="test-card" key={row.token}><h3>{row.groupName}</h3>
       <p>Ustoz {row.teacherName} sizni guruhga taklif qildi. Taklif {tashkentTime(row.expiresAt)} gacha (Toshkent vaqti) amal qiladi.</p>
       <button className="primary" disabled={busy} onClick={()=>void accept(row.token)}>Taklifni qabul qilish</button></article>)}
+    {canSelfJoin && <article className="test-card"><h3>Ochiq guruhlar</h3>
+      {!openGroups && <button className="primary" disabled={busy} onClick={()=>void loadOpenGroups()}>Guruhga qo&#96;shilish</button>}
+      {openGroups && <>
+        <button className="tinted" disabled={busy} onClick={()=>{setOpenGroups(null);setJoinIntent(null);}}>Ro&#96;yxatni yopish</button>
+        {openGroups.groups.length===0 && <p>Hozircha ochiq guruh yo&#96;q.</p>}
+        {openGroups.groups.map(group=><div className="test-card" key={group.id}><h3>{group.name}</h3>
+          <p>{group.subjects.map(s=>s.title).join(', ') || 'Fan belgilanmagan'} | {group.memberCount} a&#96;zo</p>
+          {group.teachers.length>0 && <p>{group.teachers.map(t=>t.name+' ('+(group.subjects.find(s=>s.id===t.subjectId)?.title??t.subjectId)+')').join(', ')}</p>}
+          {joinIntent?.id===group.id?<><p role="status">{group.name} guruhiga qo&#96;shilishni tasdiqlaysizmi?</p>
+            <button className="primary" disabled={busy} onClick={()=>void joinOpenGroup(group)}>Tasdiqlash</button>
+            <button className="tinted" disabled={busy} onClick={()=>setJoinIntent(null)}>Bekor qilish</button></>:<button className="primary" disabled={busy} onClick={()=>setJoinIntent(group)}>Tanlash</button>}
+        </div>)}
+        {openGroups.nextAfter && <button className="tinted" disabled={busy} onClick={()=>void loadOpenGroups(openGroups.nextAfter)}>Yana ko&#96;rsatish</button>}
+      </>}
+    </article>}
     <div className="section-head">{dashboard && grouped && <h2>Guruh testlari</h2>}
       <button className="refresh-button" disabled={busy} onClick={()=>void run(refresh)}>{refreshIcon}Yangilash</button></div>
     {dashboard && grouped && <>

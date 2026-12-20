@@ -312,7 +312,7 @@ export function mountOwnerCabinet(host, options) {
           m.snap.students.length ? (res.rows.length ? h('ul.card.rows', null, res.rows.map(s => h('li', null, h('button.row-open.srow', { type: 'button', onclick: link('oquvchi', s.id) },
             h('span.t', null, h('b', null, studentName(s)), h('span', null, s.cabinetId ? 'ID ' + s.cabinetId : 'ID hali berilmagan')),
             h('span', null, s.groupId && m.G.get(s.groupId) ? h('span.mutednum', null, m.G.get(s.groupId).name) : badge('Guruhsiz', 'warn')),
-            !s.enabled ? badge('To‘xtatilgan', 'warn') : !s.registered ? badge('Ro‘yxat tugamagan', 'mute') : m.snap.live.some(l => l.studentId === s.id) ? badge('Test ishlayapti', 'ok') : badge('Faol', 'good'),
+            !s.enabled ? badge('To‘xtatilgan', 'warn') : !s.registered ? badge('Ro‘yxat tugamagan', 'mute') : m.snap.live.some(l => l.studentId === s.id && !m.isEarlyClosed(m.A.get(l.assignmentId))) ? badge('Test ishlayapti', 'ok') : badge('Faol', 'good'),
             h('span.chev', { 'aria-hidden': 'true' }, '›')))))
             : empty('Filtrga mos o‘quvchi topilmadi', null)) : empty('Hozircha o‘quvchi yo‘q', 'O‘quvchilar Telegram bot orqali ro‘yxatdan o‘tgach shu yerda chiqadi.'),
           pager(res, i => keep('st', 'p', i)))];
@@ -473,7 +473,7 @@ export function mountOwnerCabinet(host, options) {
               : h('p.rule', null, 'Guruhdagi barcha fanlarda ustoz bor.')]) : null),
           section('Testlar', tasks.length ? rowsList(tasks.map(a => {
             const tst = m.X.get(a.testId), rs = m.snap.results.filter(r => r.assignmentId === a.id).map(r => r.percentage), share = goodShare(rs);
-            return [{ onclick: () => tst && go(testPage(tst.id)) }, [h('b', null, tst?.title ?? 'Test'), h('span', null, a.cancelled ? 'Bekor qilingan' : m.isOpen(a) ? day(a.closesAt) + ' gacha ochiq' : day(a.closesAt) + 'da yopilgan')],
+            return [{ onclick: () => tst && go(testPage(tst.id)) }, [h('b', null, tst?.title ?? 'Test'), h('span', null, a.cancelled ? 'Bekor qilingan' : m.isEarlyClosed(a) ? 'Muddatidan oldin yakunlangan' : m.isOpen(a) ? day(a.closesAt) + ' gacha ochiq' : day(a.closesAt) + 'da yopilgan')],
               [tst ? chip(tst.subjectId) : null, rs.length + ' topshirgan', share === null ? null : `${GOOD}%+: ${share}%`, m.isOpen(a) ? badge('Ochiq', 'good') : badge('Yopilgan', 'mute')]];
           })) : empty('Bu guruhga hali test berilmagan.', null)),
           section('O‘quvchilar · ' + students.length, students.length ? rowsList(students.map(s => [{ onclick: () => go(studentPage(s.id)) }, [h('b', null, studentName(s)), h('span', null, s.cabinetId ? 'ID ' + s.cabinetId : '')], []]))
@@ -485,7 +485,7 @@ export function mountOwnerCabinet(host, options) {
     function studentRows(s) {
       const g = s.groupId ? m.G.get(s.groupId) : null, mine = m.resultsOfStudent(s.id);
       const current = (g ? m.assignmentsOf(g.id) : []).map(a => { const r = mine.find(x => x.assignmentId === a.id), tst = m.X.get(a.testId);
-        return { a, tst, r, st: r ? 'done' : m.snap.live.some(l => l.assignmentId === a.id && l.studentId === s.id) ? 'live' : m.isOpen(a) ? 'wait' : 'missed' }; });
+        return { a, tst, r, st: r ? 'done' : !m.isEarlyClosed(a) && m.snap.live.some(l => l.assignmentId === a.id && l.studentId === s.id) ? 'live' : m.isOpen(a) ? 'wait' : 'missed' }; });
       const past = mine.filter(r => !current.some(c => c.a.id === r.assignmentId)).map(r => { const a = m.A.get(r.assignmentId); return { a, tst: a && m.X.get(a.testId), r, st: 'done', old: true }; });
       return [...current, ...past].filter(x => x.tst);
     }
@@ -517,7 +517,7 @@ export function mountOwnerCabinet(host, options) {
         return [h('div.headline', null, h('div', null, h('div.kind', null, 'Fan · ' + studentName(s)), h('h2', null, subjectName(sid)), h('p', null, `${rows.length} ta test berilgan, ${done.length} tasi topshirilgan`))),
           statsCard([['O‘rtacha natija', average(done.map(r => r.r.percentage)) === null ? '—' : average(done.map(r => r.r.percentage)) + '%'], ['Topshirgan', done.length], [`${GOOD}% va undan yuqori`, done.filter(r => r.r.percentage >= GOOD).length]]),
           section('Testlar', rowsList(rows.map(r => [{ onclick: () => pushSheet(studentTest(s, r)) },
-            [h('b', null, r.tst.title), h('span', null, r.st === 'done' ? day(r.r.completedAt) + 'da topshirgan' + (r.old ? ' · oldingi guruhida' : '') : r.st === 'live' ? 'Hozir ishlayapti' : r.st === 'wait' ? day(r.a.closesAt) + ' gacha ochiq' : 'Muddati o‘tgan, topshirmagan')],
+            [h('b', null, r.tst.title), h('span', null, r.st === 'done' ? day(r.r.completedAt) + 'da topshirgan' + (r.old ? ' · oldingi guruhida' : '') : r.st === 'live' ? 'Hozir ishlayapti' : r.st === 'wait' ? day(r.a.closesAt) + ' gacha ochiq' : m.isEarlyClosed(r.a) ? 'Muddatidan oldin yakunlangan' : 'Muddati o‘tgan, topshirmagan')],
             [r.st === 'done' ? h('span.score' + (r.r.percentage >= GOOD ? '.hi' : r.r.percentage < 50 ? '.lo' : ''), null, r.r.percentage + '%') : r.st === 'live' ? badge('Ishlayapti', 'ok') : r.st === 'wait' ? badge('Kutilmoqda', 'mute') : badge('O‘tkazib yuborilgan', 'warn')]])))];
       } };
     }
@@ -545,7 +545,7 @@ export function mountOwnerCabinet(host, options) {
           pcts.length ? section('Natijalar', h('div.card.chart', null, h('div.cap', null, h('span', null, 'Natijalar taqsimoti')), distChart(pcts))) : null,
           section('Qaysi guruhlarga berilgan', tasks.length ? rowsList(tasks.filter(a => m.G.get(a.groupId)).map(a => {
             const rs = m.snap.results.filter(r => r.assignmentId === a.id).map(r => r.percentage), share = goodShare(rs);
-            return [{ onclick: () => go(groupPage(a.groupId)) }, [h('b', null, m.G.get(a.groupId).name), h('span', null, (m.isOpen(a) ? day(a.closesAt) + ' gacha ochiq' : day(a.closesAt) + 'da yopilgan') + ` · ${rs.length} topshirgan`)],
+            return [{ onclick: () => go(groupPage(a.groupId)) }, [h('b', null, m.G.get(a.groupId).name), h('span', null, (a.cancelled ? 'Bekor qilingan' : m.isEarlyClosed(a) ? 'Muddatidan oldin yakunlangan' : m.isOpen(a) ? day(a.closesAt) + ' gacha ochiq' : day(a.closesAt) + 'da yopilgan') + ` · ${rs.length} topshirgan`)],
               [share === null ? null : `${GOOD}%+: ${share}%`, m.isOpen(a) ? badge('Ochiq', 'good') : badge('Yopilgan', 'mute')]];
           })) : empty(t.status === 'published' ? 'Hali hech bir guruhga berilmagan.' : 'Test hali nashr qilinmagan.', null)),
           h('p.note', null, 'O‘quvchilarning har bir savolga bergan javoblari faqat ustoz kabinetida ko‘rinadi.')];
@@ -793,6 +793,10 @@ export function mountOwnerCabinet(host, options) {
       const tests = m.snap.tests.filter(t => subjects.includes(t.subjectId) && t.status === 'published' && !t.archived)
         .map(t => ({ name: t.title, sub: `${subjectName(t.subjectId)} · ${t.questionCount} savol · ${authorName(t)}`, find: t.title + ' ' + authorName(t), t }));
       return ownBox([
+        typeof g.selfJoinOpen==='boolean' ? h('p.rule',null,'Ommaviy kirish: '+(g.selfJoinOpen?'ochiq':'yopiq')) : null,
+        typeof g.selfJoinOpen==='boolean' ? button(g.selfJoinOpen?'Ommaviy kirishni yopish':'Ommaviy kirishni ochish',()=>openSheet(confirmSheet({kind:'guruh',what:'Ommaviy kirish',heading:g.name,
+          rule:g.selfJoinOpen?'Guruhsiz yangi o`quvchilar mustaqil qo`shila olmaydi. Mavjud a`zolar saqlanadi.':'Guruhsiz o`quvchilar taklifsiz mustaqil qo`shila oladi.',
+          run:key=>port.setGroupJoinOpen(g.id,!g.selfJoinOpen,key),done:g.selfJoinOpen?'Ommaviy kirish yopildi.':'Ommaviy kirish ochildi.',hash:here})),'owner') : null,
         !hasTeachers ? h('p.rule', null, 'Guruh ustozsiz: unga o‘quvchi qo‘shilmaydi va test berilmaydi. O‘quvchilarni boshqa guruhga o‘tkazish yoki bo‘sh guruhni o‘chirish mumkin.') : null,
         busy ? h('p.rule', null, 'Guruhda ochiq test bor: test muddati tugaguncha o‘quvchini chiqarish, ko‘chirish va ustozni bo‘shatish mumkin emas.') : null,
         hasTeachers && button('O‘quvchi qo‘shish', () => openSheet(pickSheet({ title: 'O‘quvchi qo‘shish', kind: 'guruh', what: g.name, heading: 'Guruhsiz o‘quvchilar', items: free, none: 'Guruhsiz o‘quvchi yo‘q.',

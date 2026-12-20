@@ -21,7 +21,15 @@ export const ownerQuestionsTest=url=>url.pathname===ownerQuestionsPath?ownerQues
 const ownerTelegramPath='/api/v1/owner/pilot/telegram';
 const ownerTelegram=new RegExp('^\\?personId=('+uuid+')$');
 export const ownerTelegramPerson=url=>url.pathname===ownerTelegramPath?ownerTelegram.exec(url.search)?.[1]??null:null;
+export const studentOpenGroupsPath='/api/v1/student/pilot/open-groups';
+export function studentOpenGroupsQuery(url,method){
+  if(url.pathname!==studentOpenGroupsPath||!['GET','OPTIONS'].includes(method))return null;
+  if(!url.search)return {after:null};
+  const cursor=ownerList.exec(url.search);
+  return cursor?{after:cursor[1]}:null;
+}
 export function cabinetQueryAllowed(url,method){
+  if(url.pathname===studentOpenGroupsPath)return studentOpenGroupsQuery(url,method)!==null;
   if(url.pathname===ownerGroupsPath)return ownerGroupsQuery(url,method)!==null;
   if(url.pathname===ownerQuestionsPath)return ['GET','OPTIONS'].includes(method)&&(method==='OPTIONS'||ownerQuestionsTest(url)!==null);
   if(url.pathname===ownerTelegramPath)return ['GET','OPTIONS'].includes(method)&&(method==='OPTIONS'||ownerTelegramPerson(url)!==null);

@@ -1,5 +1,5 @@
 import { cabinetRole,ownerGroupReadPath } from './cabinet-role.mjs';
-import { availableStudentsGroup,cabinetQueryAllowed,ownerGroupsQuery,ownerQuestionsTest,ownerTelegramPerson } from './teacher-student-directory.mjs';
+import { availableStudentsGroup,cabinetQueryAllowed,ownerGroupsQuery,ownerQuestionsTest,ownerTelegramPerson,studentOpenGroupsQuery,studentOpenGroupsPath } from './teacher-student-directory.mjs';
 import { randomUUID } from 'node:crypto';
 import { createClerkVerifier, requireLiveClerk } from '../supabase/functions/univeracademy-api/clerk-auth.ts';
 import { guardBoundFamily } from '../supabase/functions/univeracademy-api/clerk-http.ts';
@@ -15,12 +15,14 @@ import { createClerkPersonTransactions } from '../supabase/functions/univeracade
 import { imageLimits } from '../packages/test-content/image-policy.mjs';
 import { CommittedAttemptError } from './teacher-staging-attempts.mjs';
 import { runStagingPilot } from './teacher-staging-store.mjs';
+import {openGroupsReady,projectOpenGroups} from './open-groups.mjs';
+import {earlyCloseInstalled} from './assignment-early-close.mjs';
 
 const actions={
-  teacher:new Set(['createGroup','addMember','removeMember','deleteGroup','deleteTest','requestAccountDeletion','updateName','createInvite','sendInvite','importTest','readDraft','updateDraft','appendMatching','removeMatching','publishMatching','assignMatching','previewTest','publishTest','assignTest']),
-  student:new Set(['acceptInvite','startAttempt','resumeAttempt','saveAnswer','submitAttempt','reviewAttempt','attemptAnalysis']),
+  teacher:new Set(['createGroup','addMember','removeMember','deleteGroup','deleteTest','requestAccountDeletion','updateName','createInvite','sendInvite','importTest','readDraft','updateDraft','appendMatching','removeMatching','publishMatching','assignMatching','previewTest','publishTest','assignTest','setGroupJoinOpen']),
+  student:new Set(['acceptInvite','joinOpenGroup','startAttempt','resumeAttempt','saveAnswer','submitAttempt','reviewAttempt','attemptAnalysis']),
   admin:new Set(['approveGroup']),
-  owner:new Set(['findStudent','assignTeacher','addSubject','assignTest','addMember','removeMember','moveMember','deleteGroup','deleteTest','approveGroup','setStudentAccess','releaseTeacher','removeTeacher','changeTeacherSubject','setGroupSupervisor','clearGroupSupervisor','attachGroupTeacher','detachGroupTeacher','createGroup','setPlatformSetting','checkRequiredChannel','addRequiredChannel','removeRequiredChannel']),
+  owner:new Set(['findStudent','assignTeacher','addSubject','assignTest','addMember','removeMember','moveMember','deleteGroup','deleteTest','approveGroup','setStudentAccess','releaseTeacher','removeTeacher','changeTeacherSubject','setGroupSupervisor','clearGroupSupervisor','attachGroupTeacher','detachGroupTeacher','createGroup','setPlatformSetting','checkRequiredChannel','addRequiredChannel','removeRequiredChannel','setGroupJoinOpen']),
 };
 async function bodyBytes(request,max) {
   if (Number(request.headers.get('content-length'))>max) fail('FILE_TOO_LARGE',413);
@@ -126,8 +128,12 @@ export function createCabinetApi(options, normalizeImage) {
       const tail=url.pathname.slice(('/api/v1/'+role+'/pilot/').length);
       const match=/^(dashboard|snapshot|questions|telegram|import-preview|media(?:\/([0-9a-f-]{36}))?|commands\/([A-Za-z]+))$/.exec(tail);
       const groupId=availableStudentsGroup(url.pathname);
+      const publicGroupQuery=studentOpenGroupsQuery(url,req.method);
+      const isOpenGroupRoute=url.pathname===studentOpenGroupsPath||['joinOpenGroup','setGroupJoinOpen'].includes(match?.[3]);
+      const openGroupsEnabled=Object.getOwnPropertyDescriptor(options,'openGroupsEnabled')?.value===true;
+      if(isOpenGroupRoute&&!openGroupsEnabled)fail('NOT_FOUND',404);
       const ownerGroups=ownerGroupsQuery(url,req.method);
-      if((!match&&!groupId&&!ownerGroups)||!cabinetQueryAllowed(url,req.method)||url.hash||url.username||url.password) fail('NOT_FOUND',404);
+      if((!match&&!groupId&&!ownerGroups&&!publicGroupQuery)||!cabinetQueryAllowed(url,req.method)||url.hash||url.username||url.password) fail('NOT_FOUND',404);
       const path=match?.[1],mediaId=match?.[2],command=match?.[3];
       const origin=req.headers.get('origin');
       // Owner and staff never share an origin: the Owner cabinet is reachable only from its own site.
@@ -139,7 +145,7 @@ export function createCabinetApi(options, normalizeImage) {
       if (origin!==null && origin!==publicOrigin) fail('FORBIDDEN',403);
       if (origin) {responseHeaders.set('access-control-allow-origin',origin);responseHeaders.set('vary','Origin');}
       if (req.method==='OPTIONS') {
-        const methods=ownerGroups||path==='questions'||path==='telegram'||(role==='owner'&&mediaId)?['GET']:['GET','POST'];
+        const methods=publicGroupQuery||ownerGroups||path==='questions'||path==='telegram'||(role==='owner'&&mediaId)?['GET']:['GET','POST'];
         if(!origin||!methods.includes(req.headers.get('access-control-request-method'))) fail('FORBIDDEN',403);
         responseHeaders.set('access-control-allow-methods',methods.join(', '));
         responseHeaders.set('access-control-allow-headers','authorization, content-type, idempotency-key, accept');
@@ -151,6 +157,7 @@ export function createCabinetApi(options, normalizeImage) {
       else if (req.method==='GET' && path==='snapshot' && role==='owner') action='ownerSnapshot';
       else if (req.method==='GET' && path==='questions' && role==='owner') {action='ownerQuestions';input={testId:ownerQuestionsTest(url)};}
       else if (req.method==='GET' && path==='telegram' && role==='owner') {action='ownerTelegram';input={personId:ownerTelegramPerson(url)};}
+      else if (req.method==='GET' && publicGroupQuery) {action='openGroups';input=publicGroupQuery;}
       else if (req.method==='GET' && ownerGroups) {action='ownerGroups';input=ownerGroups;}
       else if (req.method==='GET' && groupId) {action='availableStudents';input={groupId,after:url.searchParams.get('after')};}
       else if (req.method==='GET' && mediaId && role!=='admin') {action='readMedia';input={id:mediaId};}
@@ -209,7 +216,13 @@ export function createCabinetApi(options, normalizeImage) {
         // Owner channel commands: the Telegram check.
         tx.checkChannel=Object.getOwnPropertyDescriptor(options,'checkChannel')?.value;
         if(action==='putMedia') input={id:randomUUID(),contentType:'image/png',bytes:await normalizeImage(input.raw,input.type)};
-        const data=await runStagingPilot(tx,actor,action,input,key,mixedDraftPort,mixedPublishPort,mixedAttemptPort,matchingDashboard,mixedAssignPort,assignmentReady,unifiedAuthoring,unifiedStudent?'unified':'legacy');
+        const earlyCloseEnabled=Object.getOwnPropertyDescriptor(options,'earlyCloseEnabled')?.value===true;
+        tx.earlyCloseEnabled=earlyCloseEnabled && await earlyCloseInstalled(tx);
+        const groupFeatureReady=openGroupsEnabled && tx.earlyCloseEnabled && (isOpenGroupRoute||action==='dashboard'||action==='ownerSnapshot') && await openGroupsReady(tx);
+        if(isOpenGroupRoute&&!groupFeatureReady)fail('NOT_FOUND',404);
+        tx.openGroupsReady=groupFeatureReady;
+        let data=await runStagingPilot(tx,actor,action,input,key,mixedDraftPort,mixedPublishPort,mixedAttemptPort,matchingDashboard,mixedAssignPort,assignmentReady,unifiedAuthoring,unifiedStudent?'unified':'legacy');
+        if(groupFeatureReady&&(action==='dashboard'||action==='ownerSnapshot'))data=await projectOpenGroups(tx,actor.role,action,data);
         if(action==='dashboard'&&draftAuthoring&&actor.role==='teacher')return {...data,matchingDraftAuthoringEnabled:true,...(unifiedAuthoring?{unifiedEditorAuthoringEnabled:true}:{})};
         if(action==='dashboard'&&appendScope&&actor.role==='teacher'&&actor.personId===appendScope.teacherId&&
           data.tests?.some(row=>row.id===appendScope.testId&&row.status==='draft'))return {...data,matchingAppendTestId:appendScope.testId};

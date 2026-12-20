@@ -341,6 +341,7 @@ export function mountTeacherWorkspace(root, options) {
     let data;
     try {
       data = await request('commands/' + action, input, key);
+      if(action==='setGroupJoinOpen'&&(data?.id!==input.groupId||data?.open!==input.open))throw Object.assign(Error('Guruh sozlamasi tasdiqlanmadi. Qayta tekshiring.'),{uncertain:true});
       if(action==='publishMatching'&&(data?.format!==matchingFormat||data?.id!==input.testId||data?.status!=='published'||data?.revision!==input.expectedRevision+1||!Number.isInteger(data?.questionCount)||data.questionCount<1||data.questionCount>600))
         throw Object.assign(Error('Nashr tasdiqlanmadi. Shu amalni qayta tekshiring.'),{uncertain:true});
       if(action==='assignMatching'&&!confirmedMatchingAssignment(data,input)){
@@ -385,6 +386,23 @@ export function mountTeacherWorkspace(root, options) {
     el('group-status').dataset.state = group.status;
     el('group-roles').hidden = !roles;
     el('group-roles').textContent = roles;
+    let openControl=el('group-content').querySelector('[data-open-group-control]');
+    if(!openControl){
+      openControl=document.createElement('div'); openControl.dataset.openGroupControl='';
+      openControl.className='actions'; el('group-roles').after(openControl);
+    }
+    openControl.replaceChildren();
+    // Older server responses omit the setting. Only the current supervisor sees a control.
+    openControl.hidden=!(active&&group.iAmSupervisor===true&&typeof group.selfJoinOpen==='boolean');
+    if(!openControl.hidden){
+      const open=group.selfJoinOpen===true;
+      const text=node('p',open?'Ommaviy kirish: ochiq':'Ommaviy kirish: yopiq');
+      text.className='hint';
+      const toggle=node('button',open?'Ommaviy kirishni yopish':'Ommaviy kirishni ochish');
+      toggle.type='button';
+      toggle.onclick=()=>void command('setGroupJoinOpen',{groupId:group.id,open:!open},open?'Ommaviy kirish yopildi.':'Ommaviy kirish ochildi.');
+      openControl.append(text,toggle);
+    }
     const deletable = active && soleSupervisor;
     el('member-form').hidden = !active || !manage;
     el('invite-section').hidden = !active || !manage;
@@ -520,7 +538,7 @@ export function mountTeacherWorkspace(root, options) {
       const group = groupNames.get(assignment.groupId);
       if (!group) return [];
       const window = [assignment.opensAt, assignment.closesAt].filter(Number.isFinite).map(time => tashkent.format(time));
-      return [group + (window.length ? ' (' + window.join(' – ') + ', Toshkent vaqti)' : '')];
+      return [group + (Number.isSafeInteger(assignment.closedEarlyAt)&&assignment.closedEarlyAt>0?' - Muddatidan oldin yakunlangan':'') + (window.length ? ' (' + window.join(' – ') + ', Toshkent vaqti)' : '')];
     });
     let message = names.length ? 'Tayinlangan guruhlar: ' + names.join(', ') : '';
     if (!groups.length) message = 'Testni tayinlash uchun shu fandan faol guruh yarating.';

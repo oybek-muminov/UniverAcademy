@@ -9,6 +9,7 @@ import {checkWrittenPart} from '../packages/test-content/written-question.mjs';
 import {query,readMatchingPublicationForAttempt,uuid} from './teacher-staging-content.mjs';
 import {markOf} from './teacher-attempt-review.mjs';
 import {CommittedAttemptError,stagingOrdinaryScore} from './teacher-staging-attempts.mjs';
+import {isEarlyClosed,lockEarlyCloseSubmit,closeCompletedAssignment} from './assignment-early-close.mjs';
 
 const format='mixed-v1', pointerTag='mixed-publication-pointer-v1';
 const shapes={startAttempt:['assignmentId'],resumeAttempt:['attemptId'],submitAttempt:['attemptId'],
@@ -106,7 +107,7 @@ function view(b,snapshot,validators,now){
     answers:active?b.answers:[]};
 }
 
-export async function runMixedStagingAttempt(tx,actor,action,input,key,capability='legacy'){
+export async function runMixedStagingAttempt(tx,actor,action,input,key,capability='legacy',earlyCloseEnabled=false){
   const written=action==='saveAnswer'&&input&&Object.hasOwn(input,'writtenValues');
   const shape=Object.hasOwn(shapes,action)?(written?shapes[action].map(k=>k==='optionId'?'writtenValues':k):shapes[action]):null;
   if(actor?.role!=='student'||!tx?.personIds?.includes(actor.personId))fail('FORBIDDEN',403);
@@ -117,6 +118,7 @@ export async function runMixedStagingAttempt(tx,actor,action,input,key,capabilit
     save&&(!id(input.questionId)||input.itemId!==null&&!id(input.itemId)||(!written&&input.optionId!==null&&!id(input.optionId))||
     !safe(input.expectedRevision)||input.expectedRevision===Number.MAX_SAFE_INTEGER))fail('VALIDATION_ERROR',422);
   if(written&&capability!=='unified')fail('TEST_CLIENT_UPDATE_REQUIRED',409);
+  const closeGroup=action==='submitAttempt'?await lockEarlyCloseSubmit(tx,person,wanted,earlyCloseEnabled):null;
   const lookup=start?'a.id=$1':'a.id=(SELECT assignment_id FROM ua_private.attempts WHERE id=$1 AND person_id=$2)';
   const a=(await query(tx,`SELECT a.id,a.demo_id,a.group_id,a.version_id,a.record,
     p.profile->'registration_complete' AS registered,p.profile->>'active_group_id' AS profile_group,
@@ -151,6 +153,7 @@ export async function runMixedStagingAttempt(tx,actor,action,input,key,capabilit
   const now=Number((await query(tx,'SELECT floor(extract(epoch FROM clock_timestamp())*1000)::text AS now'))[0]?.now);
   if(!safe(now)||now<tx.now||b&&now<b.startedAt)fail('SERVICE_UNAVAILABLE',503);
   if(start&&!b){
+    if(await isEarlyClosed(tx,a.id))fail('ADMISSION_CLOSED',409);
     if(now<w.opensAt||now>=w.closesAt)fail('ADMISSION_CLOSED',409);
     b={format:'mixed-attempt-v1',id:randomUUID(),personId:person,assignmentId:a.id,groupId:a.group_id,
       generation:1,stateRevision:1,seriesStateRevision:1,startedAt:now,deadlineAt:Math.min(now+snapshot.duration_seconds*1000,w.closesAt),
@@ -190,6 +193,8 @@ export async function runMixedStagingAttempt(tx,actor,action,input,key,capabilit
   }
   if(!read&&!prior)one(await query(tx,`INSERT INTO ua_private.command_receipts(person_id,key,payload,attempt_id)
     VALUES($1,$2,$3,$4) RETURNING key`,[person,receiptKey,JSON.stringify({signature,...(save?{answer:payload}:{})}),b.id]),'key',receiptKey);
+  if(closeGroup===a.group_id&&action==='submitAttempt'&&b.status==='submitted')
+    await closeCompletedAssignment(tx,closeGroup,a.id);
   return payload;
 }
 

@@ -854,6 +854,8 @@ const TELEGRAM_REENTRY_SHA256 = '2149ab0e3bdbdd354ee1eb1c9e78236301ad41094ee0b48
 applySourceTransition('telegram-reentry-overlay.json', TELEGRAM_REENTRY_SHA256, 'bc850ea4a578191dc8c9e3826e10c14207b8ac2e', 'TELEGRAM_REENTRY');
 const TELEGRAM_BOT_CONFIRMATION_SHA256 = '90416cc5130004a54528eb0c0e6e0866c53103b03f9b5623a9cc824fcd124d09';
 applySourceTransition('telegram-bot-confirmation-overlay.json', TELEGRAM_BOT_CONFIRMATION_SHA256, '5520bd223b92d632aba95cf45383f315ea533a46', 'TELEGRAM_BOT_CONFIRMATION');
+const OPEN_GROUPS_EARLY_CLOSE_SHA256 = '344f662d5f704f07a0ab90b60457ecf65f9f3a6a2733a11c3e564343e17e6f81';
+applySourceTransition('open-groups-early-close-overlay.json', OPEN_GROUPS_EARLY_CLOSE_SHA256, 'df7e0f29af4df17bf91bab2713c632eb0be41ec7', 'OPEN_GROUPS_EARLY_CLOSE');
 for (const file of selected.values()) {
   const bytes = readTarget(file.path);
   if (currentRuntimePaths.includes(file.path)) {

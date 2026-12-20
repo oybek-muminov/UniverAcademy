@@ -697,3 +697,52 @@ test('the group lists fold only on a phone and stay open on a computer', async t
   assert(el('members-card').open, 'on a computer the lists cannot be folded');
   dispose();
 });
+
+test('only an active group supervisor with the server feature can change self-join', async t=>{
+  const dom=new JSDOM('<div id="host"></div>',{url:origin+'/',pretendToBeVisual:true});
+  context(dom,t);
+  const mount=await workspace(t),host=document.getElementById('host');
+  const row=(name,extra={})=>({id:crypto.randomUUID(),name,subjectId:'physics',status:'active',members:[],...extra});
+  const supervisor=row('Ochiq qilinadigan',{iAmSupervisor:true,selfJoinOpen:false,teachers:[]});
+  const ordinary=row('Oddiy ustoz',{iAmSupervisor:false,selfJoinOpen:true,teachers:[]});
+  const old=row('Eski server',{iAmSupervisor:true,teachers:[]});
+  const groups=[supervisor,ordinary,old],writes=[];
+  const testId=crypto.randomUUID(),opensAt=Date.UTC(2026,11,20,14),closesAt=opensAt+3600000;
+  const test={id:testId,title:'Sinov',status:'published',subjectId:'physics',duration_seconds:60,questionCount:1};
+  const assignment={id:crypto.randomUUID(),testId,groupId:supervisor.id,opensAt,closesAt,closedEarlyAt:opensAt+1000};
+  const dispose=mount(host,{
+    origin,identity:{current:()=>identityValue,subscribe(){return ()=>{};},async signOut(){}},
+    async getCurrentClerkToken(){return 'signed.1';},
+    async fetch(url,options){
+      const path=new URL(url).pathname;
+      if(path.endsWith('/available-students'))return located(success({students:[],nextCursor:null}),url);
+      if(path.endsWith('/dashboard'))return located(success({role:'teacher',person_id:person,name:'Ustoz',groups,subjects:[{id:'physics',title:'Fizika'}],tests:[test],results:[],assignments:[assignment]}),url);
+      assert(path.endsWith('/commands/setGroupJoinOpen'));assert(options.headers.get('Idempotency-Key'));
+      const input=JSON.parse(options.body);writes.push(input);
+      assert.equal(input.groupId,supervisor.id);supervisor.selfJoinOpen=input.open;
+      return located(success({id:supervisor.id,open:input.open}),url);
+    }
+  });
+  try {
+  const until=async check=>{for(let i=0;i<200;i++){if(check())return;await pause(5);}assert.fail('View did not settle');};
+  await until(()=>host.querySelector('#identity-name')?.textContent==='Ustoz');
+  host.querySelector('nav a[href="#guruhlar"]').click();
+  const select=host.querySelector('#member-group');
+  const choose=group=>{select.value=group.id;select.dispatchEvent(new dom.window.Event('change',{bubbles:true}));};
+  const control=()=>host.querySelector('[data-open-group-control]');
+  choose(ordinary);assert(control().hidden);assert(!control().querySelector('button'));
+  choose(old);assert(control().hidden);assert(!control().querySelector('button'));
+  choose(supervisor);assert(!control().hidden);assert.equal(control().querySelector('button').textContent,'Ommaviy kirishni ochish');
+  control().querySelector('button').click();
+  await until(()=>control()?.querySelector('button')?.textContent==='Ommaviy kirishni yopish');
+  assert.deepEqual(writes,[{groupId:supervisor.id,open:true}]);
+  control().querySelector('button').click();
+  await until(()=>control()?.querySelector('button')?.textContent==='Ommaviy kirishni ochish');
+  assert.deepEqual(writes,[{groupId:supervisor.id,open:true},{groupId:supervisor.id,open:false}]);
+  host.querySelector('nav a[href="#testlar"]').click();
+  host.querySelector('#tab-published').click();
+  await until(()=>host.querySelector('#assignment-info').textContent.includes('Muddatidan oldin yakunlangan'));
+  assert.match(host.querySelector('#assignment-info').textContent,/19:00.*20:00.*Toshkent vaqti/);
+  assert.equal(assignment.closesAt,closesAt);
+  } finally { dispose(); }
+});

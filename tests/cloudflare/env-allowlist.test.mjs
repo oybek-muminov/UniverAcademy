@@ -36,3 +36,5 @@ test('the teacher authoring flags live on 2026-12-09 are allowed',()=>{
 });
 
 test('bot confirmation flag is allowlisted',()=>assert.ok(entryEnvironmentKeys.includes('UA_TELEGRAM_BOT_CONFIRM_ENABLED')));
+
+test('open group and early close flags are allowlisted',()=>{for(const key of ['UA_ASSIGNMENT_EARLY_CLOSE_ENABLED','UA_OPEN_GROUPS_ENABLED'])assert.ok(entryEnvironmentKeys.includes(key),key);});

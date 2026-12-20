@@ -5,6 +5,7 @@ import {candidateHalfUp2,studentPointsHalfUp1} from '../supabase/functions/unive
 import {expireForMembershipGuard} from '../supabase/functions/univeracademy-api/attempts.ts';
 import {query,groupView,archivedFilter} from './teacher-staging-content.mjs';
 import {installed,teachersOf} from './group-teachers.mjs';
+import {earlyCloseInstalled} from './assignment-early-close.mjs';
 
 const profileNameSql="concat_ws(' ',nullif(p.profile->>'first_name',''),nullif(p.profile->>'last_name',''))";
 export function displayName(profile){return [profile.first_name,profile.last_name].filter(Boolean).join(' ');}
@@ -53,12 +54,13 @@ export async function dashboard(tx,actor,matchingDashboard=false,assignmentReady
       ${groupCount} AS "activeGroupCount"
       FROM ua_private.people_registration p JOIN ua_private.staff_access a ON a.person_id=p.id AND a.approved
       WHERE p.enabled AND p.roles=ARRAY['teacher']::text[] ORDER BY lower(${profileNameSql}),p.id LIMIT 200`);
+    const closureFilter=await earlyCloseInstalled(tx)?'AND NOT EXISTS(SELECT 1 FROM ua_cabinet.assignment_early_closures c WHERE c.assignment_id=a.id)':'';
     const [overview]=await query(tx,`WITH visible_assignments AS (
       SELECT a.group_id,
         CASE WHEN jsonb_typeof(a.record#>'{admission,opensAt}')='number' THEN (a.record#>>'{admission,opensAt}')::numeric END AS opens_at,
         CASE WHEN jsonb_typeof(a.record#>'{admission,closesAt}')='number' THEN (a.record#>>'{admission,closesAt}')::numeric END AS closes_at
       FROM ua_private.assignments a
-      WHERE (a.record->'cancelled' IS NULL OR a.record->'cancelled' IN ('null'::jsonb,'false'::jsonb))
+      WHERE (a.record->'cancelled' IS NULL OR a.record->'cancelled' IN ('null'::jsonb,'false'::jsonb)) ${closureFilter}
     ) SELECT
       (SELECT count(*)::int FROM ua_private.people_registration p JOIN ua_private.staff_access a ON a.person_id=p.id AND a.approved WHERE p.enabled AND p.roles=ARRAY['teacher']::text[]) AS "activeTeachers",
       (SELECT count(*)::int FROM ua_private.people_registration p WHERE enabled AND roles=ARRAY['student']::text[] AND profile->'registration_complete'='true'::jsonb) AS "activeStudents",
@@ -158,6 +160,9 @@ export async function dashboard(tx,actor,matchingDashboard=false,assignmentReady
   if(teacher&&!everyGroup.length)return {...base,subjects,groups:[],archivedGroups:[],tests,assignments:[],results:[]};
   const ids=everyGroup.map(g=>g.id);
   await expireVisible(tx,person,ids,teacher);
+  const closureInstalled=ids.length>0&&await earlyCloseInstalled(tx);
+  const closureColumn=closureInstalled?',c.closed_at_ms::text AS "closedEarlyAt"':'';
+  const closureJoin=closureInstalled?'LEFT JOIN ua_cabinet.assignment_early_closures c ON c.assignment_id=a.id':'';
   const assignments=ids.length?await query(tx,`SELECT a.id,a.group_id "groupId",a.version_id "testId",d.title,d.subject_id AS "subjectId",
     a.record#>'{admission,opensAt}' AS "opensAt",a.record#>'{admission,closesAt}' AS "closesAt",a.record#>>'{reviewGate,timezone}' AS timezone,
     a.record->'cancelled' AS cancelled,a.record->>'format' AS format,t.id "attemptId",t.body->>'status' AS status,
@@ -165,8 +170,8 @@ export async function dashboard(tx,actor,matchingDashboard=false,assignmentReady
       CASE WHEN jsonb_typeof(v.published_snapshot->'duration_seconds')='number' THEN (v.published_snapshot->>'duration_seconds')::numeric END,
       CASE WHEN jsonb_typeof(v.wire->'duration_seconds')='number' THEN (v.wire->>'duration_seconds')::numeric END)::bigint "durationSeconds",
     COALESCE(CASE WHEN jsonb_typeof(v.published_snapshot->'question_count')='number' THEN (v.published_snapshot->>'question_count')::numeric::bigint END,(SELECT NULLIF(COALESCE(sum(CASE WHEN q.record->>'type'='matching' AND jsonb_typeof(q.record#>'{group,items}')='array'
-      THEN jsonb_array_length(q.record#>'{group,items}') ELSE 1 END),0),0)::bigint FROM ua_private.draft_questions q WHERE q.version_id=a.version_id)) "questionCount"
-    FROM ua_private.assignments a
+      THEN jsonb_array_length(q.record#>'{group,items}') ELSE 1 END),0),0)::bigint FROM ua_private.draft_questions q WHERE q.version_id=a.version_id)) "questionCount"${closureColumn}
+    FROM ua_private.assignments a ${closureJoin}
     JOIN ua_private.demos d ON d.id=a.demo_id LEFT JOIN ua_private.test_versions v ON v.id=a.version_id LEFT JOIN ua_private.grants gr ON gr.assignment_id=a.id AND gr.person_id=$2
     LEFT JOIN ua_private.memberships m ON m.person_id=gr.person_id LEFT JOIN ua_private.exam_series es ON es.person_id=$2 AND es.demo_id=a.demo_id
     LEFT JOIN ua_private.attempts t ON t.id=es.current_attempt_id AND t.assignment_id=a.id
@@ -203,10 +208,10 @@ export async function dashboard(tx,actor,matchingDashboard=false,assignmentReady
     return {...base,univeracademy_id:actor.cabinetId,group:groups.length?groupView(groups[0]):null,serverNow:tx.now,
       ...(invites.length?{invites}:{}),
       assignments:assignments.filter(({format})=>!format||matchingDashboard&&format==='mixed-assignment-v1')
-        .map(({cancelled,format,durationSeconds,questionCount,subjectId,...row})=>({...row,...(format?{format:'mixed-v1'}:{}),
+        .map(({cancelled,format,durationSeconds,questionCount,subjectId,closedEarlyAt,...row})=>({...row,...(format?{format:'mixed-v1'}:{}),
           subjectId:subjectId??null,subjectName:subjectId?(known.get(subjectId)??subjectId):null,
           ...positive('durationSeconds',durationSeconds),...positive('questionCount',questionCount),
-          status:studentAssignmentStatus(row,tx.now,row.status,cancelled)})),
+          status:studentAssignmentStatus(row,tx.now,row.status,cancelled||Object.hasOwn(positive('closedEarlyAt',closedEarlyAt),'closedEarlyAt'))})),
       results:results.map(r=>analysed.has(r.attemptId)?{...r,analysisAvailable:true}:r)};
   }
   const members=await query(tx,`SELECT m.affinity_group_id,${profileNameSql} AS name,p.univeracademy_id FROM ua_private.people_registration p
@@ -217,5 +222,5 @@ export async function dashboard(tx,actor,matchingDashboard=false,assignmentReady
     rosters.get(affinity_group_id).push({name,univeracademy_id});
   }
   return {...base,subjects,groups:groups.map(g=>({...groupView(g),members:rosters.get(g.id)??[]})),archivedGroups,
-    tests,assignments:assignments.map(({attemptId,status,cancelled,format,durationSeconds,questionCount,...a})=>a),results};
+    tests,assignments:assignments.map(({attemptId,status,cancelled,format,durationSeconds,questionCount,closedEarlyAt,...a})=>({...a,...positive('closedEarlyAt',closedEarlyAt)})),results};
 }

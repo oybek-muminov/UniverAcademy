@@ -8,7 +8,7 @@ const imageLimit = 8 * 1024 * 1024;
 const fail = (message = 'Kabinetdan ma’lumot olib bo‘lmadi.', info = {}) => Object.assign(new Error(message), info);
 export const uuid = value => typeof value === 'string' && /^[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}$/i.test(value);
 export const validGroupRevision = value => typeof value === 'string' && /^(0|[1-9][0-9]{0,15})$/.test(value) && Number.isSafeInteger(Number(value));
-const commandNames = new Set(['findStudent', 'assignTeacher', 'addSubject', 'assignTest', 'addMember', 'removeMember', 'moveMember', 'deleteGroup', 'deleteTest', 'approveGroup', 'setStudentAccess', 'releaseTeacher', 'removeTeacher', 'changeTeacherSubject', 'setGroupSupervisor', 'clearGroupSupervisor', 'attachGroupTeacher', 'detachGroupTeacher', 'createGroup', 'setPlatformSetting', 'checkRequiredChannel', 'addRequiredChannel', 'removeRequiredChannel']);
+const commandNames = new Set(['findStudent', 'assignTeacher', 'addSubject', 'assignTest', 'addMember', 'removeMember', 'moveMember', 'deleteGroup', 'deleteTest', 'approveGroup', 'setStudentAccess', 'releaseTeacher', 'removeTeacher', 'changeTeacherSubject', 'setGroupSupervisor', 'setGroupJoinOpen', 'clearGroupSupervisor', 'attachGroupTeacher', 'detachGroupTeacher', 'createGroup', 'setPlatformSetting', 'checkRequiredChannel', 'addRequiredChannel', 'removeRequiredChannel']);
 
 export function createOwnerTransport({ origin, expected, identity, getCurrentClerkToken, fetch: send, signal, onDenied }) {
   if (typeof getCurrentClerkToken !== 'function' || !expected?.generation || !expected.userId ||
@@ -102,6 +102,12 @@ export function createOwnerTransport({ origin, expected, identity, getCurrentCle
     addRequiredChannel: (username, key) => command('addRequiredChannel', { username }, key),
     removeRequiredChannel: (username, key) => command('removeRequiredChannel', { username }, key),
     setGroupSupervisor: (id, teacherId, key) => command('setGroupSupervisor', { groupId: groupId(id), teacherId: groupId(teacherId) }, key),
+    async setGroupJoinOpen(id, open, key) {
+      if(typeof open!=='boolean')throw new TypeError('Guruh sozlamasini tekshiring.');
+      const value=await command('setGroupJoinOpen',{groupId:groupId(id),open},key);
+      if(value?.id!==id||value?.open!==open)throw new Error('Guruh sozlamasi tasdiqlanmadi. Qayta tekshiring.');
+      return value;
+    },
     addMember: (id, cabinetId, key) => command('addMember', { groupId: groupId(id), univeracademy_id: cabinetId }, key),
     removeMember: (id, cabinetId, key) => command('removeMember', { groupId: groupId(id), univeracademy_id: cabinetId }, key),
     moveMember: (id, to, cabinetId, key) => command('moveMember', { groupId: groupId(id), toGroupId: groupId(to), univeracademy_id: cabinetId }, key),

@@ -3,6 +3,7 @@ import {readPlatformSettings} from './platform-settings.mjs';
 import {decodeRatio} from '../supabase/functions/univeracademy-api/storage/attempt-rows.ts';
 import {candidateHalfUp2} from '../supabase/functions/univeracademy-api/student-wire.ts';
 import {archivedFilter} from './teacher-staging-content.mjs';
+import {earlyCloseInstalled} from './assignment-early-close.mjs';
 
 // The Owner cabinet reads the whole pilot at once and lists, filters and sorts it on the page.
 // Read-only: every statement is a SELECT through the restricted cabinet role.
@@ -73,10 +74,13 @@ export async function readOwnerSnapshot(tx,actorId=null){
       (SELECT min(e.at_ms)::text FROM ua_private.staff_audit e WHERE e.action='importTest' AND e.target_id=v.id) AS "createdAt"
     FROM ua_private.test_versions v JOIN ua_private.demos d ON d.id=v.demo_id LEFT JOIN ua_cabinet.test_owners o ON o.version_id=v.id
     ORDER BY v.id LIMIT $1`,[L.tests]);
+  const closureInstalled=await earlyCloseInstalled(tx);
+  const closureColumn=closureInstalled?',c.closed_at_ms::text AS "closedEarlyAt"':'';
+  const closureJoin=closureInstalled?'LEFT JOIN ua_cabinet.assignment_early_closures c ON c.assignment_id=a.id':'';
   const assignments=await rows(tx,`SELECT a.id,a.group_id AS "groupId",a.version_id AS "testId",
       ${numberAt("a.record#>'{admission,opensAt}'")} AS "opensAt",${numberAt("a.record#>'{admission,closesAt}'")} AS "closesAt",
-      COALESCE(a.record->'cancelled'='true'::jsonb,false) AS cancelled
-    FROM ua_private.assignments a ORDER BY a.id LIMIT $1`,[L.assignments]);
+      COALESCE(a.record->'cancelled'='true'::jsonb,false) AS cancelled${closureColumn}
+    FROM ua_private.assignments a ${closureJoin} ORDER BY a.id LIMIT $1`,[L.assignments]);
   const results=await rows(tx,`SELECT t.assignment_id AS "assignmentId",t.person_id AS "studentId",r.exact_result,
       ${numberAt("t.body->'completedAt'")} AS "completedAt"
     FROM ua_private.ordinary_results r JOIN ua_private.attempts t ON t.id=r.attempt_id
@@ -116,7 +120,8 @@ export async function readOwnerSnapshot(tx,actorId=null){
     groups:groups.map(g=>({...g,createdAt:whole(g.createdAt)})),
     students:students.map(withEntries),
     tests:tests.map(t=>({...t,questionCount:whole(t.questionCount)??0,createdAt:whole(t.createdAt)})),
-    assignments:assignments.map(a=>({...a,opensAt:whole(a.opensAt),closesAt:whole(a.closesAt)})),
+    assignments:assignments.map(({closedEarlyAt,...a})=>{const at=whole(closedEarlyAt);
+      return {...a,opensAt:whole(a.opensAt),closesAt:whole(a.closesAt),...(at!==null&&at>0?{closedEarlyAt:at}:{})};}),
     results:results.map(({exact_result,...r})=>({...r,percentage:Number(candidateHalfUp2(decodeRatio(exact_result.percentage))),completedAt:whole(r.completedAt)})),
     live,
     history:history.map(h=>({...h,atMs:whole(h.atMs)})),

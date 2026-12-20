@@ -663,3 +663,39 @@ test('the sidebar refresh reads the dashboard and snapshot again and stays in th
   assert.deepEqual(s.calls.slice(before).map(c => c.target), [endpoint, snapshotUrl], 'one fresh dashboard and snapshot read');
   assert.equal(location.hash, '#fanlar', 'the same section opens again');
 });
+
+test('owner can explicitly open and close an existing active group; old and pending groups have no toggle',async t=>{
+  const p=pilot(),sent=[];
+  p.group.selfJoinOpen=false; p.pending.selfJoinOpen=false;
+  const s=setup(t,{answer:server({data:p.snapshot,commands:{setGroupJoinOpen:body=>{
+    sent.push(body);p.group.selfJoinOpen=body.open;return {id:body.groupId,open:body.open};
+  }}})});
+  await openPage(s,'#guruh-'+p.group.id,/Ommaviy kirishni ochish/);
+  press(s,'Ommaviy kirishni ochish');await s.until(()=>s.host.querySelector('.sheet'));
+  assert.equal(sent.length,0);press(s,'Tasdiqlash');
+  await s.until(()=>buttons(s).some(b=>b.textContent==='Ommaviy kirishni yopish'));
+  assert.deepEqual(sent,[{groupId:p.group.id,open:true}]);
+  press(s,'Ommaviy kirishni yopish');await s.until(()=>s.host.querySelector('.sheet'));press(s,'Tasdiqlash');
+  await s.until(()=>buttons(s).some(b=>b.textContent==='Ommaviy kirishni ochish'));
+  assert.deepEqual(sent,[{groupId:p.group.id,open:true},{groupId:p.group.id,open:false}]);
+  await openPage(s,'#guruh-'+p.pending.id,/Olimpiada/);
+  assert(!buttons(s).some(b=>b.textContent.includes('Ommaviy kirishni')));
+});
+
+test('the Owner treats a durable early closure as ended while preserving the scheduled deadline and result',async t=>{
+  const p=pilot();
+  const original=p.open.closesAt;
+  p.open.closedEarlyAt=now-1000;
+  const s=setup(t,{answer:server({data:p.snapshot})});
+  await openPage(s,'#guruh-'+p.group.id,/Muddatidan oldin yakunlangan/);
+  assert.match(s.host.textContent,/Muddatidan oldin yakunlangan/);
+  assert.doesNotMatch(s.host.textContent,/Guruhda ochiq test bor/);
+  assert.match(s.host.textContent,/1 topshirgan/);
+  await openPage(s,'#test-'+p.test.id,/Muddatidan oldin yakunlangan/);
+  const {cleanSnapshot,buildModel,overview}=await import('../../apps/mini-app/owner-entrance/owner-model.mjs');
+  const m=buildModel(cleanSnapshot(p.snapshot));
+  assert.equal(m.isOpen(m.A.get(p.open.id)),false);
+  assert.equal(overview(m).openAssignments,0);
+  assert.equal(m.A.get(p.open.id).closesAt,original);
+  assert.equal(m.resultsOfTest(p.test.id).length,1);
+});

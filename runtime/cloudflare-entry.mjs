@@ -33,6 +33,7 @@ const pilotEnvironmentKeys=[
   // Teacher cabinet authoring flags on the same Worker (cloudflare-cabinet-composition.mjs,
   // teacher-matching-append-pilot.mjs). Missing here, every student route failed closed with 503.
   "UA_MATCHING_DRAFT_AUTHORING","UA_UNIFIED_EDITOR_AUTHORING","UA_UNIFIED_EXAMS_ENABLED","UA_MATCHING_APPEND_PILOT",
+  "UA_ASSIGNMENT_EARLY_CLOSE_ENABLED","UA_OPEN_GROUPS_ENABLED",
   "UA_CABINET_API", // teacher-staging-proxy.mjs (student pilot proxy on this Worker)
 ];
 /** Every binding name the API Worker may carry; any other name makes private routes fail closed. */

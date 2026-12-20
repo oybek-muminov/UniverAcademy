@@ -5,6 +5,7 @@ import { startAttempt, studentView, saveAnswer, submitAttempt } from '../supabas
 import { AttemptRows, decodePublished } from '../supabase/functions/univeracademy-api/storage/attempt-rows.ts';
 import { canonicalPersonId } from '../supabase/functions/univeracademy-api/storage/trusted-server-context.ts';
 import { blocksWire, candidateHalfUp2, studentPointsHalfUp1 } from '../supabase/functions/univeracademy-api/student-wire.ts';
+import {isEarlyClosed,lockEarlyCloseSubmit,closeCompletedAssignment} from './assignment-early-close.mjs';
 
 export class CommittedAttemptError {
   constructor(error) { this.error = error; }
@@ -42,13 +43,14 @@ function projectAttempt(record, assignment, now) {
   return {id:record.id,status:record.status,deadlineAt:new Date(record.deadlineAt).toISOString(),serverNow:now,questions,
     answers:active ? record.answers.map(a=>({questionId:a.questionId,optionId:a.selectedOptionId,revision:a.revision})) : []};
 }
-export async function runStagingAttempt(tx,actor,action,input,key) {
+export async function runStagingAttempt(tx,actor,action,input,key,earlyCloseEnabled=false) {
   const shapes={startAttempt:['assignmentId'],resumeAttempt:['attemptId'],submitAttempt:['attemptId'],
     saveAnswer:['attemptId','questionId','optionId','expectedRevision']};
   if (!(action in shapes) || Object.keys(input).sort().join(',')!==[...shapes[action]].sort().join(',')) fail('VALIDATION_ERROR',422);
   const person=actor.personId;
   const start=action==='startAttempt',saving=action==='saveAnswer',isRead=action==='resumeAttempt';
   const requestedId=id(start?input.assignmentId:input.attemptId);
+  const closeGroup=action==='submitAttempt'?await lockEarlyCloseSubmit(tx,person,requestedId,earlyCloseEnabled):null;
   const assignmentLookup=start?'a.id=$1':'a.id=(SELECT assignment_id FROM ua_private.attempts WHERE id=$1 AND person_id=$2)';
   // Answer and submission use the attempt's pinned test. Only start/resume return question content.
   const projection=start||isRead?'a.record':`jsonb_build_object('cancelled',a.record->'cancelled',
@@ -82,6 +84,7 @@ export async function runStagingAttempt(tx,actor,action,input,key) {
     fail('RESPONSE_INVARIANT_FAILED',500);
   if (!start && (!existing||existing.id!==input.attemptId)) fail('ATTEMPT_SUPERSEDED',409);
   const current=series&&{id:series.current_attempt_id,generation:Number(series.generation)};
+  if(start&&!existing&&await isEarlyClosed(tx,assignmentId))fail('ADMISSION_CLOSED',409);
   const receiptKey=person+'/cabinet/v1/'+createHash('sha256').update(key??'').digest('hex');
   const receiptSelect=isRead?'':', (SELECT row_to_json(r) FROM (SELECT payload,attempt_id FROM ua_private.command_receipts WHERE person_id=$1 AND key=$2) r) receipt';
   const clock=(await ask(tx,'SELECT floor(extract(epoch FROM clock_timestamp())*1000)::text AS now'+receiptSelect,isRead?[]:[person,receiptKey])).rows[0];
@@ -129,5 +132,7 @@ export async function runStagingAttempt(tx,actor,action,input,key) {
   }
   if (!isRead && !prior) await ask(tx,'INSERT INTO ua_private.command_receipts(person_id,key,payload,attempt_id) VALUES($1,$2,$3,$4)',[
     person,receiptKey,JSON.stringify({signature,...(saving?{answer:value}:{})}),next.id]);
+  if(closeGroup===row.group_id&&action==='submitAttempt'&&next.status==='submitted')
+    await closeCompletedAssignment(tx,closeGroup,assignmentId);
   return value??projectAttempt(next,assignment,now);
 }

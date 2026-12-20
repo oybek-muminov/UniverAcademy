@@ -37,7 +37,7 @@ test('normal ready StudentApp accepts a scoped invitation and saves and submits 
     id:'q',prompt_blocks:[{type:'text',markdown:'Tezlik?'},{type:'formula',latex:'v=s/t',display:'inline'}],
     options:[{id:'y',blocks:[{type:'text',markdown:'5 m/s'}]}],
   },{id:'q2',prompt_blocks:[{type:'text',markdown:'Ikkinchi savol'}],options:[{id:'z',blocks:[{type:'text',markdown:'Soniyalar'}]}]}]};
-  const seen=[];let dashboardReply=()=>Response.json({data});
+  const seen=[],submitKeys=[];let dashboardReply=()=>Response.json({data});
   const port=createStagingStudentPort({baseUrl:'https://api.example.org/api/v1',person,current:()=>person,access:fn=>fn('account-proof-in-memory'),
     fetcher: async req=>{
       const path=new URL(req.url).pathname.split('/').at(-1);seen.push(path);assert.equal(req.headers.get('authorization'),'Bearer account-proof-in-memory');
@@ -47,7 +47,9 @@ test('normal ready StudentApp accepts a scoped invitation and saves and submits 
       if(path==='startAttempt'){data.assignments[0].status='in_progress';data.assignments[0].attemptId='a';return Response.json({data:testAttempt});}
       if(path==='resumeAttempt')return Response.json({data:testAttempt});
       if(path==='saveAnswer'){assert.deepEqual(body,{attemptId:'a',questionId:'q',optionId:'y',expectedRevision:0});const row={questionId:'q',optionId:'y',revision:1};testAttempt.answers=[row];return Response.json({data:row});}
-      assert.equal(path,'submitAttempt');data.assignments[0].status='submitted';data.results=[score];return Response.json({data:score});
+      assert.equal(path,'submitAttempt');submitKeys.push(req.headers.get('Idempotency-Key'));
+      if(submitKeys.length<=4)return Response.json({error:{code:'MEMBERSHIP_BUSY'}},{status:409});
+      data.assignments[0].status='submitted';data.results=[score];return Response.json({data:score});
     }});
   const student=()=>({person,activeGroupId:data.group?.id??null,displayId:'0123456789',firstName:'Ali',lastName:'S',registrationComplete:true});
   const flow=new StudentFlow({stagingPilot:expected=>{assert.equal(expected,person);return port},profile:async()=>student(),exams:async()=>[ordinary,overlap]});
@@ -84,7 +86,12 @@ test('normal ready StudentApp accepts a scoped invitation and saves and submits 
   await click('Testni yakunlash');assert(!seen.includes('submitAttempt'));
   assert(document.querySelector('[aria-label="2-savolga qaytish"]'),'unanswered questions are listed');
   await click('Testga qaytish');assert(!seen.includes('submitAttempt'));await click('Testni yakunlash');await click('Yakunlash');
+  await until(()=>document.body.textContent.includes('Testni yakunlash vaqtincha band')&&button('Yakunlash'));
+  assert.equal(submitKeys.length,4);assert.equal(new Set(submitKeys).size,1);
+  assert(document.querySelector('[aria-label="1-savol, javob saqlangan"]'));
+  await click('Yakunlash');
   await until(()=>document.body.textContent.includes('100%'));
+  assert.equal(submitKeys.length,5);assert.equal(new Set(submitKeys).size,1);
   assert(!document.body.textContent.includes('Sinov hisobiga'));
   await click('Kabinetga qaytish');
   dashboardReply=()=>Response.json({data:{...data,person_id:'another',group:{...group,name:'Begona guruh'}}});
@@ -164,4 +171,56 @@ test('a student without a group sees a bot invitation in the cabinet and accepts
   await until(()=>document.body.textContent.includes('Guruh testlari')&&document.body.textContent.includes('Mexanika'));
   assert(!document.body.textContent.includes('taklif qildi'),'the invitations disappear once the student has a group');
   assert.equal(seen.filter(p=>p==='acceptInvite').length,1);
+});
+
+test('open groups are fetched only on demand, paginated, confirmed, and refreshed without replacing the account',async t=>{
+  const person='open-group-student', id='00000000-0000-4000-8000-000000000001', next='00000000-0000-4000-8000-000000000002';
+  const dom=new JSDOM('<div id="root"></div>',{url:'https://mini.example.org/'});
+  dom.window.HTMLDialogElement.prototype.close=function(){this.removeAttribute('open');};
+  const originals=new Map();
+  for(const name of ['window','document','location','history','navigator','HTMLElement','MutationObserver']){
+    originals.set(name,Object.getOwnPropertyDescriptor(globalThis,name));
+    Object.defineProperty(globalThis,name,{configurable:true,value:name==='window'?dom.window:dom.window[name]});
+  }
+  const hooks=registerHooks({load(url,context,nextHook){
+    if(url.endsWith('.css'))return {format:'module',source:'export {};',shortCircuit:true};
+    if(url.endsWith('.tsx'))return {format:'module',source:ts.transpileModule(readFileSync(new URL(url),'utf8'),{
+      compilerOptions:{jsx:ts.JsxEmit.ReactJSX,target:ts.ScriptTarget.ES2022,module:ts.ModuleKind.ESNext}
+    }).outputText,shortCircuit:true};
+    return nextHook(url,context);
+  }});
+  const {createElement}=mini('react'),{createRoot}=mini('react-dom/client');
+  const {StudentApp}=await import('../../apps/mini-app/src/student-app.tsx');
+  const {StudentFlow}=await import('../../apps/mini-app/src/flow.ts');
+  const root=createRoot(document.querySelector('#root'));
+  t.after(async()=>{root.unmount();await delay(20);hooks.deregister();dom.window.close();for(const [name,value] of originals){if(value)Object.defineProperty(globalThis,name,value);else delete globalThis[name];}});
+  const data={role:'student',person_id:person,univeracademy_id:'0123456780',name:'Vali',group:null,assignments:[],results:[],openGroupsEnabled:true};
+  const row={id,name:'Mexanika',subjects:[{id:'physics',title:'Fizika'}],teachers:[{name:'Ustoz Ali',subjectId:'physics'}],memberCount:2};
+  const seen=[];let joins=0;
+  const port=createStagingStudentPort({baseUrl:'https://api.example.org/api/v1',person,current:()=>person,access:fn=>fn('proof'),
+    fetcher:async req=>{
+      const url=new URL(req.url), path=url.pathname.split('/').at(-1);seen.push(path+url.search);
+      if(path==='dashboard')return Response.json({data});
+      if(path==='open-groups')return Response.json({data:{groups:url.search?[]:[row],nextAfter:url.search?null:next}});
+      assert.equal(path,'joinOpenGroup');assert.deepEqual(await req.json(),{groupId:id});assert(req.headers.get('idempotency-key'));joins++;
+      if(joins===1)return Response.json({error:{code:'NOT_FOUND'}},{status:404});
+      data.group={id,name:row.name,status:'active'};data.assignments=[{id:'assignment',title:'Faol test',attemptId:null,status:'available'}];
+      return Response.json({data:data.group});
+    }});
+  const student=()=>({person,activeGroupId:data.group?.id??null,displayId:'0123456780',firstName:'Vali',lastName:'S',registrationComplete:true});
+  const flow=new StudentFlow({stagingPilot:()=>port,profile:async()=>student(),exams:async()=>[]});
+  flow.patch({screen:'exams',exams:[],student:student()});
+  root.render(createElement(StudentApp,{studentFlow:flow,mode:'telegram',stagingPilot:true}));
+  async function until(read){for(let i=0;i<250;i++){const found=read();if(found)return found;await delay(10);}throw Error('Student DOM timeout: '+document.body.textContent);}
+  const button=label=>Array.from(document.querySelectorAll('button')).find(b=>b.textContent===label&&!b.disabled);
+  const click=async label=>(await until(()=>button(label))).click();
+  await until(()=>button('Guruhga qo`shilish'));
+  assert(!seen.some(p=>p.startsWith('open-groups')));
+  await click('Guruhga qo`shilish');await until(()=>document.body.textContent.includes('Ustoz Ali'));
+  await click('Yana ko`rsatish');await until(()=>seen.includes('open-groups?after='+next));
+  await click('Tanlash');assert.equal(joins,0);await click('Bekor qilish');assert.equal(joins,0);
+  await click('Tanlash');await click('Tasdiqlash');await until(()=>document.body.textContent.includes('Bu guruhga hozir'));
+  assert.equal(joins,1);await click('Guruhga qo`shilish');await click('Tanlash');await click('Tasdiqlash');
+  await until(()=>document.body.textContent.includes('Faol test')&&!document.body.textContent.includes('Ochiq guruhlar'));
+  assert.equal(joins,2);assert.equal(flow.snapshot().student.person,person);assert.equal(flow.snapshot().student.activeGroupId,id);
 });
