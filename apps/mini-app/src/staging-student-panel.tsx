@@ -10,6 +10,7 @@ import {isTransient,failureOutcome,remainingSeconds,resyncDelay,clockText,review
 import {renderBlocks} from './rich-blocks.mjs';
 import {asFailure, createOperationJournal, failureMessage, StudentFailure} from './transport.ts';
 import './rich-blocks.css';
+import StudentResultSheet from './student-result-sheet.tsx';
 import type {GroupSummary} from './student-app.tsx';
 
 // "15.0" → "15"; fractional points keep their digits.
@@ -99,6 +100,9 @@ export default function StagingStudentPanel({port,person,groupId=null,onAuthLost
   const [dashboard,setDashboard] = useState<PilotDashboard|null>(null);
   const [attempt,setAttempt] = useState<OpenAttempt|null>(null), [result,setResult] = useState<PilotResult|null>(null);
   const [attemptTitle,setAttemptTitle] = useState('');
+  const resultScope=useRef<{port:StagingStudentPort;person:string}|null>(null);
+  const [resultView,setResultView]=useState<'result'|'analysis'>('result');
+  const [resultReadError,setResultReadError]=useState(false), [resultReadRetry,setResultReadRetry]=useState(0);
   const [review,setReview] = useState<AttemptReview|null>(null), [analysis,setAnalysis] = useState<AttemptAnalysis|null>(null), [detail,setDetail] = useState<number|null>(null);
   const [startIntent,setStartIntent] = useState<PilotDashboard['assignments'][number]|null>(null);
   const [questionIndex,setQuestionIndex] = useState(0);
@@ -131,6 +135,10 @@ export default function StagingStudentPanel({port,person,groupId=null,onAuthLost
     journal.clear(scope);
     return value;
   }
+  function showResult(row:PilotResult,view:'result'|'analysis'='result'){
+    resultScope.current={port,person};setReview(null);setAnalysis(null);setDetail(null);setResultReadError(false);setResultView(view);setResult(row);
+  }
+  function closeResult(){resultScope.current=null;setResult(null);setReview(null);setAnalysis(null);setDetail(null);setResultReadError(false);setResultView('result');}
   async function matchingCommand<K extends keyof MixedCommands>(action:K,body:MixedCommands[K][0],retry?:SubmitRetry) {
     const bytes=await crypto.subtle.digest('SHA-256',new TextEncoder().encode(JSON.stringify([person,MATCHING_FORMAT,action,body])));
     const scope=Array.from(new Uint8Array(bytes),n=>n.toString(16).padStart(2,'0')).join('');
@@ -254,7 +262,7 @@ export default function StagingStudentPanel({port,person,groupId=null,onAuthLost
     if (data.status !== 'in_progress') {
       if(data.format!==MATCHING_FORMAT||!data.result){await refresh();return;}
       setAttempt(null);setConfirm(false);setNeedsRead(false);setSyncDue(false);
-      setResult({...data.result,title:title??attemptTitle});
+      showResult({...data.result,title:title??attemptTitle});
       try {await refresh(undefined,true);}
       catch(error){if(!isTransient(asFailure(error).kind))throw error;setNotice('Natija saqlandi. Ro‘yxatni keyinroq yangilang.');}
       return;
@@ -332,16 +340,25 @@ export default function StagingStudentPanel({port,person,groupId=null,onAuthLost
     }
   }
   useEffect(() => { if (bodyRef.current) bodyRef.current.scrollTop = 0; },[questionIndex,attempt?.id]);
-  // The result screen lists every question with its mark; it is read from the server when the screen opens.
-  const reviewId = result?.attemptId;
+  // Result and analysis are separate views. Fetch only the selected view, once per opening.
+  const resultAuthorized=resultScope.current?.port===port&&resultScope.current.person===person;
+  const reviewId = resultAuthorized&&resultView==='result' ? result?.attemptId : undefined;
+  const analysisId = resultAuthorized&&resultView==='analysis' ? result?.attemptId : undefined;
+  useEffect(()=>{if(resultScope.current&&(resultScope.current.port!==port||resultScope.current.person!==person))closeResult();},[port,person]);
   useEffect(() => {
-    setReview(null); setAnalysis(null); setDetail(null);
-    if (!reviewId) return;
-    let live = true;
-    command('reviewAttempt',{attemptId:reviewId}).then(value => { if (live) setReview(value); },
-      error => { if (live && asFailure(error).kind === 'auth') fail(error); });
-    return () => { live = false; };
-  },[reviewId]);
+    if(!reviewId||review)return;
+    let live=true;const active=()=>live&&mounted.current&&currentPort.current===port;
+    command('reviewAttempt',{attemptId:reviewId}).then(value=>{if(active())setReview(value);},
+      error=>{if(active()){if(asFailure(error).kind==='auth'||failureOutcome(asFailure(error).kind,false).scopeLost)fail(error);else setResultReadError(true);}});
+    return ()=>{live=false;};
+  },[reviewId,review,resultReadRetry,port]);
+  useEffect(()=>{
+    if(!analysisId||analysis)return;
+    let live=true;const active=()=>live&&mounted.current&&currentPort.current===port;
+    command('attemptAnalysis',{attemptId:analysisId}).then(value=>{if(active())setAnalysis(value);},
+      error=>{if(active()){if(asFailure(error).kind==='auth'||failureOutcome(asFailure(error).kind,false).scopeLost)fail(error);else setResultReadError(true);}});
+    return ()=>{live=false;};
+  },[analysisId,analysis,resultReadRetry,port]);
   // A written answer also saves 1.5 s after typing stops, so text typed just before the time runs out is kept.
   useEffect(() => {
     if (!Object.keys(pendingWritten).length) return;
@@ -414,7 +431,7 @@ export default function StagingStudentPanel({port,person,groupId=null,onAuthLost
       } finally { if(submitAbort.current===controller)submitAbort.current=null; }
       if(!live())return;
       // The score is on screen as soon as the server confirms; reloading the list afterwards cannot take it away.
-      setAttempt(null); setConfirm(false); setNeedsRead(false); setSyncDue(false); setResult({...score,title:attemptTitle,attemptId:attempt.id});
+      setAttempt(null); setConfirm(false); setNeedsRead(false); setSyncDue(false); showResult({...score,title:attemptTitle,attemptId:attempt.id});
       try { await refresh(undefined,true); }
       catch (error) { if (!isTransient(asFailure(error).kind)) throw error; setNotice('Natija saqlandi. Ro‘yxatni keyinroq yangilang.'); }
     });
@@ -457,17 +474,16 @@ export default function StagingStudentPanel({port,person,groupId=null,onAuthLost
       </div></div>}
     </div>;
   }
-  const openAnalysis = (attemptId:string) => run(async()=>setAnalysis(await command('attemptAnalysis',{attemptId})));
-  if (result && analysis) { const open = detail === null ? null : analysis.items[detail] ?? null, last = analysis.items.length-1, closeSheet = ()=>setDetail(null);
-    return <section className="review-analysis">{feedback}
-    <button type="button" className="back-link" onClick={()=>{setDetail(null); setAnalysis(null);}}>‹ Natija</button>
+  let resultContent:ReactNode=null;
+  const readStatus=(title:string)=><p role="status">{resultReadError?<><span>{title} yuklanmadi. </span><button type="button" className="secondary" onClick={()=>{setResultReadError(false);setResultReadRetry(n=>n+1);}}>Qayta urinish</button></>:title+" yuklanmoqda..."}</p>;
+  if (result && resultView==='analysis' && analysis) { const open = detail === null ? null : analysis.items[detail] ?? null, last = analysis.items.length-1, closeSheet = ()=>setDetail(null);
+    resultContent = <section className="review-analysis">
     <div><p className="result-kicker">Tahlil</p><h2>{result.title || 'Tahlil'}</h2></div>
-    <div className="review-card"><div className="review-grid" role="list" aria-label="Savollar tahlili">
+    {!open && <><div className="review-card"><div className="review-grid" role="group" aria-label="Savollar tahlili">
       {analysis.items.map((item,index) => { const cell = reviewCell(item.result);
-        return <button type="button" role="listitem" key={item.label} className={'review-cell tap '+cell.className+(index===detail?' sel':'')} aria-label={item.label+'-savol, '+cell.word} onClick={()=>setDetail(index)}><b>{item.label}</b><CellIcon kind={cell.className}/></button>; })}</div></div>
+        return <button type="button" key={item.label} className={'review-cell tap '+cell.className+(index===detail?' sel':'')} aria-label={item.label+'-savol, '+cell.word} onClick={()=>setDetail(index)}><b>{item.label}</b><CellIcon kind={cell.className}/></button>; })}</div></div>
     <p className="review-hint">Savolni ko‘rish uchun raqamni bosing</p>
-    {open && <div className="sheet-backdrop" onClick={closeSheet}><div role="dialog" aria-modal="true" aria-labelledby="analysis-title" className="sheet" onClick={e=>e.stopPropagation()}>
-      <div className="sheet-grab" aria-hidden="true"/>
+    </>}{open && <div className="analysis-detail"><button type="button" className="back-link" onClick={closeSheet}>‹ Savollar</button>
       <div className="sheet-head"><b id="analysis-title">{open.label}-savol</b><span>{(detail ?? 0)+1} / {analysis.items.length}</span>
         <button type="button" className="sheet-close" aria-label="Yopish" onClick={closeSheet}>×</button></div>
       {open.group_prompt_blocks.length > 0 && <div className="analysis-block"><Rich blocks={open.group_prompt_blocks} port={port}/></div>}
@@ -482,11 +498,12 @@ export default function StagingStudentPanel({port,person,groupId=null,onAuthLost
       {open.explanation_blocks.length > 0 && <div className="analysis-explanation"><small>Ustoz izohi</small><Rich blocks={open.explanation_blocks} port={port}/></div>}
       <div className="sheet-nav"><button type="button" className="circle" aria-label="Oldingi savol" disabled={detail === 0} onClick={()=>setDetail(stepIndex(detail!,-1,analysis.items.length))}>‹</button>
         <button type="button" className="primary wide" onClick={()=>detail === last ? closeSheet() : setDetail(stepIndex(detail!,1,analysis.items.length))}>{detail === last ? 'Yopish' : 'Keyingi savol ›'}</button></div>
-    </div></div>}</section>; }
-  if (result) {
+    </div>}</section>; }
+  else if(result && resultView==='analysis'){resultContent=<section className="review-analysis"><h2>{result.title || 'Tahlil'}</h2>{readStatus('Tahlil')}</section>;}
+  else if (result) {
     const percent = Math.max(0, Math.min(100, Number(result.percentage) || 0)), shown = Math.round(percent), level = resultLevel(shown);
     const count = (kind:string) => review?.items.filter(item => reviewCell(item.result).className === kind).length ?? 0;
-    return <section className="result-screen">{feedback}
+    resultContent = <section className="result-screen">{notice&&feedback}
       <div><p className="result-kicker">Test yakunlandi</p><h2>{result.title}</h2></div>
       <div className={'result-card '+level.className}>
         <div className="result-ring"><svg viewBox="0 0 120 120" role="img" aria-label={'Natija: '+shown+' foiz, '+level.word}>
@@ -496,18 +513,19 @@ export default function StagingStudentPanel({port,person,groupId=null,onAuthLost
         <div className="result-facts"><div><small>To‘plangan ball</small><strong>{points(result.earned)} <em>/ {points(result.maximum)}</em></strong></div>
           <div><span className="result-level"><i/>{level.word}</span></div></div>
       </div>
+      {result.attemptId && !review && readStatus('Savollar natijasi')}
       {review && <><div className="review-head"><h3>Savollar</h3><span>{count('correct')} to‘g‘ri · {count('wrong')} xato · {count('blank')} javobsiz</span></div>
         <div className="review-card"><div className="review-grid" role="list" aria-label="Savollar natijasi">
         {review.items.map(item => { const cell = reviewCell(item.result);
           return <span role="listitem" key={item.label} className={'review-cell '+cell.className} aria-label={item.label+'-savol, '+cell.word}><b>{item.label}</b><CellIcon kind={cell.className}/></span>; })}</div>
         <p className="review-legend"><span><i className="correct"/>to‘g‘ri</span><span><i className="wrong"/>xato</span><span><i className="blank"/>javobsiz</span></p></div></>}
-      {(review?.analysisAvailable || result.analysisAvailable) && result.attemptId && <button className="tinted" disabled={busy} onClick={()=>void openAnalysis(result.attemptId!)}>Tahlil</button>}
-      <button className="primary" disabled={busy} onClick={()=>void run(refresh)}>Kabinetga qaytish</button></section>;
+      <button className="primary" disabled={busy} onClick={closeResult}>Kabinetga qaytish</button></section>;
   }
+  const resultModal=resultAuthorized&&result&&resultContent?<StudentResultSheet title={resultView==='result'?'Natija':'Tahlil'} onClose={closeResult} contentKey={resultView+'/'+String(detail)}>{resultContent}</StudentResultSheet>:null;
   const grouped = dashboard?.group?.status === 'active';
   const invites = !grouped && !invite ? dashboard?.invites ?? [] : [];
   const canSelfJoin = dashboard?.group===null && dashboard.openGroupsEnabled===true && !invite;
-  if (!grouped && !invite && !previouslyGrouped && !invites.length && !canSelfJoin) return <>{notice && feedback}{firstLoad ? testsLoading : ordinaryExams()}</>;
+  if (!grouped && !invite && !previouslyGrouped && !invites.length && !canSelfJoin) return <>{notice && feedback}{firstLoad ? testsLoading : ordinaryExams()}{resultModal}</>;
   const assignedAttempts = new Set(dashboard?.assignments.map(exam => exam.attemptId));
   const resultByAttempt = new Map<string,PilotResult>();
   for (const row of dashboard?.results ?? []) {
@@ -596,14 +614,14 @@ export default function StagingStudentPanel({port,person,groupId=null,onAuthLost
           <p className="card-note">Testni boshlash muddati tugagan.</p>,'wait');
         if (result) return card(exam.id,exam.title,facts(exam),<strong className="card-score">{Math.round(Number(result.percentage)||0)}%</strong>,
           <><span className="score-bar"><span style={{width:Math.max(0,Math.min(100,Number(result.percentage)||0))+'%'}}/></span>
-          <div className="card-actions"><button className="secondary" disabled={busy} onClick={()=>setResult(result)}>Natija</button>
-          {result.analysisAvailable && result.attemptId && <button className="secondary" disabled={busy} onClick={()=>{setResult(result); void openAnalysis(result.attemptId!);}}>Tahlil</button>}</div></>,'done');
+          <div className="card-actions"><button className="secondary" disabled={busy} onClick={()=>showResult(result)}>Natija</button>
+          {result.analysisAvailable && result.attemptId && <button className="secondary" disabled={busy} onClick={()=>showResult(result,'analysis')}>Tahlil</button>}</div></>,'done');
         return card(exam.id,exam.title,facts(exam),<span className="badge">Yakunlangan</span>,<p className="card-note">Test yakunlangan.</p>,'done');
       })}
       {dashboard.results.filter(row => row.attemptId === undefined || !assignedAttempts.has(row.attemptId)).map((row,i)=>
         card(row.attemptId ?? row.title ?? `result-${i}`,row.title ?? 'Guruh testi','',<strong className="card-score">{Math.round(Number(row.percentage)||0)}%</strong>,
-          <div className="card-actions"><button className="secondary" disabled={busy} onClick={()=>setResult(row)}>Natija</button>
-          {row.analysisAvailable && row.attemptId && <button className="secondary" disabled={busy} onClick={()=>{setResult(row); void openAnalysis(row.attemptId!);}}>Tahlil</button>}</div>,'done'))}</>}
+          <div className="card-actions"><button className="secondary" disabled={busy} onClick={()=>showResult(row)}>Natija</button>
+          {row.analysisAvailable && row.attemptId && <button className="secondary" disabled={busy} onClick={()=>showResult(row,'analysis')}>Tahlil</button>}</div>,'done'))}</>}
     </section>
     {startIntent && dashboard && <div className="exam-modal"><div role="dialog" aria-modal="true" aria-labelledby="start-title">
       <h2 id="start-title">Testni boshlaysizmi?</h2>
@@ -616,5 +634,5 @@ export default function StagingStudentPanel({port,person,groupId=null,onAuthLost
           ?matchingCommand('startAttempt',{assignmentId:startIntent.id}):command('startAttempt',{assignmentId:startIntent.id})),startIntent.title))}>Boshlash</button></div>
     </div></div>}
     {/* With invitations listed, an empty "no tests" card would contradict them: an empty set keeps only real exams. */}
-    {ordinaryExams(grouped ? new Set(dashboard!.assignments.map(exam => exam.id)) : invites.length ? new Set<string>() : undefined)}</>;
+    {ordinaryExams(grouped ? new Set(dashboard!.assignments.map(exam => exam.id)) : invites.length ? new Set<string>() : undefined)}{resultModal}</>;
 }

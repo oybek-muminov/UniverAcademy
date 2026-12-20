@@ -7,7 +7,7 @@ import {once} from 'node:events';
 import {createServer} from 'vite';
 
 const root = await realpath(resolve(dirname(fileURLToPath(import.meta.url)),'..'));
-const teacher=process.argv.includes('--teacher');
+const teacher=process.argv.includes('--teacher'),resultSheet=process.argv.includes('--result-sheet');
 const chrome=process.env.CHROME_BINARY||(process.platform==='win32'?'C:\\Program Files\\Google\\Chrome\\Application\\chrome.exe':'google-chrome');
 const directory=await mkdtemp(join(root,'.ua-matching-browser-'));
 const local=relative(root,await realpath(directory));
@@ -24,7 +24,7 @@ try{
   vite=await createServer({root,configFile:false,cacheDir:join(directory,'vite'),server:{host:'127.0.0.1',port:0,hmr:false,fs:{allow:[root,resolve(root,'../teacher-web'),resolve(root,'../../packages/test-content')]},watch:{ignored:['**/.ua-matching-browser-*/**']}},
     plugins:[{name:'matching-browser-test-only',configureServer(app){
       app.middlewares.use('/__matching_fixture',(_req,res)=>{
-        res.setHeader('content-type','text/html; charset=utf-8');res.end('<!doctype html><meta name="viewport" content="width=device-width,initial-scale=1"><div id="root"></div><script type="module" src="/tests/fixtures/'+(teacher?'staging-matching-teacher-browser.mjs':'staging-matching-browser.tsx')+'"></script>');
+        res.setHeader('content-type','text/html; charset=utf-8');res.end('<!doctype html><meta name="viewport" content="width=device-width,initial-scale=1"><div id="root"></div><script type="module" src="/tests/fixtures/'+(resultSheet?'student-result-sheet-browser.tsx':teacher?'staging-matching-teacher-browser.mjs':'staging-matching-browser.tsx')+'"></script>');
       });
     }}]});
   await vite.listen();
@@ -57,12 +57,23 @@ try{
   const width=teacher?1152:process.argv.includes('--narrow')?320:390;
   await cmd('Emulation.setDeviceMetricsOverride',{width,height:844,deviceScaleFactor:1,mobile:!teacher});
   await cmd('Page.navigate',{url:'http://127.0.0.1:'+port+'/__matching_fixture'});
+  if(resultSheet){
+    await cmd('Emulation.setTouchEmulationEnabled',{enabled:true,maxTouchPoints:1});
+    for(const phase of ['up','down']){
+      const at=await eventually(async()=>{const v=await cmd('Runtime.evaluate',{expression:"document.body.dataset.failure?{error:document.body.dataset.failure}:document.body.dataset.gesture==='"+phase+"'?(()=>{const b=document.querySelector('.student-result-handle').getBoundingClientRect();return {x:b.x+b.width/2,y:b.y+b.height/2}})():null",returnByValue:true});return v.result.value;});
+      assert(!at.error,at.error);
+      const end=phase==='up'?Math.max(4,at.y-85):at.y+120;
+      await cmd('Input.dispatchTouchEvent',{type:'touchStart',touchPoints:[at]});
+      for(const fraction of [.3,.65,1]){await cmd('Input.dispatchTouchEvent',{type:'touchMove',touchPoints:[{x:at.x,y:at.y+(end-at.y)*fraction}]});await sleep(35);}
+      await cmd('Input.dispatchTouchEvent',{type:'touchEnd',touchPoints:[]});
+    }
+  }
   const result=await eventually(async()=>{
     const x=await cmd('Runtime.evaluate',{expression:'({state:document.body?.dataset.fixture, error:document.body?.dataset.failure, body:document.body?.innerText?.slice(-500)})',returnByValue:true});
     return x.result.value?.state?x.result.value:null;
   },28000);
   assert.equal(result.state,'pass',result.error??result.body);
-  console.log(teacher?'Chrome teacher fixture: guarded assignment, scheduled selection, exact replay and legacy regression passed':
+  console.log(resultSheet?'Chrome result sheet '+width+'px: gestures, full screen, lazy reads and closing passed':teacher?'Chrome teacher fixture: guarded assignment, scheduled selection, exact replay and legacy regression passed':
     'Chrome mobile fixture '+width+'px: graph once, independent repeated choices, refresh, submit, timer expiry and ordinary regression passed');
 }finally{
   debug?.close();

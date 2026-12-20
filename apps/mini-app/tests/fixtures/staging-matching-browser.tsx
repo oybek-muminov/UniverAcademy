@@ -113,10 +113,10 @@ async function check(){
   await until(()=>rows().length===3,'resumed answers');
   assert(rows().map(picked).join(',')===[choices[0].id,choices[0].id,''].join(','),'wrong resumed choices');
   await press('Testni yakunlash');await press('Yakunlash');
-  await until(()=>find('2 / 35')&&find('Test yakunlandi'),'confirmed result');
+  await until(()=>document.querySelector('dialog[open] .result-screen')?.textContent?.includes('2 / 35')&&document.querySelector('dialog[open] .result-kicker')?.textContent==='Test yakunlandi','confirmed result');
   assert(!document.querySelector('.matching-exam-block'),'terminal questions still visible');
   status='available';answers=[];expires=true;mount(3);await press('Testni boshlash');await press('Boshlash');
-  await until(()=>find('Test yakunlandi')&&status==='expired','automatic expiry');
+  await until(()=>document.querySelector('dialog[open] .result-kicker')?.textContent==='Test yakunlandi'&&status==='expired','automatic expiry');
   assert(!events.includes('client-calculated-score'),'unexpected local scoring');
   ordinaryMode=true;status='available';mount(4);await press('Testni boshlash');await press('Boshlash');
   await until(()=>find('0 / 1'),'ordinary screen');

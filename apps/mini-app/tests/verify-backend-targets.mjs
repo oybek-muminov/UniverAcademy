@@ -876,6 +876,8 @@ const FEEDBACK_TEXT_INBOX_SHA256 = '13e75e0a7fbee5f7ee1a999c79d1c248e5ab2ebd035d
 applySourceTransition('feedback-text-inbox-overlay.json', FEEDBACK_TEXT_INBOX_SHA256, '6121351e4633eb5b539e8cdc9cf47d93d6904f33', 'FEEDBACK_TEXT_INBOX');
 const FEEDBACK_GUARD_SYNC_SHA256 = '42e7b456765a1fd72c3e412f83fdb217a01c201df9902066308f6c23f25b63ba';
 applySourceTransition('feedback-guard-sync-overlay.json', FEEDBACK_GUARD_SYNC_SHA256, '1d572678c62862bdf707db608d38ced098da8eb8', 'FEEDBACK_GUARD_SYNC');
+const STUDENT_RESULT_SHEET_SHA256 = '4de6bbbf35807338859f593a771bd75d27a37fab82d5d49ff2c18832d35f4e78';
+applySourceTransition('student-result-sheet-overlay.json', STUDENT_RESULT_SHEET_SHA256, '531e02bdd67b0caf7e18e9b7627388c53b4b1eab', 'STUDENT_RESULT_SHEET');
 for (const file of selected.values()) {
   const bytes = readTarget(file.path);
   if (currentRuntimePaths.includes(file.path)) {
