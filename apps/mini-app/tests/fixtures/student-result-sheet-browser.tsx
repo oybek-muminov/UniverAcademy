@@ -18,6 +18,8 @@ const port={dashboard:async()=>{calls.push('dashboard');return dashboard;},comma
   throw Error('unexpected route '+action);
 }} as unknown as StagingStudentPort;
 const assert=(ok:unknown,message:string)=>{if(!ok)throw Error(message);};
+const bridge={isExpanded:false,isVerticalSwipesEnabled:true,expand(){this.isExpanded=true;},disableVerticalSwipes(){this.isVerticalSwipesEnabled=false;},enableVerticalSwipes(){this.isVerticalSwipesEnabled=true;}};
+Object.assign(window,{Telegram:{WebApp:bridge}});
 const root=createRoot(document.querySelector('#root')!);
 root.render(<StagingStudentPanel port={port} person={id(1)} groupId={id(2)} onJoined={async()=>{}} onAuthLost={()=>{throw Error('auth lost');}} ordinaryExams={()=>null}/>);
 const sleep=(ms:number)=>new Promise(r=>setTimeout(r,ms));
@@ -32,18 +34,13 @@ async function check(){
   await until(()=>first.querySelector('[aria-label="Savollar natijasi"]'),'review grid');
   assert(num('reviewAttempt')===1&&num('attemptAnalysis')===0,'result fetch only');
   assert(document.querySelector('.group-tests .test-card'),'underlying list removed');
-  assert(first.getBoundingClientRect().height<innerHeight,'initial sheet not partial');
-  aria('Butun ekranga kengaytirish')!.click();
-  await until(()=>dialog()?.classList.contains('full'),'full button');
-  assert(Math.abs(first.getBoundingClientRect().height-innerHeight)<=2,'full viewport');
-  aria('Oynani kichraytirish')!.click();
-  await until(()=>!dialog()?.classList.contains('full'),'collapse');
   await until(()=>first.getAnimations().length===0,'sheet enter animation finished');
-  document.body.dataset.gesture='up';
-  await until(()=>dialog()?.classList.contains('full'),'swipe up expands');
-  document.body.dataset.gesture='down';
-  await until(()=>!dialog(),'swipe down closes');
-  delete document.body.dataset.gesture;
+  const bounds=first.getBoundingClientRect();
+  assert(Math.abs(bounds.height-innerHeight)<=2&&Math.abs(bounds.width-innerWidth)<=2&&bounds.top===0&&bounds.left===0,'full viewport');
+  assert(!first.querySelector('.student-result-handle')&&!aria('Butun ekranga kengaytirish'),'obsolete controls');
+  assert(bridge.isExpanded&&!bridge.isVerticalSwipesEnabled,'Telegram expanded and swipes disabled');
+  aria('Oynani yopish')!.click();await until(()=>!dialog(),'result closed');
+  assert(bridge.isVerticalSwipesEnabled,'Telegram swipes restored');
   assert(num('dashboard')===1,'close caused dashboard reload');
   (await until(()=>btn('Tahlil'),'analysis opener')).click();
   const second=await until(dialog,'analysis dialog');
@@ -59,12 +56,16 @@ async function check(){
   assert(!btn('‹ Natija',second),'analysis should not link to result');
   second.dispatchEvent(new Event('cancel',{cancelable:true}));
   await until(()=>!dialog(),'escape close');
+  assert(bridge.isVerticalSwipesEnabled,'escape restored Telegram swipes');
+  bridge.isVerticalSwipesEnabled=false;
   (await until(()=>btn('Natija'),'independent result opener')).click();
   const another=await until(dialog,'result reopens');
   await until(()=>another.querySelector('[aria-label=\"Savollar natijasi\"]'),'reopened result grid');
   assert(!btn('Tahlil',another),'result should not contain analysis button');
   assert(num('reviewAttempt')===2,'independent result opening fetches once');
   aria('Oynani yopish')!.click();await until(()=>!dialog(),'result closed');
+  assert(!bridge.isVerticalSwipesEnabled,'previously disabled swipes preserved');
+  bridge.isVerticalSwipesEnabled=true;
   delayed=true;
   (await until(()=>btn('Tahlil'),'delayed opener')).click();
   await until(()=>hold,'analysis request started');
@@ -76,6 +77,7 @@ async function check(){
   const rotated={...port};root.render(<StagingStudentPanel port={rotated} person={id(1)} groupId={id(2)} onJoined={async()=>{}} onAuthLost={()=>{throw Error('auth lost');}} ordinaryExams={()=>null}/>);
   await until(()=>!dialog(),'port rotation hides prior protected result');
   await until(()=>num('dashboard')===2,'new scope dashboard');
+  assert(bridge.isVerticalSwipesEnabled,'scope rotation restored Telegram swipes');
   root.unmount();assert(document.body.style.overflow==='','body scroll not restored');
   document.body.dataset.fixture='pass';
 }

@@ -884,6 +884,8 @@ const STUDENT_ANALYSIS_DATE_LABEL_SHA256 = '19a3ee4badd7315914417057c9a6123c36d1
 applySourceTransition('student-analysis-date-label-overlay.json', STUDENT_ANALYSIS_DATE_LABEL_SHA256, '9db3bb80c2fb2bc8a06660dcefda95d49a5af02d', 'STUDENT_ANALYSIS_DATE_LABEL');
 const STUDENT_RESULT_SCROLL_COMPAT_SHA256 = '601eb050e114dc205ede4854ad02f8e6b972ea3b62815fa9952ed86172c925b7';
 applySourceTransition('student-result-scroll-compat-overlay.json', STUDENT_RESULT_SCROLL_COMPAT_SHA256, '7318e9d5080ec79f0b3d84abfb0abeb9f9bf2180', 'STUDENT_RESULT_SCROLL_COMPAT');
+const STUDENT_RESULT_FULLSCREEN_SHA256 = '349969a572cf81e6e1727722a269e571352a0aa95313b397863f3082f77b8705';
+applySourceTransition('student-result-fullscreen-overlay.json', STUDENT_RESULT_FULLSCREEN_SHA256, '98924faa84ae8c288237865e9731af26ba10548d', 'STUDENT_RESULT_FULLSCREEN');
 for (const file of selected.values()) {
   const bytes = readTarget(file.path);
   if (currentRuntimePaths.includes(file.path)) {
