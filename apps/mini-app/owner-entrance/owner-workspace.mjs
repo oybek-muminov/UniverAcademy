@@ -439,14 +439,14 @@ export function mountOwnerCabinet(host, options) {
         const blocked = a => !a.cancelled && Number.isSafeInteger(a.closesAt) && a.closesAt > m.now;
         const busy = tasks.some(blocked);
         const actions = groupActions(g, students, tasks, busy);
-        const currentTab = groupTabs.get(id) ?? 'students';
-        const tabs = [['students','O\u2018quvchilar'],['teachers','Ustozlar'],['tests','Testlar'],['stats','Statistika']];
+        const currentTab = groupTabs.get(id) ?? 'teachers';
+        const tabs = [['teachers','Ustozlar'],['tests','Testlar'],['students','O\u2018quvchilar']];
         const profileRow = (name, sub, onclick, extra, supervisor=false) => h('li.group-detail-row', {class:supervisor?'supervisor-row':''},
           button(name, onclick, 'group-profile row-open', {disabled:!onclick, title:sub}), h('span.group-row-meta',null,sub), h('div.group-row-actions',null,...extra));
         const sortedTeachers = [...teachers].sort((a,b)=>Number(b.teacherId===g.supervisorId)-Number(a.teacherId===g.supervisorId));
         if(g.supervisorId && !sortedTeachers.some(t=>t.teacherId===g.supervisorId))
           sortedTeachers.unshift({teacherId:g.supervisorId,subjectId:null,supervisor:true,displayOnly:true});
-        const teacherRows = sortedTeachers.length ? h('ul.card.rows',null,sortedTeachers.map(t=>{
+        const teacherRows = sortedTeachers.length ? h('ul.card.rows.group-teacher-list',null,sortedTeachers.map(t=>{
           const info=m.T.get(t.teacherId), supervisor=t.teacherId===g.supervisorId, controls=[];
           const name=info?.name ?? t.name ?? 'Noma\u2019lum ustoz';
           if(supervisor)controls.push(badge('Nazoratchi','good'));
@@ -468,17 +468,19 @@ export function mountOwnerCabinet(host, options) {
           const sub=[t.subjectId?subjectName(t.subjectId):null,info?'ID '+info.cabinetId:null].filter(Boolean).join(' / ');
           return profileRow(name,sub,info?()=>go(teacherPage(t.teacherId)):null,controls,supervisor);
         })) : empty('Guruh ustozsiz','Ustozsiz guruhga o\u2018quvchi qo\u2018shilmaydi va test berilmaydi.');
-        const studentRows=students.length?h('ul.card.rows',null,students.map(s=>profileRow(studentName(s),s.cabinetId?'ID '+s.cabinetId:'',
+        const studentRows=students.length?h('ul.card.rows.group-student-list',null,students.map(s=>profileRow(studentName(s),s.cabinetId?'ID '+s.cabinetId:'',
           ()=>go(studentPage(s.id)),isActive&&s.cabinetId?[button('Guruhdan chiqarish',()=>openSheet(confirmSheet({kind:'guruh',what:'Guruhdan chiqarish',heading:studentName(s),
             rule:studentName(s)+' guruhdan chiqariladi. Natijalari saqlanadi.',
             run:key=>port.removeMember(g.id,s.cabinetId,key),done:studentName(s)+' guruhdan chiqarildi.',hash:here})),'small',
             {disabled:busy,title:busy?'Test muddati tugagach chiqarish mumkin.':undefined})]:[]))):empty('Guruhda o\u2018quvchi yo\u2018q.',null);
         const sortedTasks=[...tasks].sort((a,b)=>Number(m.isOpen(b))-Number(m.isOpen(a))||(b.opensAt??0)-(a.opensAt??0));
-        const testRows=sortedTasks.length?rowsList(sortedTasks.map(a=>{
-          const tst=m.X.get(a.testId), rs=m.snap.results.filter(r=>r.assignmentId===a.id).map(r=>r.percentage), share=goodShare(rs);
+        const testRows=sortedTasks.length?h('ul.card.rows.group-test-list',null,sortedTasks.map(a=>{
+          const tst=m.X.get(a.testId), count=m.snap.results.filter(r=>r.assignmentId===a.id).length;
           const status=a.cancelled?'Bekor qilingan':m.isEarlyClosed(a)?'Muddatidan oldin yakunlangan':m.isOpen(a)?(a.opensAt>m.now?'Rejalashtirilgan: '+full(a.opensAt):day(a.closesAt)+' gacha ochiq'):day(a.closesAt)+'da yopilgan';
-          return [{onclick:()=>tst&&go(testPage(tst.id))},[h('b',null,tst?.title??'Test'),h('span',null,status)],
-            [tst?chip(tst.subjectId):null,rs.length+' topshirgan',share===null?null:String(GOOD)+'%+: '+share+'%',m.isOpen(a)?badge(a.opensAt>m.now?'Rejalashtirilgan':'Ochiq','good'):badge('Yopilgan','mute')]];
+          const state=m.isOpen(a)?badge(a.opensAt>m.now?'Rejalashtirilgan':'Ochiq','good'):badge('Yopilgan','mute');
+          return h('li',null,h('button.row-open.group-test-row',{type:'button',onclick:()=>tst&&go(testPage(tst.id))},
+            h('b.group-test-name',null,tst?.title??'Test'),h('span.group-test-date',null,status),
+            h('span.group-test-subject',null,tst?chip(tst.subjectId):null),h('span.group-test-count',null,count+' ta natija'),h('span.group-test-state',null,state)));
         })):empty('Bu guruhga hali test berilmagan.',null);
         const pctsBySubject=subjects.map(sid=>{const mine=tasks.filter(a=>m.X.get(a.testId)?.subjectId===sid);const ps=m.snap.results.filter(r=>mine.some(a=>a.id===r.assignmentId)).map(r=>r.percentage);return {sid,n:ps.length,share:goodShare(ps)};}).filter(x=>x.n);
         const stats=pctsBySubject.length?h('div.card.chart',null,h('div.cap',null,h('span',null,'Fan bo\u2018yicha: testlarni '+GOOD+'% va undan yuqori ishlaganlar')),
@@ -486,8 +488,7 @@ export function mountOwnerCabinet(host, options) {
         const contentByTab={
           students:[studentRows, actions.students],
           teachers:[teacherRows, actions.teachers],
-          tests:[testRows,actions.tests],
-          stats:[stats]
+          tests:[testRows,actions.tests]
         };
         const tabNav=h('div.group-tabs',{role:'tablist','aria-label':'Guruh bo\u2018limlari'},tabs.map(([key,label],i)=>button(label,()=>{
           groupTabs.set(id,key);draw();workspace.querySelector('[data-group-tab="'+key+'"]')?.focus();
@@ -497,7 +498,7 @@ export function mountOwnerCabinet(host, options) {
             groupTabs.set(id,tabs[next][0]);draw();workspace.querySelector('[data-group-tab="'+tabs[next][0]+'"]')?.focus();}})));
         return [h('div.headline.group-headline',null,h('div',null,h('div.kind',null,'Guruh'),h('h2',null,g.name),h('p',null,day(g.createdAt)+'da yaratilgan')),actions.header),
           statsCard([['O\u2018quvchilar',students.length],['Ustozlar',teachers.length],['Ochiq testlar',open.length],['Yopilgan testlar',tasks.length-open.length]]),
-          actions.misc, tabNav, h('section.group-panel',{role:'tabpanel',id:'group-tab-panel','aria-labelledby':'group-tab-'+currentTab},...contentByTab[currentTab])];
+          actions.misc, tabNav, h('section.group-panel',{role:'tabpanel',id:'group-tab-panel','aria-labelledby':'group-tab-'+currentTab},...contentByTab[currentTab]),section('Statistika',stats)];
       }};
     }
     function studentRows(s) {
@@ -815,10 +816,11 @@ export function mountOwnerCabinet(host, options) {
       const footer=(...nodes)=>h('div.group-footer',null,...nodes);
       const confirm=(label,config,props={})=>button(label,()=>openSheet(confirmSheet({kind:'guruh',hash:here,...config})), 'small',props);
       if(typeof g.selfJoinOpen==='boolean'){
-        const toggle=button(g.selfJoinOpen?'\u{1F310} Ochiq':'\u{1F512} Yopiq',()=>openSheet(confirmSheet({kind:'guruh',what:'Ommaviy kirish',heading:g.name,
+        const toggle=button('Ommaviy guruh',()=>openSheet(confirmSheet({kind:'guruh',what:'Ommaviy kirish',heading:g.name,
           rule:g.selfJoinOpen?'Guruhsiz yangi o\u2018quvchilar mustaqil qo\u2018shila olmaydi. Mavjud a\u2019zolar saqlanadi.':'Guruhsiz o\u2018quvchilar taklifsiz mustaqil qo\u2018shila oladi.',
           run:key=>port.setGroupJoinOpen(g.id,!g.selfJoinOpen,key),done:g.selfJoinOpen?'Ommaviy kirish yopildi.':'Ommaviy kirish ochildi.',hash:here})),
-          'group-switch',{role:'switch','aria-checked':String(g.selfJoinOpen),'aria-label':'Ommaviy kirish',title:g.selfJoinOpen?'Ommaviy kirishni yopish':'Ommaviy kirishni ochish'});
+          'group-switch',{role:'switch','aria-checked':String(g.selfJoinOpen),'aria-label':'Ommaviy guruh',title:g.selfJoinOpen?'Ommaviy kirishni yopish':'Ommaviy kirishni ochish'});
+        toggle.append(h('span.group-switch-track',{'aria-hidden':'true'}));
         result.header=h('div.group-public-controls',null,toggle,typeof g.selfJoinDescription==='string'?button('Tavsif',()=>openSheet(descriptionSheet(g,here)),'small'):null);
       }
       const free=m.snap.students.filter(s=>s.enabled&&s.registered&&!s.groupId&&s.cabinetId).map(s=>({name:studentName(s),sub:'ID '+s.cabinetId,find:studentName(s)+' '+s.cabinetId,s}));

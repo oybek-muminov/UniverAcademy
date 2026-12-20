@@ -210,6 +210,7 @@ test('sections and in-place pages: subject, teacher, group, student and test, wi
   assert.match(s.host.querySelector('.dhead button').textContent, /Fizika/, 'the back button names where it returns');
   [...s.host.querySelectorAll('.row-open')].find(b => b.textContent.includes('11-A sinf')).click();
   await s.until(() => s.host.querySelector('.oc-main[data-kind=guruh]'));
+  s.host.querySelector('[data-group-tab=students]').click();
   [...s.host.querySelectorAll('.row-open')].find(b => b.textContent.includes('Aziz Karimov')).click();
   await s.until(() => s.host.querySelector('.oc-main[data-kind=oquvchi]'));
   assert.match(s.host.textContent, /84%/);
@@ -364,7 +365,7 @@ const inSheet = (s, name) => { const b = [...s.host.querySelectorAll('.sheet but
 test('adding a student to a group sends one addMember with a key, then reloads with a notice', async t => {
   const p = pilot(), sent = [];
   const s = setup(t, { answer: server({ data: p.snapshot, commands: { addMember: (body, o) => { sent.push([body, o.headers['Idempotency-Key']]); return { id: p.group.id, name: p.group.name }; } } }) });
-  await openPage(s, '#guruh-' + p.group.id, /O‘quvchi qo‘shish/);
+  await openPage(s, '#guruh-' + p.group.id, /Ochiq testlar/); s.host.querySelector('[data-group-tab=students]').click();
   press(s, 'O‘quvchi qo‘shish');
   await s.until(() => s.host.querySelector('.sheet'));
   assert.match(s.host.querySelector('.sheet').textContent, /Dilnoza Rahimova/); assert.doesNotMatch(s.host.querySelector('.sheet').textContent, /Aziz Karimov/);
@@ -392,7 +393,7 @@ test('a busy group offers no delete; a refused command shows the reason and keep
   const p = pilot(), empty = { ...p.group, id: id(), name: 'Bo‘sh guruh' };
   p.snapshot.groups.push(empty);
   const s = setup(t, { answer: server({ data: p.snapshot, commands: { deleteGroup: () => ({ __status: 409, error: { code: 'GROUP_NOT_EMPTY' } }) } }) });
-  await openPage(s, '#guruh-' + p.group.id, /O‘quvchi qo‘shish/);
+  await openPage(s, '#guruh-' + p.group.id, /Ochiq testlar/); s.host.querySelector('[data-group-tab=students]').click();
   assert(!buttons(s).some(b => b.textContent === 'Guruhni o‘chirish'));
   go(s, '#guruh-' + empty.id); await s.until(() => buttons(s).some(b => b.textContent === 'Guruhni o‘chirish')); await settle();
   press(s, 'Guruhni o‘chirish');
@@ -470,7 +471,7 @@ test('while the group has an open test, the Owner sees a warning instead of move
   await openPage(s, '#oquvchi-' + p.inGroup.id, /ochiq test bor/);
   for (const name of ['Boshqa guruhga o‘tkazish', 'Guruhdan chiqarish']) assert(!buttons(s).some(b => b.textContent === name));
   assert(buttons(s).some(b => b.textContent === 'Kirishni to‘xtatish'));
-  go(s, '#guruh-' + p.group.id); await s.until(() => /O‘quvchi qo‘shish/.test(s.host.textContent)); await settle();
+  go(s, '#guruh-' + p.group.id); await s.until(() => /Ochiq testlar/.test(s.host.textContent)); await settle(); s.host.querySelector('[data-group-tab=students]').click();
   assert(!buttons(s).some(b => b.textContent === 'Ustozni bo‘shatish'));
 });
 test('the Owner stops a student’s access, releases a teacher and removes the teacher role, each after a confirmation', async t => {
@@ -675,7 +676,10 @@ test('group tabs retain selection; profile and row actions are siblings; guarded
   const s=setup(t,{answer:server({data:p.snapshot,commands:{setGroupSupervisor:body=>{sent.push(body);p.group.supervisorId=body.teacherId;return {id:body.teacherId,groupId:body.groupId};}}})});
   await openPage(s,'#guruh-'+p.group.id,/Ochiq testlar/);
   const tab=k=>s.host.querySelector('[data-group-tab="'+k+'"]');
-  assert.equal(tab('students').getAttribute('aria-selected'),'true');
+  assert.equal(tab('teachers').getAttribute('aria-selected'),'true');
+  assert.deepEqual([...s.host.querySelectorAll('[role=tab]')].map(x=>x.dataset.groupTab),['teachers','tests','students']);
+  assert([...s.host.querySelectorAll('h3')].some(x=>x.textContent==='Statistika'));
+  tab('students').click();
   assert(!s.host.querySelector('.ownbox'));
   const remove=buttons(s).find(b=>b.textContent==='Guruhdan chiqarish');assert(remove.disabled);remove.click();assert(!s.host.querySelector('.sheet'));
   tab('teachers').click();
@@ -692,6 +696,8 @@ test('group tabs retain selection; profile and row actions are siblings; guarded
   assert.equal(s.host.querySelector('.supervisor-row button.group-profile').textContent,p.teacher.name);
   tab('tests').click();
   assert.match(s.host.querySelector('.group-panel .rows li:first-child').textContent,/Scheduled test/);
+  assert(!s.host.querySelector('.group-panel').textContent.includes('%'));
+  assert(s.host.querySelector('.group-test-row .group-test-count'));
   press(s,'Yangilash');await s.until(()=>tab('tests')?.getAttribute('aria-selected')==='true');
   assert.equal(location.hash,'#guruh-'+p.group.id);
 });
@@ -726,7 +732,7 @@ test('relocated group actions send exact attach, clear, detach and remove comman
   const action=(name,label)=>[...row(name).querySelectorAll('.group-row-actions button')].find(b=>b.textContent===label);
   const stillGroup=()=>{assert.equal(location.hash,groupHash);assert.equal(s.host.querySelector('.oc-main').dataset.kind,'guruh');assert(!s.host.querySelector('button button'));};
   const refreshed=async(key,check)=>{await s.until(()=>selected(key)&&!s.host.querySelector('.sheet')&&check());stillGroup();};
-  assert(selected('students'));tab('teachers').click();
+  assert(selected('teachers'));
   press(s,'Ustoz qo\u2018shish');assert.equal(sent.length,0);stillGroup();
   assert.match(s.host.querySelector('.sheet').textContent,/Matematika ustozi/);
   inSheet(s,'Tanlash');assert.equal(sent.length,0);inSheet(s,'Tasdiqlash');
@@ -850,9 +856,10 @@ test('owner can explicitly open and close an existing active group; old and pend
   assert.equal(marker(groupRow('Ochiq sinf')).textContent,'\u{1F310} Ochiq');
   for(const name of ['Eski sinf','Arxiv sinf',p.pending.name])assert(!marker(groupRow(name)));
   assert.match(groupRow(p.group.name).textContent,/Ochiq test:/);
-  await openPage(s,'#guruh-'+p.group.id,/Yopiq/);
+  await openPage(s,'#guruh-'+p.group.id,/Ommaviy guruh/);
   const toggle=()=>s.host.querySelector('[role=switch]');
   assert.equal(toggle().getAttribute('aria-checked'),'false');
+  assert.equal(toggle().textContent,'Ommaviy guruh');assert(toggle().querySelector('.group-switch-track'));
   assert(!s.host.querySelector('textarea'));
   press(s,'Tavsif');
   const desc=()=>s.host.querySelector('.sheet textarea');
@@ -876,7 +883,7 @@ test('owner can explicitly open and close an existing active group; old and pend
 test('description save refuses stale openness before issuing a command',async t=>{
   const p=pilot(),sent=[];p.group.selfJoinOpen=false;p.group.selfJoinDescription='Eski tavsif';
   const s=setup(t,{answer:server({data:p.snapshot,commands:{setGroupJoinOpen:body=>{sent.push(body);return {id:p.group.id,open:body.open,description:body.description};}}})});
-  await openPage(s,'#guruh-'+p.group.id,/Yopiq/);
+  await openPage(s,'#guruh-'+p.group.id,/Ommaviy guruh/);
   press(s,'Tavsif');s.host.querySelector('.sheet textarea').value='Yangi tavsif';
   p.group.selfJoinOpen=true;
   inSheet(s,'Saqlash');await s.until(()=>s.host.querySelector('.sheet [role=status]')?.textContent.includes('o\u2018zgargan'));
@@ -888,10 +895,10 @@ test('the Owner treats a durable early closure as ended while preserving the sch
   const original=p.open.closesAt;
   p.open.closedEarlyAt=now-1000;
   const s=setup(t,{answer:server({data:p.snapshot})});
-  await openPage(s,'#guruh-'+p.group.id,/Ochiq testlar/); assert(buttons(s).find(b=>b.textContent==='Guruhdan chiqarish').disabled); s.host.querySelector('[data-group-tab=tests]').click();
+  await openPage(s,'#guruh-'+p.group.id,/Ochiq testlar/); s.host.querySelector('[data-group-tab=students]').click(); assert(buttons(s).find(b=>b.textContent==='Guruhdan chiqarish').disabled); s.host.querySelector('[data-group-tab=tests]').click();
   assert.match(s.host.textContent,/Muddatidan oldin yakunlangan/);
   assert.doesNotMatch(s.host.textContent,/Guruhda ochiq test bor/);
-  assert.match(s.host.textContent,/1 topshirgan/);
+  assert.match(s.host.textContent,/1 ta natija/);
   await openPage(s,'#test-'+p.test.id,/Muddatidan oldin yakunlangan/);
   const {cleanSnapshot,buildModel,overview}=await import('../../apps/mini-app/owner-entrance/owner-model.mjs');
   const m=buildModel(cleanSnapshot(p.snapshot));
