@@ -695,6 +695,61 @@ test('group tabs retain selection; profile and row actions are siblings; guarded
   press(s,'Yangilash');await s.until(()=>tab('tests')?.getAttribute('aria-selected')==='true');
   assert.equal(location.hash,'#guruh-'+p.group.id);
 });
+
+test('relocated group actions send exact attach, clear, detach and remove commands and refresh the chosen tab',async t=>{
+  const p=pilot(),sent=[];
+  const maths={...p.teacher,id:id(),name:'Matematika ustozi',cabinetId:'0807896721',subjects:['math']};
+  const rowFor=(teacher,supervisor=false)=>({teacherId:teacher.id,subjectId:teacher.subjects[0],name:teacher.name,active:true,supervisor});
+  p.snapshot.teachers.push(maths);p.snapshot.groupTeachers=true;p.snapshot.supervisorCommand=true;
+  p.group.supervisorId=p.teacher.id;p.group.teacherIds=[p.teacher.id];p.group.teachers=[rowFor(p.teacher,true)];
+  p.open.closesAt=now-1000;
+  const record=(name,update)=>body=>{sent.push([name,body]);return update(body);};
+  const s=setup(t,{answer:server({data:p.snapshot,commands:{
+    attachGroupTeacher:record('attachGroupTeacher',body=>{
+      p.group.teacherIds.push(body.teacherId);p.group.teachers.push(rowFor(maths));return {id:body.teacherId,groupId:body.groupId,subjectId:'math'};
+    }),
+    clearGroupSupervisor:record('clearGroupSupervisor',body=>{
+      p.group.supervisorId=null;p.group.teachers.forEach(row=>row.supervisor=false);return {groupId:body.groupId};
+    }),
+    detachGroupTeacher:record('detachGroupTeacher',body=>{
+      p.group.teacherIds=p.group.teacherIds.filter(x=>x!==body.teacherId);p.group.teachers=p.group.teachers.filter(x=>x.teacherId!==body.teacherId);return {id:body.teacherId,groupId:body.groupId};
+    }),
+    removeMember:record('removeMember',body=>{
+      p.inGroup.groupId=null;return {id:p.inGroup.id,groupId:body.groupId,status:'removed'};
+    })
+  }})});
+  const groupHash='#guruh-'+p.group.id;
+  await openPage(s,groupHash,/Ochiq testlar/);
+  const tab=key=>s.host.querySelector('[data-group-tab="'+key+'"]');
+  const selected=key=>tab(key)?.getAttribute('aria-selected')==='true';
+  const row=name=>[...s.host.querySelectorAll('.group-detail-row')].find(r=>r.querySelector('.group-profile')?.textContent===name);
+  const action=(name,label)=>[...row(name).querySelectorAll('.group-row-actions button')].find(b=>b.textContent===label);
+  const stillGroup=()=>{assert.equal(location.hash,groupHash);assert.equal(s.host.querySelector('.oc-main').dataset.kind,'guruh');assert(!s.host.querySelector('button button'));};
+  const refreshed=async(key,check)=>{await s.until(()=>selected(key)&&!s.host.querySelector('.sheet')&&check());stillGroup();};
+  assert(selected('students'));tab('teachers').click();
+  press(s,'Ustoz qo\u2018shish');assert.equal(sent.length,0);stillGroup();
+  assert.match(s.host.querySelector('.sheet').textContent,/Matematika ustozi/);
+  inSheet(s,'Tanlash');assert.equal(sent.length,0);inSheet(s,'Tasdiqlash');
+  await refreshed('teachers',()=>!!row(maths.name));
+  assert.deepEqual(sent,[['attachGroupTeacher',{groupId:p.group.id,teacherId:maths.id}]]);
+  const full=buttons(s).find(b=>b.textContent==='Ustoz qo\u2018shish');assert(full.disabled);
+  action(p.teacher.name,'Olib tashlash').click();stillGroup();assert.equal(sent.length,1);
+  inSheet(s,'Bekor qilish');assert.equal(sent.length,1);assert(row(p.teacher.name).classList.contains('supervisor-row'));
+  action(p.teacher.name,'Olib tashlash').click();inSheet(s,'Tasdiqlash');
+  await refreshed('teachers',()=>!s.host.querySelector('.supervisor-row'));
+  assert(row(p.teacher.name));assert(row(maths.name));assert.deepEqual(sent[1],['clearGroupSupervisor',{groupId:p.group.id}]);
+  const detach=action(maths.name,'Bo\u2018shatish');assert(!detach.disabled);detach.click();stillGroup();assert.equal(sent.length,2);
+  inSheet(s,'Tasdiqlash');await refreshed('teachers',()=>!row(maths.name));
+  assert(row(p.teacher.name));assert.deepEqual(sent[2],['detachGroupTeacher',{groupId:p.group.id,teacherId:maths.id}]);
+  assert(!buttons(s).find(b=>b.textContent==='Ustoz qo\u2018shish').disabled);
+  tab('students').click();
+  const remove=action(p.inGroup.name,'Guruhdan chiqarish');assert(!remove.disabled);remove.click();stillGroup();assert.equal(sent.length,3);
+  inSheet(s,'Bekor qilish');assert.equal(sent.length,3);assert(row(p.inGroup.name));
+  action(p.inGroup.name,'Guruhdan chiqarish').click();inSheet(s,'Tasdiqlash');
+  await refreshed('students',()=>!row(p.inGroup.name));
+  assert.deepEqual(sent[3],['removeMember',{groupId:p.group.id,univeracademy_id:p.inGroup.cabinetId}]);
+  assert.equal(sent.length,4);
+});
 test('Settings: the default test minutes and the channel switch change after a confirmation', async t => {
   const p = pilot(), sent = [];
   p.snapshot.settings = { channelGate: null, defaultTestMinutes: null, requiredChannels: [{ username: '@PhysicsHubUZ', title: 'Physics Hub' }] };

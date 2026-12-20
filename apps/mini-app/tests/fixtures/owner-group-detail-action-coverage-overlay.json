@@ -1,0 +1,12 @@
+{
+ "format_version": 1,
+ "base_commit": "3496b0541caee2a9a46697c4826c6caf527a7ede",
+ "files": [
+  {
+   "path": "tests/teacher-staging-pilot/owner-browser.test.mjs",
+   "previous_sha256": "141b6dcc4399b88408a165115dda80e301cc6d32e18990262a72f1de05a42dd3",
+   "bytes": 65101,
+   "sha256": "82bb670bd557ca878acb62e1c17e8223e23d6d6a6e0a026b130c289e1b730914"
+  }
+ ]
+}
