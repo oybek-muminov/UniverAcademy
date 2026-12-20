@@ -19,7 +19,7 @@ export type AttemptAnalysis = {items:{label:string;result:ReviewMark;group_promp
 export type OpenGroup = {id:string;name:string;subjects:{id:string;title:string}[];teachers:{name:string;subjectId:string}[];memberCount:number;description?:string};
 export type OpenGroupPage = {groups:OpenGroup[];nextAfter:string|null};
 export type PilotDashboard = {
-  openGroupsEnabled?:boolean;
+  feedbackEnabled?:boolean; openGroupsEnabled?:boolean;
   role:'student'; person_id:string; univeracademy_id:string; name:string; group:{id:string;name:string;status:string}|null;
   serverNow?:number;
   assignments:{id:string;title:string;attemptId:string|null;status:string;subjectId?:string|null;subjectName?:string|null;opensAt?:number;closesAt?:number;format?:typeof MATCHING_FORMAT;durationSeconds?:number;questionCount?:number}[]; results:PilotResult[];
@@ -127,10 +127,15 @@ export function createStagingStudentPort(config: {
           value.results.some(row => !row || typeof row.earned !== 'string' || typeof row.maximum !== 'string' || typeof row.percentage !== 'string' ||
           (row.title !== undefined && typeof row.title !== 'string') || (row.attemptId !== undefined && typeof row.attemptId !== 'string'))) throw invalid();
       if (value.openGroupsEnabled !== undefined && typeof value.openGroupsEnabled !== 'boolean') throw invalid();
+      if (value.feedbackEnabled !== undefined && typeof value.feedbackEnabled !== 'boolean') throw invalid();
       if (value.invites !== undefined && (!Array.isArray(value.invites) || value.invites.some(row => !row ||
           typeof row.token !== 'string' || !/^grp_[A-Za-z0-9_-]{32}$/.test(row.token) || typeof row.groupName !== 'string' || !row.groupName ||
           typeof row.teacherName !== 'string' || !validTime(row.expiresAt)))) throw invalid();
       return value;
+    },
+    async submitFeedback(value:import('./feedback-form.ts').FeedbackPayload,key:string):Promise<{id:string}> {
+      const result=await call('commands/submitFeedback',json<{id:string}>,value,key);
+      if(!uuid(result.id))throw invalid();return result;
     },
     async openGroups(after:string|null=null):Promise<OpenGroupPage> {
       if(after!==null&&!uuid(after))throw invalid();

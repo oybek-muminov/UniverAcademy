@@ -13,13 +13,14 @@ import {installed,ownerCreateReady,teachersOf,roleIn,subjectTeacher,supervisorOf
 import {readOwnerSnapshot} from './owner-cabinet-read.mjs';
 import {readPlatformSettings} from './platform-settings.mjs';
 import {listOpenGroups,openGroupDescriptionReady} from './open-groups.mjs';
+import {runFeedback} from './feedback.mjs';
 import {earlyCloseInstalled,closeCompletedAssignment} from './assignment-early-close.mjs';
 const hash=s=>createHash('sha256').update(s).digest('hex');
-const actions={teacher:new Set(['dashboard','previewText','availableStudents','createGroup','addMember','removeMember','createInvite','sendInvite','importTest','readDraft','updateDraft','appendMatching','removeMatching','publishMatching','assignMatching','previewTest','publishTest','assignTest','deleteGroup','deleteTest','readMedia','putMedia','requestAccountDeletion','updateName','setGroupJoinOpen']),
- student:new Set(['dashboard','acceptInvite','openGroups','joinOpenGroup','startAttempt','saveAnswer','submitAttempt','resumeAttempt','reviewAttempt','attemptAnalysis','readMedia']),admin:new Set(['dashboard','approveGroup']),owner:new Set(['dashboard','ownerGroups','ownerSnapshot','ownerQuestions','ownerTelegram','readMedia','findStudent','assignTeacher','addSubject',
+const actions={teacher:new Set(['dashboard','previewText','availableStudents','createGroup','addMember','removeMember','createInvite','sendInvite','importTest','readDraft','updateDraft','appendMatching','removeMatching','publishMatching','assignMatching','previewTest','publishTest','assignTest','deleteGroup','deleteTest','readMedia','putMedia','requestAccountDeletion','updateName','setGroupJoinOpen','submitFeedback']),
+ student:new Set(['dashboard','acceptInvite','openGroups','joinOpenGroup','startAttempt','saveAnswer','submitAttempt','resumeAttempt','reviewAttempt','attemptAnalysis','readMedia','submitFeedback']),admin:new Set(['dashboard','approveGroup']),owner:new Set(['dashboard','ownerGroups','ownerSnapshot','ownerQuestions','ownerTelegram','readMedia','findStudent','assignTeacher','addSubject',
   'assignTest','addMember','removeMember','moveMember','deleteGroup','deleteTest','approveGroup',
   'setStudentAccess','releaseTeacher','removeTeacher','changeTeacherSubject','setGroupSupervisor','clearGroupSupervisor',
-  'attachGroupTeacher','detachGroupTeacher','createGroup','setPlatformSetting','checkRequiredChannel','addRequiredChannel','removeRequiredChannel','setGroupJoinOpen'])};
+  'attachGroupTeacher','detachGroupTeacher','createGroup','setPlatformSetting','checkRequiredChannel','addRequiredChannel','removeRequiredChannel','setGroupJoinOpen','listFeedback','reviewFeedback'])};
 // Owner commands carried out through the group's or test's own teacher; the receipt and history name the Owner.
 const ownerVia=new Set(['assignTest','addMember','removeMember','moveMember','deleteGroup','deleteTest','approveGroup']);
 // A new test whose file gives no duration takes the Owner's default (platform-settings), else the importer's own 30 minutes.
@@ -622,6 +623,10 @@ export async function runStagingPilot(tx,identity,action,input={},key,mixedDraft
   if(!input||typeof input!=='object'||Array.isArray(input))fail('VALIDATION_ERROR',422);
   const actor=await actorFor(tx,identity);
   if(!actions[actor.role].has(action))fail('FORBIDDEN',403);
+  if(['submitFeedback','listFeedback','reviewFeedback'].includes(action)){
+    if(tx.feedbackEnabled!==true)fail('NOT_FOUND',404);
+    return runFeedback(tx,actor,action,input,key);
+  }
   if(['openGroups','joinOpenGroup','setGroupJoinOpen'].includes(action)&&tx.openGroupsReady!==true)fail('NOT_FOUND',404);
   if(action==='openGroups')return listOpenGroups(tx,actor,input);
   if(action==='assignMatching'){

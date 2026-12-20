@@ -30,6 +30,7 @@ export const cabinet = createWorkerCabinetHandler({
   createApi: (options,env) => createCabinetApi({...options,...matchingAppendPilot(env),...unifiedExamOptions(env),
     earlyCloseEnabled:Object.getOwnPropertyDescriptor(env??{},'UA_ASSIGNMENT_EARLY_CLOSE_ENABLED')?.value==='true',
     openGroupsEnabled:Object.getOwnPropertyDescriptor(env??{},'UA_OPEN_GROUPS_ENABLED')?.value==='true',
+    feedbackEnabled:Object.getOwnPropertyDescriptor(env??{},'UA_FEEDBACK_ENABLED')?.value==='true',
     telegramUsername:createTelegramUsernameLookup(env?.UA_TELEGRAM_BOT_TOKEN),channelGate:channelInfo(env),
     checkChannel:username=>checkTelegramChannel({token:env?.UA_TELEGRAM_BOT_TOKEN,username})}, privatePng),
 });

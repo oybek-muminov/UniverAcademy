@@ -1,4 +1,4 @@
-import { cabinetRole,ownerGroupReadPath } from './cabinet-role.mjs';
+import { cabinetRole,ownerGroupReadPath,isFeedbackRoute } from './cabinet-role.mjs';
 import { availableStudentsGroup,cabinetQueryAllowed,ownerGroupsQuery,ownerQuestionsTest,ownerTelegramPerson,studentOpenGroupsQuery,studentOpenGroupsPath } from './teacher-student-directory.mjs';
 import { randomUUID } from 'node:crypto';
 import { createClerkVerifier, requireLiveClerk } from '../supabase/functions/univeracademy-api/clerk-auth.ts';
@@ -19,10 +19,10 @@ import {openGroupsReady,projectOpenGroups} from './open-groups.mjs';
 import {earlyCloseInstalled} from './assignment-early-close.mjs';
 
 const actions={
-  teacher:new Set(['createGroup','addMember','removeMember','deleteGroup','deleteTest','requestAccountDeletion','updateName','createInvite','sendInvite','importTest','readDraft','updateDraft','appendMatching','removeMatching','publishMatching','assignMatching','previewTest','publishTest','assignTest','setGroupJoinOpen']),
-  student:new Set(['acceptInvite','joinOpenGroup','startAttempt','resumeAttempt','saveAnswer','submitAttempt','reviewAttempt','attemptAnalysis']),
+  teacher:new Set(['createGroup','addMember','removeMember','deleteGroup','deleteTest','requestAccountDeletion','updateName','createInvite','sendInvite','importTest','readDraft','updateDraft','appendMatching','removeMatching','publishMatching','assignMatching','previewTest','publishTest','assignTest','setGroupJoinOpen','submitFeedback']),
+  student:new Set(['acceptInvite','joinOpenGroup','startAttempt','resumeAttempt','saveAnswer','submitAttempt','reviewAttempt','attemptAnalysis','submitFeedback']),
   admin:new Set(['approveGroup']),
-  owner:new Set(['findStudent','assignTeacher','addSubject','assignTest','addMember','removeMember','moveMember','deleteGroup','deleteTest','approveGroup','setStudentAccess','releaseTeacher','removeTeacher','changeTeacherSubject','setGroupSupervisor','clearGroupSupervisor','attachGroupTeacher','detachGroupTeacher','createGroup','setPlatformSetting','checkRequiredChannel','addRequiredChannel','removeRequiredChannel','setGroupJoinOpen']),
+  owner:new Set(['findStudent','assignTeacher','addSubject','assignTest','addMember','removeMember','moveMember','deleteGroup','deleteTest','approveGroup','setStudentAccess','releaseTeacher','removeTeacher','changeTeacherSubject','setGroupSupervisor','clearGroupSupervisor','attachGroupTeacher','detachGroupTeacher','createGroup','setPlatformSetting','checkRequiredChannel','addRequiredChannel','removeRequiredChannel','setGroupJoinOpen','listFeedback','reviewFeedback']),
 };
 async function bodyBytes(request,max) {
   if (Number(request.headers.get('content-length'))>max) fail('FILE_TOO_LARGE',413);
@@ -38,9 +38,9 @@ async function bodyBytes(request,max) {
   } finally {reader.releaseLock();}
   return Buffer.concat(chunks,count);
 }
-async function inputJson(req) {
+async function inputJson(req,max=512*1024) {
   if (req.headers.get('content-type')?.split(';')[0].trim()!=='application/json') fail('JSON_REQUIRED',415);
-  const bytes=await bodyBytes(req,512*1024);
+  const bytes=await bodyBytes(req,max);
   try {
     const input=JSON.parse(new TextDecoder('utf-8',{fatal:true}).decode(bytes));
     if (!input||typeof input!=='object'||Array.isArray(input)) throw Error();
@@ -119,6 +119,8 @@ export function createCabinetApi(options, normalizeImage) {
     try {
       if (!configured) fail('NOT_FOUND',404);
       const url=new URL(req.url);
+      const feedbackRoute=isFeedbackRoute(url.pathname),feedbackEnabled=options.feedbackEnabled===true;
+      if(feedbackRoute&&!feedbackEnabled)fail('NOT_FOUND',404);
       if(url.pathname===ownerGroupReadPath&&['GET','OPTIONS'].includes(req.method)&&options.ownerGroupReadEnabled!==true)
         fail('NOT_FOUND',404);
       if (!httpsOrigin(options.teacherOrigin)||!httpsOrigin(options.studentOrigin)||!options.pool||
@@ -164,7 +166,7 @@ export function createCabinetApi(options, normalizeImage) {
       else if (req.method==='POST'&&command&&actions[role].has(command)) {
         action=command;key=req.headers.get('idempotency-key');
         if (typeof key!=='string'||!/^[A-Za-z0-9_.:-]{1,128}$/.test(key)) fail('IDEMPOTENCY_KEY_REQUIRED',400);
-        input=await inputJson(req);
+        input=await inputJson(req,feedbackRoute?8192:undefined);
       } else if (req.method==='POST' && role==='teacher' && path==='import-preview') {
         action='previewText';input=await inputJson(req);
       } else if (req.method==='POST' && role==='teacher' && path==='media') {
@@ -214,6 +216,7 @@ export function createCabinetApi(options, normalizeImage) {
         (unifiedStudent||!unifiedAuthoring&&matchingAccept==='application/json; ua-matching=v1');
       const pool=transactionPoolPort(options.pool);
       const operation=async(tx,actor)=>{
+        if(feedbackRoute){tx.feedbackEnabled=feedbackEnabled;return runStagingPilot(tx,actor,action,input,key);}
         if(appendScope&&mixedDraftPort&&actor.personId!==appendScope.teacherId)fail('NOT_FOUND',404);
         // Owner channel commands: the Telegram check.
         tx.checkChannel=Object.getOwnPropertyDescriptor(options,'checkChannel')?.value;
@@ -252,7 +255,8 @@ export function createCabinetApi(options, normalizeImage) {
           username:typeof lookup==='function'&&result.telegramId!==null?await lookup(result.telegramId):null}});
       }
       // The channel itself lives in Worker settings; the Owner sees which one and its Worker switch.
-      if (action==='ownerSnapshot') return reply(200,{data:{...result,channel:Object.getOwnPropertyDescriptor(options,'channelGate')?.value??null}});
+      if (action==='ownerSnapshot') return reply(200,{data:{...result,channel:Object.getOwnPropertyDescriptor(options,'channelGate')?.value??null,...(feedbackEnabled?{feedbackEnabled:true}:{})}});
+      if(action==='dashboard'&&feedbackEnabled&&['student','teacher'].includes(role))return reply(200,{data:{...result,feedbackEnabled:true}});
       if (action==='readMedia') {
         responseHeaders.set('content-type','image/png');
         return new Response(result.bytes,{status:200,headers:responseHeaders});

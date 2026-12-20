@@ -9,6 +9,7 @@ import {createTelegramRegisterClient,readTelegramNamePrefill} from './telegram-r
 import {StudentApp} from './student-app.tsx';
 import {ChannelRequiredCard} from './channel-required.tsx';
 import {TelegramRecoveryCard} from './telegram-recovery-card.tsx';
+import {TelegramFeedbackReport} from './telegram-feedback-report.tsx';
 import {StaffBrowserEntry} from './staff-browser-entry.tsx';
 import {openTelegramRecovery, telegramRecoveryUrl, TELEGRAM_RECOVERY_APP_URL} from './telegram-link-flow.ts';
 
@@ -120,7 +121,7 @@ export function QuickTelegramEntry({config,scope,recoveryReturn=false}:{config:C
     </form></main>;
   }
   if(config.telegramInAppRecovery&&(state.phase==='recovering'||(state.phase==='blocked'&&state.errorCode==='CLERK_SESSION_REVOKED')))
-    return !clerk.loaded?<main className="shell"><section className="card"><h1>O‘quvchi kabineti</h1><p role="status">{clerk.status==='error'?'Kirish xizmati javob bermadi. Keyinroq qayta urinib ko‘ring.':'Kirish oynasi tayyorlanmoqda…'}</p></section></main>:<TelegramRecoveryCard config={config} scope={scope} runtime={runtime} busy={state.phase==='recovering'} notice={state.notice}/>;
+    return !clerk.loaded?<main className="shell"><section className="card"><h1>O‘quvchi kabineti</h1><p role="status">{clerk.status==='error'?'Kirish xizmati javob bermadi. Keyinroq qayta urinib ko‘ring.':'Kirish oynasi tayyorlanmoqda…'}</p></section>{clerk.status==='error'&&<TelegramFeedbackReport config={config} scope={scope} code="CLERK_NOT_READY"/>}</main>:<TelegramRecoveryCard config={config} scope={scope} runtime={runtime} busy={state.phase==='recovering'} notice={state.notice}/>;
   if(recoveryReturn&&state.phase==='blocked'&&['INIT_DATA_EXPIRED','INIT_DATA_INVALID','INIT_DATA_REPLAY'].includes(state.errorCode))
     return <main className="shell"><section className="card"><h1>Kabinetga qaytish</h1><p>Telegram tasdig‘ini yangilash kerak.</p><a className="primary" href={TELEGRAM_RECOVERY_APP_URL}>Kabinetga qaytish</a></section></main>;
   const recovery = state.phase === 'blocked' && state.errorCode === 'CLERK_SESSION_REVOKED' && config.telegramBrowserLink
@@ -131,5 +132,5 @@ export function QuickTelegramEntry({config,scope,recoveryReturn=false}:{config:C
       if (openTelegramRecovery(scope,recovery)) event.preventDefault();
     }}>Mavjud hisobimga kirish</a>}
     {state.phase==='blocked'&&<ErrorCode code={state.errorCode}/>}
-  </section></main>;
+  </section>{state.phase==='blocked'&&<TelegramFeedbackReport config={config} scope={scope} code={state.errorCode}/>}</main>;
 }

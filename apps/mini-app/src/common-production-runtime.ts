@@ -26,6 +26,7 @@ export function readCommonEntryConfig(env: Readonly<Record<string, unknown>>, pa
     callbackUrl: config.appOrigin + '/auth/callback', signInUrl: config.appOrigin + '/sign-in',
     stagingPilotEnabled: env.VITE_TEACHER_PILOT_ENABLED === 'true',
     telegramEnabled: env.VITE_TELEGRAM_SDK_ENABLED === 'true', telegramAtomicEnabled: env.VITE_TELEGRAM_ATOMIC_ENTRY === 'true', telegramQuickRegister: env.VITE_TELEGRAM_QUICK_REGISTER === 'true', deletionEnabled: env.VITE_ACCOUNT_DELETION_ENABLED === 'true',
+    ...(env.VITE_FEEDBACK_ERROR_ENABLED==='true'?{telegramFeedbackErrorEnabled:true as const}:{}),
     telegramClerkRecovery: env.VITE_TELEGRAM_CLERK_RECOVERY === 'true',
     telegramMobileRecoveryGoogle: env.VITE_TELEGRAM_MOBILE_RECOVERY_GOOGLE === 'true',
     telegramInAppRecovery: env.VITE_TELEGRAM_IN_APP_RECOVERY === 'true',

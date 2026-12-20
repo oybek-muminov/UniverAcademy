@@ -5,6 +5,7 @@ import {createTelegramClerkEntryApi,atomicEntryEnabled,atomicAuthorizedParties,a
 import {TELEGRAM_ENTRY_PATH,TELEGRAM_RECOVERY_PATH} from "./telegram-clerk-entry-http.mjs";
 import {createTelegramRegisterApi,telegramRegisterEnvironmentKeys,REGISTER_PATH,RENEW_PATH,isBotConfirmPath} from "./telegram-register-api.mjs";
 import {createDeletionApi,isDeletionRequestPath,deletionRequestEnvironmentKeys} from "./account-deletion-api.mjs";
+const FEEDBACK_ERROR_PATH='/api/v1/feedback/telegram-error';
 import {isContractPath} from "./contract-paths.mjs";
 import {isHyperdriveConnectionString} from "./hyperdrive-connection-string.mjs";
 import {ApiFault} from "../supabase/functions/univeracademy-api/fault.ts";
@@ -33,7 +34,7 @@ const pilotEnvironmentKeys=[
   // Teacher cabinet authoring flags on the same Worker (cloudflare-cabinet-composition.mjs,
   // teacher-matching-append-pilot.mjs). Missing here, every student route failed closed with 503.
   "UA_MATCHING_DRAFT_AUTHORING","UA_UNIFIED_EDITOR_AUTHORING","UA_UNIFIED_EXAMS_ENABLED","UA_MATCHING_APPEND_PILOT",
-  "UA_ASSIGNMENT_EARLY_CLOSE_ENABLED","UA_OPEN_GROUPS_ENABLED",
+  "UA_ASSIGNMENT_EARLY_CLOSE_ENABLED","UA_OPEN_GROUPS_ENABLED","UA_FEEDBACK_ENABLED","UA_FEEDBACK_ERROR_ENABLED",
   "UA_CABINET_API", // teacher-staging-proxy.mjs (student pilot proxy on this Worker)
 ];
 /** Every binding name the API Worker may carry; any other name makes private routes fail closed. */
@@ -141,6 +142,11 @@ export function createCloudflareEntrypoint({loadClient=async()=>(await import("p
       }
       publics=publicBindings(env);
       if(new URL(request.url).origin!==publics.apiOrigin)return response("MALFORMED_REQUEST",400);
+      if(new URL(request.url).pathname===FEEDBACK_ERROR_PATH){
+        if(env.UA_FEEDBACK_ENABLED!=='true'||env.UA_FEEDBACK_ERROR_ENABLED!=='true')return response('NOT_FOUND',404);
+        const {createTelegramFeedbackApi}=await import('./feedback-telegram-error.mjs');
+        return await createTelegramFeedbackApi({allowedOrigins:publics.allowedOrigins,loadClient,now}).fetch(request,env);
+      }
       if(isDeletionRequestPath(new URL(request.url).pathname))
         return await createDeletionApi({allowedOrigins:publics.allowedOrigins,loadClient,now}).fetch(request,env);
       if(new URL(request.url).pathname.replace(/\/$/,"")===REGISTER_PATH||new URL(request.url).pathname.replace(/\/$/,"")===RENEW_PATH||isBotConfirmPath(new URL(request.url).pathname.replace(/\/$/,"")))

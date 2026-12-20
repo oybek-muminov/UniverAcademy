@@ -1,15 +1,19 @@
-import { useRef, useState } from 'react';
+import { useRef, useState, useEffect } from 'react';
+import {mountFeedbackCard} from './feedback-form.ts';
+import type {FeedbackSender} from './feedback-form.ts';
 import type { StudentFlow, Student } from './flow.ts';
 import './dashboard.css';
 import { saveDashboardProfile } from './dashboard-profile.ts';
 
-export function AccountDashboard({ student, flow, busy, onLogout, onDeleteAccount, deletionBusy = false }: {
+export function AccountDashboard({ student, flow, busy, onLogout, onDeleteAccount, deletionBusy = false,feedback }: {
   student: Student; flow: StudentFlow; busy: boolean;
-  onLogout?: () => Promise<void>; onDeleteAccount?: () => void; deletionBusy?: boolean;
+  onLogout?: () => Promise<void>; onDeleteAccount?: () => void; deletionBusy?: boolean;feedback?:FeedbackSender;
 }) {
   const [message, setMessage] = useState('');
   const [loggingOut, setLoggingOut] = useState(false);
   const logoutLock = useRef(false);
+  const feedbackHost=useRef<HTMLDivElement>(null);
+  useEffect(()=>{if(feedback&&feedbackHost.current)return mountFeedbackCard(feedbackHost.current,feedback);},[feedback]);
   const locked = busy || loggingOut || deletionBusy;
   async function save(form: HTMLFormElement) {
     const data = new FormData(form);
@@ -44,5 +48,6 @@ export function AccountDashboard({ student, flow, busy, onLogout, onDeleteAccoun
       </div>
       {!onDeleteAccount && <small>Hisobni o‘chirish hozircha ulanmagan.</small>}
     </section>
+    {feedback&&<div ref={feedbackHost}/>}
   </section>;
 }

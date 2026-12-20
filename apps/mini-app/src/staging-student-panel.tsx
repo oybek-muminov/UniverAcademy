@@ -92,8 +92,8 @@ const testsLoading = <section className="card"><p role="status">Testlar yuklanmo
 
 // Mark icon of a review cell (correct / wrong / blank); the cell itself carries the aria-label.
 const CellIcon = ({kind}:{kind:string}) => <svg viewBox="0 0 12 12" width="12" height="12" aria-hidden="true" focusable="false"><path fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" d={kind==='correct'?'M2.5 6.4l2.3 2.3 4.7-5':kind==='wrong'?'M3.2 3.2l5.6 5.6M8.8 3.2L3.2 8.8':'M3 6h6'}/></svg>;
-export default function StagingStudentPanel({port,person,groupId=null,onAuthLost,onJoined,ordinaryExams,takeEntryDashboard,onSummary}:{
-  groupId?:string|null; takeEntryDashboard?(): EntryGroupDashboard | undefined; onSummary?(summary:GroupSummary|null):void;
+export default function StagingStudentPanel({port,person,groupId=null,onAuthLost,onJoined,ordinaryExams,takeEntryDashboard,onSummary,onFeedbackReady}:{
+  groupId?:string|null; takeEntryDashboard?(): EntryGroupDashboard | undefined; onSummary?(summary:GroupSummary|null):void; onFeedbackReady?(person:string|null):void;
   port:StagingStudentPort;person:string;onAuthLost():void;onJoined():Promise<void>;ordinaryExams(groupAssignments?:ReadonlySet<string>):ReactNode;
 }) {
   const [dashboard,setDashboard] = useState<PilotDashboard|null>(null);
@@ -153,6 +153,7 @@ export default function StagingStudentPanel({port,person,groupId=null,onAuthLost
     finally { if (mounted.current) setFirstLoad(false); }
     if (!mounted.current) return;
     dashboardReceived.current = entry?.receivedAt ?? performance.now();
+    onFeedbackReady?.(next.feedbackEnabled===true?person:null);
     setPreviouslyGrouped(next.group?.status === 'active');
     if(next.group!==null||next.openGroupsEnabled!==true){setOpenGroups(null);setJoinIntent(null);}
     setStartIntent(null); setDashboard(next); setAttempt(null); if (!keepResult) setResult(null);

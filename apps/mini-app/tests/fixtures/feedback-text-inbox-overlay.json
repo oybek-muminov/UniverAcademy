@@ -1,0 +1,180 @@
+{
+ "format_version": 1,
+ "base_commit": "6121351e4633eb5b539e8cdc9cf47d93d6904f33",
+ "files": [
+  {
+   "path": "runtime/cabinet-role.mjs",
+   "previous_sha256": "259ed673192d1eac1621ae3b147897571bf4279e1e3fb4a26b7f3fec04a5eb4a",
+   "bytes": 1708,
+   "sha256": "9d85d8910c6b9862072cee658bbfabbacdae1e9c15cd2a7e399c79dc5c9956ee"
+  },
+  {
+   "path": "runtime/cloudflare-entry.mjs",
+   "previous_sha256": "99277da10f4618f3da8737b3a369f918d1b0e331661df45945ded63061584784",
+   "bytes": 17218,
+   "sha256": "8402f7801dd88d018e101c013652ecc39b0a5654f08144763b921f10b9658023"
+  },
+  {
+   "path": "runtime/cloudflare-cabinet.mjs",
+   "previous_sha256": "716894e429bc9331297bcfc91ad30e362d28b585ff04c2929399f5fc4de1dd1d",
+   "bytes": 10446,
+   "sha256": "253de5e52137081902b6fc4dc7e65923508f4d75e8158e776aa8e64c2c5317ed"
+  },
+  {
+   "path": "runtime/cloudflare-cabinet-composition.mjs",
+   "previous_sha256": "bdf04d150ada605db52e6965990e8bdf5ec0aa9e75f99339aef48690581c5dbd",
+   "bytes": 2534,
+   "sha256": "ccc6e765c4750d0596be810b1b484931aaecd67a768f87c7d0d29414714bafae"
+  },
+  {
+   "path": "runtime/teacher-cabinet-api.mjs",
+   "previous_sha256": "7286aff53d9e995cc3c74159cf3d00c815650bc35a773ab1f43d4173a53eea3d",
+   "bytes": 21273,
+   "sha256": "b601fd713ae2072d74b3ff29013e2b9dd9c67d88f5b291f5b030fe9a170e5a0b"
+  },
+  {
+   "path": "runtime/teacher-staging-store.mjs",
+   "previous_sha256": "5581dac5bc6ec66db00023a9d92ce99d82e10fd17620adddaac7a2756a17527d",
+   "bytes": 54643,
+   "sha256": "48fc1e1cdb3fa54c9144c703c5de924ebb960a4edf566f0318023b3257a8fe95"
+  },
+  {
+   "path": "runtime/feedback.mjs",
+   "previous_sha256": null,
+   "bytes": 3799,
+   "sha256": "d14dbf43b51d59f91b15f10c6d572013d13d966515323e774c8bebd720625b90"
+  },
+  {
+   "path": "runtime/feedback-telegram-error.mjs",
+   "previous_sha256": null,
+   "bytes": 6677,
+   "sha256": "446d7363b6ed3d5c8757933438a90002b00aba2bd41c28deb9d5eccd1c40d556"
+  },
+  {
+   "path": "supabase/migrations/feedback/001_up.sql",
+   "previous_sha256": null,
+   "bytes": 8868,
+   "sha256": "cec57aab8792403ce346b3d16eb53844a6efc45221fce905658efce98148715f"
+  },
+  {
+   "path": "supabase/migrations/feedback/001_down.sql",
+   "previous_sha256": null,
+   "bytes": 1820,
+   "sha256": "ae22731c751d4d39bb35753f7ba366967ec9fbaaa6cff529c117729d3e241611"
+  },
+  {
+   "path": "apps/mini-app/src/staging-student-port.ts",
+   "previous_sha256": "6669b011d1bef7af0d6666018783756426c33d353d243cfb0167bac5ac906cb8",
+   "bytes": 14296,
+   "sha256": "9260eb4f544e0e9c4c0bec210abece69537a47d1f7cd838d7f4fcaa46b6fb2ac"
+  },
+  {
+   "path": "apps/mini-app/src/staging-student-panel.tsx",
+   "previous_sha256": "cb131047345ad7eb68ffbbb0a10447b4ab3e16c67fa19eb1e84b21cf7b4ab5dd",
+   "bytes": 48155,
+   "sha256": "02a343cff68f9694e0707841c991e2514dad2d8a2413e1122cf890d8f7875133"
+  },
+  {
+   "path": "apps/mini-app/src/student-app.tsx",
+   "previous_sha256": "5835989d1a091614dfae4450ecb6872b85547639710e502d8ab79b4e2e93a08f",
+   "bytes": 20160,
+   "sha256": "47dfe5693ecb5097a5e442e21fd208efebaded427c1019caedca5bc4313920b3"
+  },
+  {
+   "path": "apps/mini-app/src/account-dashboard.tsx",
+   "previous_sha256": "02e351bf68ecb22bbc2d7acae2cc79ac352561771b8cf5e71e5bbb89948f21f3",
+   "bytes": 3222,
+   "sha256": "4eb1729490c90110bed8f496e2e902aa75faff744991f0cc05115c30829c96ae"
+  },
+  {
+   "path": "apps/mini-app/src/feedback-form.ts",
+   "previous_sha256": null,
+   "bytes": 4076,
+   "sha256": "4a40b9c30620fa004df7917190c5e8ffba79eb64b35aa33ac2e7feb013e1b0f3"
+  },
+  {
+   "path": "apps/mini-app/src/telegram-feedback-report.tsx",
+   "previous_sha256": null,
+   "bytes": 1891,
+   "sha256": "ee187ce9834e25fa4b2714ecef40bafba3ff85cfae8637dbe57b082dcadea265"
+  },
+  {
+   "path": "apps/mini-app/src/common-production-runtime.ts",
+   "previous_sha256": "2acc6ffdf8eec72b5df38b4d13ad32111f1cdd6984eeea7d0355743438812ef2",
+   "bytes": 6042,
+   "sha256": "3aecddb45c73cd92bd3829f2ee754916eaa891d5063a9f2ff382a5196b615f92"
+  },
+  {
+   "path": "apps/mini-app/src/telegram-quick-register-entry.tsx",
+   "previous_sha256": "e74f32abf56d4b34a57fa0c667de84cdbde23b3b09bcd9852d586b4af307698e",
+   "bytes": 12828,
+   "sha256": "48c7fddae5780a7dec2b4d9bfe0fb5dc86de93fbe146a78005504a389cbca908"
+  },
+  {
+   "path": "apps/mini-app/src/telegram-recovery-card.tsx",
+   "previous_sha256": null,
+   "bytes": 6332,
+   "sha256": "58942a3de31643191dfa859608e38bb84b3f49fc1b210662dbe910536a2b7bbb"
+  },
+  {
+   "path": "apps/mini-app/src/telegram-atomic-entry.tsx",
+   "previous_sha256": "50becae8eef4b7a4397691e100c361e1cd36fdd2ebb2c4c6b64b380d30288636",
+   "bytes": 4795,
+   "sha256": "97ecfb47471dfc145cd96cc047627302a47c085c057cde555363c7bb45ef440a"
+  },
+  {
+   "path": "apps/mini-app/teacher-entrance/staff-transport.mjs",
+   "previous_sha256": "13f57d91d22cdc98d3078a258cc87a6c917fb8dc0405bc0885f5a3f01d4b9edb",
+   "bytes": 9205,
+   "sha256": "abeae0d2bbed10717391e3091bc2c7c3d55f4051af31a79da098056652dde40e"
+  },
+  {
+   "path": "apps/mini-app/teacher-entrance/staff-workspace.mjs",
+   "previous_sha256": "e9aa7d26874e5b33c7e4d063665cf3a5b32092619555c20bb9410fb0fb4ca1f9",
+   "bytes": 13019,
+   "sha256": "c20d827d58d28713ce2d80c3a9f7cfd54a9bc7830bbcedd2f3fd69dd64c0a3b8"
+  },
+  {
+   "path": "apps/mini-app/owner-entrance/owner-transport.mjs",
+   "previous_sha256": "7bd1c561a3c67c44a987181d3ecabecda0c961c13fa62e7477cfc631186d849e",
+   "bytes": 10489,
+   "sha256": "1c34f990562c8cfc47e9713458d9b8bc652cfbfe2a0eb9a8923bc202ae6a4721"
+  },
+  {
+   "path": "apps/mini-app/owner-entrance/owner-workspace.mjs",
+   "previous_sha256": "942a0eabd0adcb1f47485d534685a2013b072fc503cb887ecb3095c625cde254",
+   "bytes": 101076,
+   "sha256": "65f670842a3ce8ec75b16f10d24f577dab20c756bcf7059b2da3d01cf181dd27"
+  },
+  {
+   "path": "apps/mini-app/owner-entrance/owner.css",
+   "previous_sha256": "1deed7743acdcd9e1269c67943ed03d1ef80d1ed202f7c6173b331c5b57b1bbd",
+   "bytes": 27466,
+   "sha256": "ac18a8bc3a8b8d7bf27918cd80fe56f7611bb6309cabb8d0f1d99ac4134c4c9b"
+  },
+  {
+   "path": "tests/teacher-staging-pilot/feedback-native.test.mjs",
+   "previous_sha256": null,
+   "bytes": 8676,
+   "sha256": "f157e276265e1072bf50bce2df4d880112215d8f1daf3e687d8d3f17f0a2d62a"
+  },
+  {
+   "path": "tests/teacher-staging-pilot/owner-browser.test.mjs",
+   "previous_sha256": "58df4b9345a6deb9ac0f0eb2750706983b470985551b04497015b80c0641166b",
+   "bytes": 68688,
+   "sha256": "41005eb93509ee4715a22637452bb48fed42921cc05fb9be419588ea2c6c67db"
+  },
+  {
+   "path": "tests/teacher-staging-pilot/account-deletion-v2-native.test.mjs",
+   "previous_sha256": null,
+   "bytes": 18167,
+   "sha256": "be633e495006d5b8f91f4e2e59f81c323a634555da0284dcd6bb3f373be09231"
+  },
+  {
+   "path": "apps/mini-app/tests/dashboard-feedback.test.mjs",
+   "previous_sha256": null,
+   "bytes": 1603,
+   "sha256": "ea4ac4801cde837a89c96e7f9f871201b04e5b4766c30b1ad6189ead0f9fe8d4"
+  }
+ ]
+}

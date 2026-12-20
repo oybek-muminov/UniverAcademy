@@ -54,14 +54,14 @@ test('account deletion v2: Telegram confirmation, former teacher, no trace left,
     finally { await db.query('RESET SESSION AUTHORIZATION'); }
   };
   for (const file of ['single-role/001_single_role.sql', 'owner-assign/001_up.sql', 'owner-subjects/001_up.sql',
-    'owner-staff/001_up.sql', 'group-supervisor/001_up.sql', 'group-teachers/001_up.sql', 'invite-messages/001_up.sql']) await asOperator(file);
+    'owner-staff/001_up.sql', 'group-supervisor/001_up.sql', 'group-teachers/001_up.sql', 'invite-messages/001_up.sql','feedback/001_up.sql']) await asOperator(file);
 
   const login = await createServiceLogin(cluster, 'qa_deletion_v2', [
     { role: 'ua_api_login', inherit: true, set: false }, { role: 'ua_cabinet_stage', inherit: false, set: true }]);
   pool = new pg.Pool({ connectionString: login, max: 4 });
   const clerk = await testClerk();
   const api = createCabinetApi({ enabled: true, pool, teacherOrigin: party, ownerOrigin: ownerParty, studentOrigin, apiOrigin,
-    verifier: clerk.verifier, liveness: clerk.liveness, allowLegacyTelegram: false }, async () => { throw new Error('no media'); });
+    verifier: clerk.verifier, liveness: clerk.liveness, allowLegacyTelegram: false,feedbackEnabled:true }, async () => { throw new Error('no media'); });
   const one = async (sql, values = []) => (await db.query(sql, values)).rows[0];
 
   const owner = await provisionStaff(db, 'Loyiha egasi', 'owner');
@@ -74,6 +74,10 @@ test('account deletion v2: Telegram confirmation, former teacher, no trace left,
   const ta = routes(api, 'teacher', await clerk.sign(a.subject));
   const tc = routes(api, 'teacher', await clerk.sign(c.subject));
   const td = routes(api, 'teacher', await clerk.sign(d.subject));
+  // Retention is account-bound; exercise the real deletion executor and FORCE RLS via the existing whole-table no-trace/untouched assertions.
+  await good(routes(api,'student',pupil.token).command('submitFeedback',{category:'problem',message:'Pupil sample report'}));
+  await good(routes(api,'student',keeper.token).command('submitFeedback',{category:'other',message:'Keeper sample report'}));
+  await good(tc.command('submitFeedback',{category:'suggestion',message:'Teacher sample report'}));
 
   // Realistic history: a group, two tests (one by the teacher who later leaves), both students solve both,
   // the Owner stops and restarts the pupil, the leaving teacher asks for deletion.

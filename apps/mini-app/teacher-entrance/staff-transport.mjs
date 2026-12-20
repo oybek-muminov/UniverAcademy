@@ -1,7 +1,7 @@
 // One mounted staff session. Token lookup happens inside every request, including private image reads.
 const limits = { json: 1024 * 1024, media: 2 * 1024 * 1024 };
 const permitted = {
-  teacher: new Set(['createGroup','setGroupJoinOpen','addMember','removeMember','deleteGroup','deleteTest','requestAccountDeletion','updateName','createInvite','sendInvite','importTest','previewTest','readDraft','updateDraft','appendMatching','removeMatching','publishMatching','assignMatching','publishTest','assignTest']),
+  teacher: new Set(['createGroup','setGroupJoinOpen','addMember','removeMember','deleteGroup','deleteTest','requestAccountDeletion','updateName','createInvite','sendInvite','importTest','previewTest','readDraft','updateDraft','appendMatching','removeMatching','publishMatching','assignMatching','publishTest','assignTest','submitFeedback']),
   admin: new Set(),
 };
 const messages = {

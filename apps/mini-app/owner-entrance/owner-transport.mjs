@@ -8,7 +8,7 @@ const imageLimit = 8 * 1024 * 1024;
 const fail = (message = 'Kabinetdan ma’lumot olib bo‘lmadi.', info = {}) => Object.assign(new Error(message), info);
 export const uuid = value => typeof value === 'string' && /^[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}$/i.test(value);
 export const validGroupRevision = value => typeof value === 'string' && /^(0|[1-9][0-9]{0,15})$/.test(value) && Number.isSafeInteger(Number(value));
-const commandNames = new Set(['findStudent', 'assignTeacher', 'addSubject', 'assignTest', 'addMember', 'removeMember', 'moveMember', 'deleteGroup', 'deleteTest', 'approveGroup', 'setStudentAccess', 'releaseTeacher', 'removeTeacher', 'changeTeacherSubject', 'setGroupSupervisor', 'setGroupJoinOpen', 'clearGroupSupervisor', 'attachGroupTeacher', 'detachGroupTeacher', 'createGroup', 'setPlatformSetting', 'checkRequiredChannel', 'addRequiredChannel', 'removeRequiredChannel']);
+const commandNames = new Set(['findStudent', 'assignTeacher', 'addSubject', 'assignTest', 'addMember', 'removeMember', 'moveMember', 'deleteGroup', 'deleteTest', 'approveGroup', 'setStudentAccess', 'releaseTeacher', 'removeTeacher', 'changeTeacherSubject', 'setGroupSupervisor', 'setGroupJoinOpen', 'clearGroupSupervisor', 'attachGroupTeacher', 'detachGroupTeacher', 'createGroup', 'setPlatformSetting', 'checkRequiredChannel', 'addRequiredChannel', 'removeRequiredChannel', 'listFeedback', 'reviewFeedback']);
 
 export function createOwnerTransport({ origin, expected, identity, getCurrentClerkToken, fetch: send, signal, onDenied }) {
   if (typeof getCurrentClerkToken !== 'function' || !expected?.generation || !expected.userId ||
@@ -77,6 +77,13 @@ export function createOwnerTransport({ origin, expected, identity, getCurrentCle
       const query = snapshot === null ? tail : tail + '&revision=' + snapshot.revision + '&after=' + groupId(snapshot.after);
       return request(query, { method: 'GET' });
     },
+    async listFeedback(after=null){
+      const data=await request('commands/listFeedback',{method:'POST',body:{after:after===null?null:groupId(after)},key:crypto.randomUUID(),max:128*1024});
+      if(!Array.isArray(data?.items)||data.items.length>25||!(data.nextAfter===null||uuid(data.nextAfter))||data.nextAfter===after&&after!==null)throw fail();
+      if(data.items.some(row=>!row||!uuid(row.id)||!uuid(row.personId)||!['student','teacher'].includes(row.role)||!['problem','suggestion','other'].includes(row.category)||typeof row.message!=='string'||Array.from(row.message).length>1000||!Number.isSafeInteger(row.createdAt)||row.createdAt<=0||!(row.reviewedAt===null||Number.isSafeInteger(row.reviewedAt)&&row.reviewedAt>=row.createdAt)||!(row.name===null||typeof row.name==='string')||!(row.cabinetId===null||typeof row.cabinetId==='string')))throw fail();
+      if(new Set(data.items.map(row=>row.id)).size!==data.items.length||data.nextAfter!==null&&data.nextAfter!==data.items.at(-1)?.id)throw fail();return data;
+    },
+    async reviewFeedback(id,key){const data=await command('reviewFeedback',{id:groupId(id)},key);if(data?.id!==id||!Number.isSafeInteger(data.reviewedAt)||data.reviewedAt<=0)throw fail();return data;},
     findStudent: cabinetId => command('findStudent', { univeracademy_id: cabinetId }, crypto.randomUUID()),
     assignTeacher: (cabinetId, key, subjectId = 'physics') => command('assignTeacher', { univeracademy_id: cabinetId, subjectId }, key),
     // The earlier, unwired Mathematics-only panel keeps its own call unchanged.

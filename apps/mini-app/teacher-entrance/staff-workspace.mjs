@@ -1,5 +1,6 @@
 import { staffDestination } from './staff-route.mjs';
 import { createStaffTransport, uuid } from './staff-transport.mjs';
+import {mountFeedbackCard} from '../src/feedback-form.ts';
 
 export function button(doc, name, click) {
   const node = doc.createElement('button');
@@ -218,6 +219,7 @@ export function mountAuthenticatedWorkspace(host, options) {
       const lifecycle = {signal, dashboard, signout};
       cleanup = role === 'teacher' ? views.teacherView(host, port, data, lifecycle) : views.adminView(host, data, lifecycle);
       showProfileEmail();
+      if(role==='teacher'&&data.feedbackEnabled===true){const page=host.querySelector('#profil');if(page)mountFeedbackCard(page,(body,key)=>port.request('commands/submitFeedback',body,key),signal);}
       showEmailReminder();
     } catch {
       if (!signal.aborted) { clear(); panel('Kabinetni yuklab bo‘lmadi.', [button(doc, 'Qayta urinish', open)]); }

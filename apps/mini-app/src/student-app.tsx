@@ -29,6 +29,7 @@ export function StudentApp(props: StudentAppProps) {
 function StudentCabinet({ studentFlow: flow, state: s, mode, onEnter, onLogout, demoControls, onDeleteAccount,
   deletionBusy = false, stagingPilot = true }: StudentAppProps & {state: ReturnType<StudentFlow['snapshot']>}) {
   const [dashboardPerson, setDashboardPerson] = useState<string | null>(null);
+  const [feedbackPerson,setFeedbackPerson]=useState<string|null>(null);
   const pilot = useMemo(() => stagingPilot && mode === 'telegram' && s.student?.registrationComplete
     ? flow.port.stagingPilot?.(s.student.person) : undefined,[stagingPilot,mode,flow,s.student?.person,s.student?.registrationComplete]);
   const [questionIndex, setQuestionIndex] = useState(0);
@@ -40,7 +41,7 @@ function StudentCabinet({ studentFlow: flow, state: s, mode, onEnter, onLogout, 
   const lastName = useRef<HTMLInputElement>(null);
   const focusTarget = useRef<HTMLHeadingElement>(null);
 
-  useEffect(() => { setDashboardPerson(null); }, [s.student?.person]);
+  useEffect(() => { setDashboardPerson(null);setFeedbackPerson(null); }, [s.student?.person]);
   useEffect(() => { focusTarget.current?.focus(); }, [s.screen, dashboardPerson]);
   useEffect(() => {
     if (confirmation) dialog.current?.showModal();
@@ -115,7 +116,7 @@ function StudentCabinet({ studentFlow: flow, state: s, mode, onEnter, onLogout, 
       onClick={() => void (s.screen === 'exams' ? flow.showExams() : flow.reconcile())}>Holatni qayta tekshirish</button>}
 
     {dashboard && s.student && <AccountDashboard key={s.student.person} student={s.student} flow={flow} busy={s.busy}
-      onLogout={onLogout} onDeleteAccount={onDeleteAccount} deletionBusy={deletionBusy} />}
+      onLogout={onLogout} onDeleteAccount={onDeleteAccount} deletionBusy={deletionBusy} feedback={feedbackPerson===s.student.person?pilot?.submitFeedback:undefined} />}
     {!dashboard && <>
     {s.screen === 'welcome' && <section className="card welcome">
       <div className="orbit" aria-hidden="true">↗</div><h2>Bilimingizni sinab ko‘ring</h2>
@@ -134,7 +135,7 @@ function StudentCabinet({ studentFlow: flow, state: s, mode, onEnter, onLogout, 
 
     {/* Without a group too: the panel lists bot invitations addressed to the student. */}
     {s.screen === 'exams' && (pilot && s.student ?
-      <Suspense fallback={<section className="card"><p role="status">Testlar yuklanmoqda…</p></section>}><StagingStudentPanel key={s.student.person} port={pilot} person={s.student.person} groupId={s.student.activeGroupId ?? null} onSummary={setSummary}
+      <Suspense fallback={<section className="card"><p role="status">Testlar yuklanmoqda…</p></section>}><StagingStudentPanel key={s.student.person} port={pilot} person={s.student.person} groupId={s.student.activeGroupId ?? null} onSummary={setSummary} onFeedbackReady={setFeedbackPerson}
         takeEntryDashboard={() => flow.port.takeEntryDashboard?.(s.exams, s.student!.person)}
         ordinaryExams={ordinaryExams} onJoined={()=>flow.enter()} onAuthLost={()=>flow.fail(new StudentFailure('auth','FRESH_LAUNCH_REQUIRED'))}/>
       </Suspense> : ordinaryExams())}

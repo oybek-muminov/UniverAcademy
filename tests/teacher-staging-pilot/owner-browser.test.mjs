@@ -281,6 +281,17 @@ test('owner lists keep consistent cell counts and reserve the empty result slot'
   assert.equal(s.calls.filter(x=>x.target.includes('/commands/')).length,0);
 });
 
+test('feedback inbox is lazy, safe text and review updates without dashboard refresh',async t=>{
+  const p=pilot();p.snapshot.feedbackEnabled=true;
+  const message={id:id(),personId:p.inGroup.id,role:'student',cabinetId:p.inGroup.cabinetId,name:p.inGroup.name,category:'problem',message:'<img src=x> Kabinet ochilmadi',createdAt:now,reviewedAt:null};const sent=[];
+  const s=setup(t,{answer:server({data:p.snapshot,commands:{listFeedback:body=>{sent.push(['list',body]);return {items:[message],nextAfter:null};},reviewFeedback:body=>{sent.push(['review',body]);return {id:body.id,reviewedAt:now+5};}}})});
+  await ready(s);assert.equal(sent.length,0);
+  go(s,'fikrlar');await s.until(()=>s.host.querySelector('.aligned-row'));assert.deepEqual(sent,[['list',{after:null}]]);
+  s.host.querySelector('.aligned-row').click();assert.match(s.host.textContent,/Kabinet ochilmadi/);assert(!s.host.querySelector('img'));assert(sent.length===1);
+  press(s,'Ko‘rib chiqildi');await s.until(()=>sent.length===2&&s.host.textContent.includes('Ko‘rib chiqildi'));
+  assert.deepEqual(sent[1],['review',{id:message.id}]);assert.equal(s.calls.filter(c=>c.target===snapshotUrl).length,1);
+});
+
 test('names are shown as text, never as markup', async t => {
   const p = pilot();
   const s = setup(t, { answer: server({ data: { ...p.snapshot, teachers: [{ ...p.teacher, name: '<img src=x onerror=alert(1)>' }] } }) });

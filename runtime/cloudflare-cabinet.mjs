@@ -1,4 +1,4 @@
-import { cabinetRole,ownerGroupReadPath } from './cabinet-role.mjs';
+import { cabinetRole,ownerGroupReadPath,isFeedbackRoute } from './cabinet-role.mjs';
 import { cabinetQueryAllowed } from './teacher-student-directory.mjs';
 import { ApiFault } from '../supabase/functions/univeracademy-api/fault.ts';
 import { createClerkWorkerAdapter } from './clerk-worker-bindings.mjs';
@@ -33,7 +33,7 @@ const capabilitySql=`SELECT r.rolcanlogin AND NOT r.rolinherit AND NOT r.rolsupe
     AND set_option AND NOT inherit_option AND NOT admin_option) AS authorized
   FROM pg_roles r WHERE r.rolname=current_user`;
 
-function cabinetPool(pool){
+export function cabinetPool(pool){
   return {async connect(){
     const lease=await pool.connect();
     let began=false,verified=false;
@@ -96,6 +96,7 @@ export function createWorkerCabinetHandler({createApi,loadClient=async()=>(await
       if(!(request instanceof Request))return finish(failure('SERVICE_UNAVAILABLE',503));
       if(env?.UA_CABINET_RUNTIME!=='worker'||env?.UA_CABINET_STAGING_ENABLED!=='true')return failure('NOT_FOUND',404);
       const url=new URL(request.url);
+      if(isFeedbackRoute(url.pathname)&&env.UA_FEEDBACK_ENABLED!=='true')return failure('NOT_FOUND',404);
       // Only an own server-side binding with the exact supported string enables this route.
       const groupRead=url.pathname===ownerGroupReadPath&&['GET','OPTIONS'].includes(request.method);
       const flag=groupRead?Object.getOwnPropertyDescriptor(env,'UA_OWNER_GROUP_READ_ENABLED'):undefined;

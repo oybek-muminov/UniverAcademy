@@ -93,7 +93,7 @@ export function mountOwnerCabinet(host, options) {
   function icon(name) {
     const svg = doc.createElementNS(svgNs, 'svg');
     for (const [k, v] of Object.entries({ viewBox: '0 0 24 24', fill: 'none', 'stroke-width': '2', 'stroke-linecap': 'round', 'stroke-linejoin': 'round', 'aria-hidden': 'true' })) svg.setAttribute(k, v);
-    for (const [tag, attrs] of ICONS[name]) { const el = doc.createElementNS(svgNs, tag); for (const [k, v] of Object.entries(attrs)) el.setAttribute(k, String(v)); svg.append(el); }
+    for (const [tag, attrs] of ICONS[name==='fikrlar'?'sorovlar':name]) { const el = doc.createElementNS(svgNs, tag); for (const [k, v] of Object.entries(attrs)) el.setAttribute(k, String(v)); svg.append(el); }
     return svg;
   }
   // h('tag.class', {attrs}, ...children): strings become text nodes; on* are listeners; --x are CSS variables.
@@ -126,6 +126,7 @@ export function mountOwnerCabinet(host, options) {
     let m;
     try { m = buildModel(cleanSnapshot(snapRaw)); } catch { panel('Kabinetni yuklab bo‘lmadi.', [button('Qayta urinish', open)]); return; }
     const active = () => !signal.aborted && sameIdentity();
+    const sections=snapRaw.feedbackEnabled===true?[...SECTIONS,['fikrlar','Fikr-mulohazalar']]:SECTIONS;
     const ov = overview(m);
     const chip = id => h('span.schip', { '--sc': col(m.hue(id)) }, subjectName(id));
     const badge = (text, kind) => h('span.badge.' + kind, null, text);
@@ -192,7 +193,7 @@ export function mountOwnerCabinet(host, options) {
           guruh: () => uuid(id) && m.G.get(id) && groupPage(id), oquvchi: () => uuid(id) && m.S.get(id) && studentPage(id), test: () => uuid(id) && m.X.get(id) && testPage(id) }[kind]();
         if (pageFor) { nav.view = DETAIL[kind]; nav.stack = [pageFor]; return; }
       }
-      nav.view = SECTIONS.some(([k]) => k === raw) || raw === 'sozlamalar' ? raw : 'holat'; nav.stack = [];
+      nav.view = sections.some(([k]) => k === raw) || raw === 'sozlamalar' ? raw : 'holat'; nav.stack = [];
     }
     function go(p) { nav.stack.push(p); draw('enter'); }
     function back() { nav.stack.pop(); if (!nav.stack.length && doc.defaultView.location.hash.includes('-')) doc.defaultView.location.hash = nav.view; else draw('leave'); }
@@ -204,7 +205,7 @@ export function mountOwnerCabinet(host, options) {
         workspace.dataset.kind = top.kind;
         if (top.hue !== undefined) { workspace.style.setProperty('--lvl', col(top.hue)); workspace.style.setProperty('--lvl-soft', `color-mix(in srgb,${col(top.hue)} 14%,var(--card))`); }
         else { workspace.style.removeProperty('--lvl'); workspace.style.removeProperty('--lvl-soft'); }
-        const label = nav.stack.length > 1 ? nav.stack.at(-2).title : (SECTIONS.find(([k]) => k === nav.view)?.[1] ?? 'Ortga');
+        const label = nav.stack.length > 1 ? nav.stack.at(-2).title : (sections.find(([k]) => k === nav.view)?.[1] ?? 'Ortga');
         const body = h('div.content.d-body' + (dir ? '.' + dir : ''), null, ...top.body());
         workspace.replaceChildren(h('div.toolbar.dbar', null, h('div.dhead', null, button('‹ ' + label, back, 'backbtn'), h('h1', null, top.title))), body);
       }
@@ -247,8 +248,34 @@ export function mountOwnerCabinet(host, options) {
     }
     const state = { q: {}, f: {}, p: {} };
     const keep = (view, key, value) => { state[key][view] = value; if (key !== 'p') state.p[view] = 0; draw(); };
+    const feedbackState={items:[],after:null,loaded:false,pending:false,error:''};
+    const feedbackLabel={problem:'Muammo',suggestion:'Taklif',other:'Boshqa fikr'};
+    async function loadFeedback(after=null){
+      if(feedbackState.pending||!active())return;
+      feedbackState.pending=true;feedbackState.error='';
+      try{const page=await port.listFeedback(after);if(!active())return;feedbackState.items=page.items;feedbackState.after=page.nextAfter;feedbackState.loaded=true;}
+      catch{if(active())feedbackState.error='Murojaatlar yuklanmadi. Qayta urinib ko‘ring.';}
+      finally{feedbackState.pending=false;if(active()&&nav.view==='fikrlar'&&!nav.stack.length)draw();}
+    }
+    function feedbackDetail(row){
+      let busy=false,error='';const reviewKey=crypto.randomUUID();
+      const page={title:'Murojaat',kind:'sorov',body:()=>[
+        h('div.card.chart',null,h('div.chips',null,badge(feedbackLabel[row.category],'mute'),row.reviewedAt?badge('Ko‘rib chiqildi','good'):badge('Yangi','warn')),
+          h('h2',null,row.name??'Foydalanuvchi'),h('p',null,(row.role==='teacher'?'Ustoz':'O‘quvchi')+' · ID '+(row.cabinetId??'—')+' · '+full(row.createdAt)),h('p.feedback-message',null,row.message)),
+        h('div.actions',null,m.T.get(row.personId)?button('Profilni ochish',()=>go(teacherPage(row.personId)),'small'):m.S.get(row.personId)?button('Profilni ochish',()=>go(studentPage(row.personId)),'small'):null,
+          row.reviewedAt?null:button('Ko‘rib chiqildi',async()=>{if(busy||!active())return;busy=true;error='';draw();try{const result=await port.reviewFeedback(row.id,reviewKey);if(active())row.reviewedAt=result.reviewedAt;}catch{if(active())error='Holat tasdiqlanmadi. Qayta urinib ko‘ring.';}finally{busy=false;if(active()&&nav.stack.at(-1)===page)draw();}},'primary',{disabled:busy})),h('p',{role:'status'},error)]};return page;
+    }
     function sectionView(view) {
       const content = (...c) => h('div.content', null, ...c);
+      if(view==='fikrlar'){
+        if(!feedbackState.loaded&&!feedbackState.pending&&!feedbackState.error)void loadFeedback(null);
+        const rows=feedbackState.items;
+        return [toolbar('Fikr-mulohazalar',feedbackState.loaded?'Bu sahifada '+rows.filter(row=>!row.reviewedAt).length+' ta yangi':null,
+          button('Yangilash',()=>{void loadFeedback(null);draw();},'small',{disabled:feedbackState.pending})),content(
+          feedbackState.pending?h('p',{role:'status'},'Yuklanmoqda…'):null,feedbackState.error?h('p.rule',{role:'status'},feedbackState.error):null,
+          rows.length?rowsList(rows.map(row=>[{onclick:()=>go(feedbackDetail(row))},[h('b',null,row.name??'Foydalanuvchi'),h('span',null,feedbackLabel[row.category]+' · ID '+(row.cabinetId??'—'))],[full(row.createdAt),row.reviewedAt?badge('Ko‘rib chiqildi','good'):badge('Yangi','warn')]])):feedbackState.loaded&&!feedbackState.pending?empty('Hozircha murojaat yo‘q.',null):null,
+          feedbackState.after?button('Keyingi ›',()=>{void loadFeedback(feedbackState.after);draw();},'small',{disabled:feedbackState.pending}):null)];
+      }
       if (view === 'holat') return [toolbar('Univer Academy', 'Platformaning hozirgi holati'), content(
         section('O‘quvchilar', h('div.card.hero', null, h('div', null, h('div.label', null, 'Guruhsiz o‘quvchilar'), h('div.num', null, ov.freeStudents),
           h('p', null, 'Ro‘yxatdan o‘tgan, lekin hali hech bir guruhga kirmagan o‘quvchilar. Ustoz, admin va Ega bu songa kirmaydi.')),
@@ -939,7 +966,7 @@ export function mountOwnerCabinet(host, options) {
 
     // ---------- Shell ----------
     const side = h('aside.oc-side', { 'aria-label': 'Bo‘limlar' },
-      h('ul.nav', null, SECTIONS.map(([k, label]) => { const a = h('a', { href: '#' + k }, icon(k), label,
+      h('ul.nav', null, sections.map(([k, label]) => { const a = h('a', { href: '#' + k }, icon(k), label,
         k === 'oqituvchilar' ? h('span.cnt', null, m.snap.teachers.length || '') : k === 'guruhlar' ? h('span.cnt', null, m.activeGroups.length || '') :
         k === 'oquvchilar' ? h('span.cnt', null, ov.allStudents || '') : k === 'testlar' ? h('span.cnt', null, m.snap.tests.filter(t => !t.archived).length || '') :
         k === 'sorovlar' && ov.requests ? h('span.cnt.alert', null, ov.requests) : null); navLinks.set(k, a); return h('li', null, a); })),

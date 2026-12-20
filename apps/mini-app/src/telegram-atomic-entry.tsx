@@ -10,6 +10,7 @@ import {readTelegramBridge} from './telegram-bootstrap.ts';
 import {createAtomicTelegramRuntime} from './telegram-atomic-runtime.ts';
 import {StudentApp} from './student-app.tsx';
 import {ChannelRequiredCard} from './channel-required.tsx';
+import {TelegramFeedbackReport} from './telegram-feedback-report.tsx';
 const policy={level:'first_factor',afterMinutes:4} as const;
 export function AtomicTelegramEntry({config,scope}:{config:CommonEntryConfig;scope:unknown}){
   const clerk=useClerk(),{session}=useSession();
@@ -50,6 +51,7 @@ export function AtomicTelegramEntry({config,scope}:{config:CommonEntryConfig;sco
       {state.phase!=='blocked'&&<button type="button" onClick={()=>runtime.cancel()}>Bekor qilish</button>}
     </>}
   </section>
+    {state.phase==='blocked'&&<TelegramFeedbackReport config={config} scope={scope}/>}
     {(state.phase === 'blocked' || state.phase === 'choose') && <StaffBrowserChoices />}
   </main>;
 }

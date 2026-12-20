@@ -9,6 +9,7 @@ import type {CommonEntryConfig} from './common-production-runtime.ts';
 import type {createQuickRegisterRuntime} from './telegram-quick-register-runtime.ts';
 
 const policy={level:'first_factor',afterMinutes:4} as const;
+import {TelegramFeedbackReport} from './telegram-feedback-report.tsx';
 export function TelegramRecoveryCard({config,scope,runtime,busy,notice}:{config:CommonEntryConfig;scope:unknown;runtime:ReturnType<typeof createQuickRegisterRuntime>;busy:boolean;notice:string}){
   const clerk=useClerk(),{session}=useSession(),{signIn}=useSignIn(),{signUp}=useSignUp();
   const latest=useRef({clerk,signIn,signUp});latest.current={clerk,signIn,signUp};
@@ -71,5 +72,5 @@ export function TelegramRecoveryCard({config,scope,runtime,busy,notice}:{config:
     </form>}
     {browserRoute&&!locked&&<a className="text-button" href={browserRoute} target="_blank" rel="noopener noreferrer" onClick={event=>{if(openTelegramRecovery(scope,browserRoute))event.preventDefault();}}>Google bilan brauzerda davom etish</a>}
     {locked&&<p role="status">Tasdiq tekshirilmoqda.</p>}
-  </section></main>;
+  </section>{!locked&&<TelegramFeedbackReport config={config} scope={scope} code="CLERK_SESSION_REVOKED"/>}</main>;
 }

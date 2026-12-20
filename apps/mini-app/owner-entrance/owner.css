@@ -309,3 +309,4 @@ html,body{margin:0;background:var(--window)}
   .oc .plain li span:last-child{text-align:left}
   .oc .aligned-row .r{gap:6px}
 }
+.oc .feedback-message{white-space:pre-wrap;overflow-wrap:anywhere;margin-top:14px;padding:12px 0;line-height:1.6}
