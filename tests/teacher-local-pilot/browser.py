@@ -181,7 +181,7 @@ def main():
         expect(student.get_by_role('radio', name='5 m/s', exact=True)).to_be_checked()
         student.get_by_role('radio', name='Tezlik', exact=True).check()
         finish(student)
-        student.get_by_role('button', name='Oynani yopish', exact=True).click()
+        student.get_by_role('button', name='Oynani yopish', exact=True).press('Enter')
         exam(RICH_TITLE).get_by_role('button', name='Testni boshlash').click()
         verify_rich(student.locator('main'))
         assert student.evaluate('document.documentElement.scrollWidth <= innerWidth')

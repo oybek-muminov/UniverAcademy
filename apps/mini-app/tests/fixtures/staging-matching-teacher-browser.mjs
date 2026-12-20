@@ -47,12 +47,16 @@ async function openPublished(){
   await until(()=>$('#saved-test').value===testId,'published A-F');
 }
 async function check(){
-  mount(true);await openPublished();
+  mount(true);await until(()=>$('#identity-name')?.textContent==='Synthetic teacher','dashboard');
+  assert(getComputedStyle(document.body).backgroundColor==='rgb(244, 246, 248)'&&getComputedStyle(document.body).backgroundImage==='none','neutral page background');
+  assert(getComputedStyle(document.querySelector('.card')).backgroundColor==='rgb(255, 255, 255)'&&getComputedStyle(document.querySelector('.card')).backdropFilter==='none','opaque white cards, no blur');
+  assert(getComputedStyle(document.querySelector('.logo')).backgroundColor==='rgb(23, 63, 50)','brand accent');
+  await openPublished();
   assert($('#assign-form').hidden&&$('#assignment-info').textContent.includes('yoqilmagan'),'server capability fence');
   serverReady=true;mount(false);await openPublished();
   assert($('#assign-form').hidden&&attempts.length===0,'client capability fence');
   mount(true);await openPublished();
-  assert(!$('#assign-form').hidden&&$('#view-saved').hidden&&$('#test-delete').hidden,'typed panel availability');
+  assert(!$('#assign-form').hidden&&$('#view-saved').hidden&&!$('#test-delete').hidden,'typed panel availability and existing delete action');
   assert([...$('#assignment-group').options].every(opt=>opt.value!==groups[1].id),'incorrect subject groups');
   const schedule=document.querySelector('[name=start-mode][value=scheduled]');schedule.click();
   const startsAt=Math.floor((Date.now()+120*60000)/60000)*60000;

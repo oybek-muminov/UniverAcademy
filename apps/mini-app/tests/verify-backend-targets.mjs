@@ -892,6 +892,8 @@ const STUDENT_RESULT_SMOOTH_GESTURE_SHA256 = 'e1eb9a03362d7f7411326d5d3591198aca
 applySourceTransition('student-result-smooth-gesture-overlay.json', STUDENT_RESULT_SMOOTH_GESTURE_SHA256, '3deef6f5642b1aba4934b45eb98f05674607536a', 'STUDENT_RESULT_SMOOTH_GESTURE');
 const STUDENT_RESULT_CLEAN_HEADER_SHA256 = '3b19bd0e7fc85eabb7684fe3cdeebfd21fb27bcbbd3029be7b7e9bd58cec17e2';
 applySourceTransition('student-result-clean-header-overlay.json', STUDENT_RESULT_CLEAN_HEADER_SHA256, '53b70ca16ddf808a81008dd5890dc8454a59fc74', 'STUDENT_RESULT_CLEAN_HEADER');
+const CABINET_CLEAN_PALETTE_SHA256 = '2b8d02231c83450e3368596055de9c3ec034615f180e46bfc1c21320821c69f8';
+applySourceTransition('cabinet-clean-palette-overlay.json', CABINET_CLEAN_PALETTE_SHA256, '5948765fc6309baaf0ee63efe7c157492f585d06', 'CABINET_CLEAN_PALETTE');
 for (const file of selected.values()) {
   const bytes = readTarget(file.path);
   if (currentRuntimePaths.includes(file.path)) {

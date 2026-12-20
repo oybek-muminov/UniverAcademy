@@ -54,8 +54,8 @@ try{
       debug.send(JSON.stringify({id,method,params}));
     });
   }
-  const width=teacher?1152:process.argv.includes('--narrow')?320:390;
-  await cmd('Emulation.setDeviceMetricsOverride',{width,height:844,deviceScaleFactor:1,mobile:!teacher});
+  const width=teacher?(process.argv.includes('--narrow')?390:1152):process.argv.includes('--narrow')?320:390;
+  await cmd('Emulation.setDeviceMetricsOverride',{width,height:844,deviceScaleFactor:1,mobile:!teacher||process.argv.includes('--narrow')});
   await cmd('Page.navigate',{url:'http://127.0.0.1:'+port+'/__matching_fixture'});
   if(resultSheet){
     await cmd('Emulation.setTouchEmulationEnabled',{enabled:true,maxTouchPoints:1});
@@ -78,7 +78,7 @@ try{
     return x.result.value?.state?x.result.value:null;
   },28000);
   assert.equal(result.state,'pass',result.error??result.body);
-  console.log(feedback?'Chrome feedback modal '+width+'px: top layer, dismissal and submission passed':resultSheet?'Chrome result sheet '+width+'px: expanded hit area, continuous drag, Telegram swipe lifecycle, lazy reads and closing passed':teacher?'Chrome teacher fixture: guarded assignment, scheduled selection, exact replay and legacy regression passed':
+  console.log(feedback?'Chrome feedback modal '+width+'px: top layer, dismissal and submission passed':resultSheet?'Chrome result sheet '+width+'px: expanded hit area, continuous drag, Telegram swipe lifecycle, lazy reads and closing passed':teacher?'Chrome teacher fixture '+width+'px: guarded assignment, scheduled selection, exact replay and legacy regression passed':
     'Chrome mobile fixture '+width+'px: graph once, independent repeated choices, refresh, submit, timer expiry and ordinary regression passed');
 }finally{
   debug?.close();

@@ -63,10 +63,11 @@ export default function StudentResultSheet({title,children,onClose,contentKey}:{
   return <dialog ref={dialog} className="student-result-sheet" aria-label={title} aria-modal="true"
     onCancel={event=>{event.preventDefault();close.current();}}>
     <div className="student-result-surface">
-      <button type="button" className="student-result-handle" aria-label="Butun ekranga kengaytirish"
+      <button type="button" className="student-result-handle" aria-label="Oynani yopish" aria-description="Yuqoriga tortib kengaytiring, pastga tortib yoping"
         onPointerDown={start} onPointerMove={move} onPointerUp={event=>settle(event)}
         onPointerCancel={event=>settle(event,true)} onLostPointerCapture={event=>settle(event,true)}
-        onClick={event=>{if(event.detail===0)expand();}}><span/></button>
+        onKeyDown={event=>{if(event.key==='ArrowUp'){event.preventDefault();expand();}}}
+        onClick={event=>{if(event.detail===0)close.current();}}><span/></button>
       <header className="student-result-header">
         <button type="button" className="student-result-icon" aria-label="Oynani yopish" onClick={()=>close.current()}>×</button>
       </header>

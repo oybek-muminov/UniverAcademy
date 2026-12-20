@@ -16,7 +16,7 @@
   cursor: grab; touch-action: none; user-select: none;
 }
 .student-result-handle span { width: 42px; height: 5px; border-radius: 4px; background: #bacac0; pointer-events: none; }
-.student-result-sheet.can-drag .student-result-header { padding-top: 0; }
+.student-result-sheet.can-drag .student-result-header { display: none; }
 .student-result-sheet.can-drag.full .student-result-handle { padding-top: env(safe-area-inset-top,0px); }
 @keyframes student-sheet-enter { from { opacity: 0; } to { opacity: 1; } }
 .student-result-surface { height: 100%; min-height: 0; display: flex; flex-direction: column; background: #f4f7f5; }

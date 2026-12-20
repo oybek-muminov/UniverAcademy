@@ -26,7 +26,7 @@ const sleep=(ms:number)=>new Promise(r=>setTimeout(r,ms));
 async function until<T>(fn:()=>T|false|null|undefined,label:string):Promise<T>{const end=performance.now()+8000;do{const v=fn();if(v)return v;await sleep(30);}while(performance.now()<end);throw Error(label);}
 const dialog=()=>document.querySelector<HTMLDialogElement>('dialog.student-result-sheet[open]');
 const btn=(label:string,scope:ParentNode=document)=>Array.from(scope.querySelectorAll<HTMLButtonElement>('button')).find(x=>x.textContent===label&&!x.disabled);
-const aria=(label:string)=>dialog()?.querySelector<HTMLButtonElement>('button[aria-label="'+label+'"]');
+const aria=(label:string)=>Array.from(dialog()?.querySelectorAll<HTMLButtonElement>('button[aria-label="'+label+'"]')??[]).find(x=>x.getClientRects().length>0);
 const num=(name:string)=>calls.filter(x=>x===name).length;
 async function check(){
   (await until(()=>btn('Natija'),'result opener')).click();
@@ -39,6 +39,7 @@ async function check(){
   await until(()=>first.getAnimations().length===0,'sheet enter animation finished');
   const bounds=first.getBoundingClientRect(),handle=first.querySelector<HTMLElement>('.student-result-handle')!;
   assert(bounds.height<innerHeight&&bounds.height>innerHeight*.8,'compact viewport');
+  assert(!first.querySelector('.student-result-icon')!.getClientRects().length,'redundant X visible');
   assert(handle.getBoundingClientRect().height>=48&&handle.getBoundingClientRect().width>=innerWidth-2,'large hit area');
   assert(handle.querySelector('span')!.getBoundingClientRect().width===42,'pill visual unchanged');
   assert(bridge.isExpanded&&!bridge.isVerticalSwipesEnabled,'Telegram expanded and swipes disabled');
@@ -79,6 +80,7 @@ async function check(){
   (await until(()=>btn('Tahlil'),'delayed opener')).click();
   await until(()=>hold,'analysis request started');
   assert(!dialog()?.classList.contains('can-drag'),'old Telegram must not intercept swipe');
+  assert(dialog()?.querySelector('.student-result-icon')?.getClientRects().length,'older client close missing');
   assert(Math.abs(dialog()!.getBoundingClientRect().height-innerHeight)<=2,'old Telegram full screen fallback');
   aria('Oynani yopish')!.click();await until(()=>!dialog(),'close while loading');
   hold!();await sleep(150);assert(!dialog(),'late response reopened sheet');
