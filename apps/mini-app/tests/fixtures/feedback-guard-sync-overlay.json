@@ -1,0 +1,12 @@
+{
+ "format_version": 1,
+ "base_commit": "1d572678c62862bdf707db608d38ced098da8eb8",
+ "files": [
+  {
+   "path": "tools/generate-account-deletion-pins.mjs",
+   "previous_sha256": "5c89e9022b0ff1aa257a7d810ab83ce477548f86dc5395c479ffaf2338107d57",
+   "bytes": 11321,
+   "sha256": "2ceca020d9afa6f40375b52ca985118a1da1873e99050e89116e0ac81af8c182"
+  }
+ ]
+}
