@@ -792,11 +792,15 @@ export function mountOwnerCabinet(host, options) {
       // Any published test of a subject taught in the group, from any author (the subject's teacher keeps the assignment).
       const tests = m.snap.tests.filter(t => subjects.includes(t.subjectId) && t.status === 'published' && !t.archived)
         .map(t => ({ name: t.title, sub: `${subjectName(t.subjectId)} · ${t.questionCount} savol · ${authorName(t)}`, find: t.title + ' ' + authorName(t), t }));
+      const description=typeof g.selfJoinOpen==='boolean'&&typeof g.selfJoinDescription==='string'
+        ? h('textarea',{maxlength:500,rows:3,'aria-label':'Guruh kimlar uchun?',placeholder:'Guruh kimlar uchun? (500 belgigacha)'},g.selfJoinDescription) : null;
       return ownBox([
         typeof g.selfJoinOpen==='boolean' ? h('p.rule',null,'Ommaviy kirish: '+(g.selfJoinOpen?'ochiq':'yopiq')) : null,
+        description ? h('label',null,'Guruh kimlar uchun?',description) : null,
+        description ? button('Tavsifni saqlash',()=>{const value=description.value.trim();openSheet(confirmSheet({kind:'guruh',what:'Guruh tavsifi',heading:g.name,rule:'Guruhga kirish holati o\u0060zgarmaydi.',run:key=>port.setGroupJoinOpen(g.id,g.selfJoinOpen,key,value),done:'Guruh tavsifi saqlandi.',hash:here}));},'owner') : null,
         typeof g.selfJoinOpen==='boolean' ? button(g.selfJoinOpen?'Ommaviy kirishni yopish':'Ommaviy kirishni ochish',()=>openSheet(confirmSheet({kind:'guruh',what:'Ommaviy kirish',heading:g.name,
           rule:g.selfJoinOpen?'Guruhsiz yangi o`quvchilar mustaqil qo`shila olmaydi. Mavjud a`zolar saqlanadi.':'Guruhsiz o`quvchilar taklifsiz mustaqil qo`shila oladi.',
-          run:key=>port.setGroupJoinOpen(g.id,!g.selfJoinOpen,key),done:g.selfJoinOpen?'Ommaviy kirish yopildi.':'Ommaviy kirish ochildi.',hash:here})),'owner') : null,
+          run:key=>port.setGroupJoinOpen(g.id,!g.selfJoinOpen,key,description?.value.trim()),done:g.selfJoinOpen?'Ommaviy kirish yopildi.':'Ommaviy kirish ochildi.',hash:here})),'owner') : null,
         !hasTeachers ? h('p.rule', null, 'Guruh ustozsiz: unga o‘quvchi qo‘shilmaydi va test berilmaydi. O‘quvchilarni boshqa guruhga o‘tkazish yoki bo‘sh guruhni o‘chirish mumkin.') : null,
         busy ? h('p.rule', null, 'Guruhda ochiq test bor: test muddati tugaguncha o‘quvchini chiqarish, ko‘chirish va ustozni bo‘shatish mumkin emas.') : null,
         hasTeachers && button('O‘quvchi qo‘shish', () => openSheet(pickSheet({ title: 'O‘quvchi qo‘shish', kind: 'guruh', what: g.name, heading: 'Guruhsiz o‘quvchilar', items: free, none: 'Guruhsiz o‘quvchi yo‘q.',

@@ -666,18 +666,25 @@ test('the sidebar refresh reads the dashboard and snapshot again and stays in th
 
 test('owner can explicitly open and close an existing active group; old and pending groups have no toggle',async t=>{
   const p=pilot(),sent=[];
-  p.group.selfJoinOpen=false; p.pending.selfJoinOpen=false;
+  p.group.selfJoinOpen=false; p.group.selfJoinDescription='Boshlangich'; p.pending.selfJoinOpen=false;
   const s=setup(t,{answer:server({data:p.snapshot,commands:{setGroupJoinOpen:body=>{
-    sent.push(body);p.group.selfJoinOpen=body.open;return {id:body.groupId,open:body.open};
+    sent.push(body);p.group.selfJoinOpen=body.open;p.group.selfJoinDescription=body.description;return {id:body.groupId,open:body.open,description:body.description};
   }}})});
   await openPage(s,'#guruh-'+p.group.id,/Ommaviy kirishni ochish/);
+  const desc=()=>s.host.querySelector('textarea[aria-label="Guruh kimlar uchun?"]');
+  assert.equal(desc().value,'Boshlangich');assert.equal(desc().maxLength,500);
+  desc().value='7-sinf';
+  press(s,'Tavsifni saqlash');await s.until(()=>s.host.querySelector('.sheet'));press(s,'Tasdiqlash');
+  await s.until(()=>sent.length===1&&desc()?.value==='7-sinf'&&!s.host.querySelector('.sheet'));
+  assert.deepEqual(sent,[{groupId:p.group.id,open:false,description:'7-sinf'}]);
+  desc().value='8-sinf';
   press(s,'Ommaviy kirishni ochish');await s.until(()=>s.host.querySelector('.sheet'));
-  assert.equal(sent.length,0);press(s,'Tasdiqlash');
+  assert.equal(sent.length,1);press(s,'Tasdiqlash');
   await s.until(()=>buttons(s).some(b=>b.textContent==='Ommaviy kirishni yopish'));
-  assert.deepEqual(sent,[{groupId:p.group.id,open:true}]);
+  assert.deepEqual(sent,[{groupId:p.group.id,open:false,description:'7-sinf'},{groupId:p.group.id,open:true,description:'8-sinf'}]);
   press(s,'Ommaviy kirishni yopish');await s.until(()=>s.host.querySelector('.sheet'));press(s,'Tasdiqlash');
   await s.until(()=>buttons(s).some(b=>b.textContent==='Ommaviy kirishni ochish'));
-  assert.deepEqual(sent,[{groupId:p.group.id,open:true},{groupId:p.group.id,open:false}]);
+  assert.deepEqual(sent,[{groupId:p.group.id,open:false,description:'7-sinf'},{groupId:p.group.id,open:true,description:'8-sinf'},{groupId:p.group.id,open:false,description:'8-sinf'}]);
   await openPage(s,'#guruh-'+p.pending.id,/Olimpiada/);
   assert(!buttons(s).some(b=>b.textContent.includes('Ommaviy kirishni')));
 });

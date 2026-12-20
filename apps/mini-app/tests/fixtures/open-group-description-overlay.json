@@ -1,0 +1,84 @@
+{
+ "format_version": 1,
+ "base_commit": "ddcf49c29f7e968b495ae3423efaac5a26be6c10",
+ "files": [
+  {
+   "path": "apps/mini-app/owner-entrance/owner-transport.mjs",
+   "previous_sha256": "1e5b12c17e37e60b215e3c0165d30325d7cb5880b3dc397f8cf33a59e7c8c7cf",
+   "bytes": 9223,
+   "sha256": "7bd1c561a3c67c44a987181d3ecabecda0c961c13fa62e7477cfc631186d849e"
+  },
+  {
+   "path": "apps/mini-app/owner-entrance/owner-workspace.mjs",
+   "previous_sha256": "6fecf0f0bdf06f9f254582395449587313a4e74c32c6db04125b26a407586ddd",
+   "bytes": 93712,
+   "sha256": "be63ed150a16f1336ed239be0eb1cafe9bf7cdb401b09e7d23758e95bfb4d532"
+  },
+  {
+   "path": "apps/mini-app/src/staging-student-panel.tsx",
+   "previous_sha256": "40645d38d7dbb56df5c6c777388e8b6a66386e8f0714df246d971581d96c78d8",
+   "bytes": 48032,
+   "sha256": "cb131047345ad7eb68ffbbb0a10447b4ab3e16c67fa19eb1e84b21cf7b4ab5dd"
+  },
+  {
+   "path": "apps/mini-app/src/staging-student-port.ts",
+   "previous_sha256": "7287eadfcd61636403876959a686a6d44159d2bacbbe47af50ce6d39591adb90",
+   "bytes": 13899,
+   "sha256": "6669b011d1bef7af0d6666018783756426c33d353d243cfb0167bac5ac906cb8"
+  },
+  {
+   "path": "apps/teacher-web/src/workspace.mjs",
+   "previous_sha256": "f960c4ddd3199c0a497b1707854cbe7ea607efb13fca4906a56d9750fde9cccd",
+   "bytes": 56206,
+   "sha256": "0218a582dabcc784d94cae79c8e2fa212891da0c2b60bf8b4fe480464c9d79ee"
+  },
+  {
+   "path": "runtime/open-groups.mjs",
+   "previous_sha256": "1b3db92072bc582a98808bf469896c133698e87f3dbcb7a4072d623a790e9aa5",
+   "bytes": 4619,
+   "sha256": "88678105df599c9faea12840679a60f03d37e8461092848761bba99ab9c105b8"
+  },
+  {
+   "path": "runtime/teacher-staging-store.mjs",
+   "previous_sha256": "8d7af56748a8f0feda576021eb5c12e30a6db760b8a343411b12685c41d9a378",
+   "bytes": 53712,
+   "sha256": "994c4c64b7a6dad8fa41992a71d94d102b156fa06bb17099438f867e516ae8d1"
+  },
+  {
+   "path": "supabase/migrations/open-groups/002_down.sql",
+   "previous_sha256": null,
+   "bytes": 1672,
+   "sha256": "fec45479443c8bf9cd206e346ee9d6488938f8dbcda80461ef723bc27fe96a0a"
+  },
+  {
+   "path": "supabase/migrations/open-groups/002_up.sql",
+   "previous_sha256": null,
+   "bytes": 2268,
+   "sha256": "32468a070480e5ff38ef898dafddd2fe48fa6afe6c81dc9c0fca8c13e69d2616"
+  },
+  {
+   "path": "tests/teacher-staging-pilot/open-groups-native.test.mjs",
+   "previous_sha256": "a369f879f125c9eef692d2a4aa8e857ae1080e33868c62d767618e4aacae7aff",
+   "bytes": 24640,
+   "sha256": "79b36238fc70d7b9414c681a7a032b933485c0cc54ebb4deb64cd5c20a377798"
+  },
+  {
+   "path": "tests/teacher-staging-pilot/owner-browser.test.mjs",
+   "previous_sha256": "f98eb233afeec1b07f512efb06a0de4840ff4f7314d43f402517eef2dd1ecd1c",
+   "bytes": 50511,
+   "sha256": "78a0c0078f8b43841d032372ec61dffff94ec3c64ebfbb265c3f2cb4f7795ae8"
+  },
+  {
+   "path": "tests/teacher-staging-pilot/staff-browser.test.mjs",
+   "previous_sha256": "9ba4b1cb01f83b14a05a54d0448dbc408e2da6a771dd02e55bee9ecc3851d286",
+   "bytes": 47350,
+   "sha256": "ea4efa3770336a90ba5a6a77ee03d62be478866f94d60a042366dfa8ceb6442e"
+  },
+  {
+   "path": "tests/teacher-staging-pilot/student-browser.test.mjs",
+   "previous_sha256": "bbf4a1395656801b9f821da2f461581490c183fa220e31bec64bb35116b0ded6",
+   "bytes": 18472,
+   "sha256": "787e722a4ce5868503b8b241d538997992e808af44f3f2fde0f8e29182ef83b7"
+  }
+ ]
+}

@@ -16,7 +16,7 @@ export type AttemptReview = {earned:string; maximum:string; percentage:string; i
 type AnalysisAnswer = {label:string|null; blocks:QuestionBlock[]};
 export type AttemptAnalysis = {items:{label:string;result:ReviewMark;group_prompt_blocks:QuestionBlock[];prompt_blocks:QuestionBlock[];
   your_answer:AnalysisAnswer;correct_answer:AnalysisAnswer;explanation_blocks:QuestionBlock[]}[]};
-export type OpenGroup = {id:string;name:string;subjects:{id:string;title:string}[];teachers:{name:string;subjectId:string}[];memberCount:number};
+export type OpenGroup = {id:string;name:string;subjects:{id:string;title:string}[];teachers:{name:string;subjectId:string}[];memberCount:number;description?:string};
 export type OpenGroupPage = {groups:OpenGroup[];nextAfter:string|null};
 export type PilotDashboard = {
   openGroupsEnabled?:boolean;
@@ -138,8 +138,8 @@ export function createStagingStudentPort(config: {
       if(!Array.isArray(value.groups)||value.groups.length>100||!(value.nextAfter===null||uuid(value.nextAfter))||value.nextAfter===after&&after!==null||
         new Set(value.groups.map(g=>g?.id)).size!==value.groups.length||value.groups.some(g=>!g||!uuid(g.id)||!nonempty(g.name)||!Array.isArray(g.subjects)||
           g.subjects.some(s=>!s||!nonempty(s.id)||!nonempty(s.title))||!Array.isArray(g.teachers)||g.teachers.some(t=>!t||!nonempty(t.name)||!nonempty(t.subjectId))||
-          !Number.isSafeInteger(g.memberCount)||g.memberCount<0))throw invalid();
-      return {groups:value.groups.map(g=>({id:g.id,name:g.name,subjects:g.subjects.map(s=>({id:s.id,title:s.title})),teachers:g.teachers.map(t=>({name:t.name,subjectId:t.subjectId})),memberCount:g.memberCount})),nextAfter:value.nextAfter};
+          !Number.isSafeInteger(g.memberCount)||g.memberCount<0||g.description!==undefined&&(typeof g.description!=='string'||g.description.length>500)))throw invalid();
+      return {groups:value.groups.map(g=>({id:g.id,name:g.name,subjects:g.subjects.map(s=>({id:s.id,title:s.title})),teachers:g.teachers.map(t=>({name:t.name,subjectId:t.subjectId})),memberCount:g.memberCount,...(g.description===undefined?{}:{description:g.description})})),nextAfter:value.nextAfter};
     },
     command<K extends keyof PilotCommands>(action:K, body:PilotCommands[K][0], key:string, retry?:SubmitRetry):Promise<PilotCommands[K][1]> {
       if (!actions.has(action) || !key || retry&&action!=='submitAttempt') throw invalid();

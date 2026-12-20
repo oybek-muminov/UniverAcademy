@@ -195,7 +195,7 @@ test('open groups are fetched only on demand, paginated, confirmed, and refreshe
   const root=createRoot(document.querySelector('#root'));
   t.after(async()=>{root.unmount();await delay(20);hooks.deregister();dom.window.close();for(const [name,value] of originals){if(value)Object.defineProperty(globalThis,name,value);else delete globalThis[name];}});
   const data={role:'student',person_id:person,univeracademy_id:'0123456780',name:'Vali',group:null,assignments:[],results:[],openGroupsEnabled:true};
-  const row={id,name:'Mexanika',subjects:[{id:'physics',title:'Fizika'}],teachers:[{name:'Ustoz Ali',subjectId:'physics'}],memberCount:2};
+  const row={id,name:'Mexanika',subjects:[{id:'physics',title:'Fizika'}],teachers:[{name:'Ustoz Ali',subjectId:'physics'}],memberCount:2,description:'9-sinf <img src=x onerror=alert(1)> uchun'};
   const seen=[];let joins=0;
   const port=createStagingStudentPort({baseUrl:'https://api.example.org/api/v1',person,current:()=>person,access:fn=>fn('proof'),
     fetcher:async req=>{
@@ -217,6 +217,7 @@ test('open groups are fetched only on demand, paginated, confirmed, and refreshe
   await until(()=>button('Guruhga qo`shilish'));
   assert(!seen.some(p=>p.startsWith('open-groups')));
   await click('Guruhga qo`shilish');await until(()=>document.body.textContent.includes('Ustoz Ali'));
+  assert(document.body.textContent.includes(row.description));assert(!document.querySelector('img[src=x]'));
   await click('Yana ko`rsatish');await until(()=>seen.includes('open-groups?after='+next));
   await click('Tanlash');assert.equal(joins,0);await click('Bekor qilish');assert.equal(joins,0);
   await click('Tanlash');await click('Tasdiqlash');await until(()=>document.body.textContent.includes('Bu guruhga hozir'));

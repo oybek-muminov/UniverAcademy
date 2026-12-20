@@ -102,10 +102,10 @@ export function createOwnerTransport({ origin, expected, identity, getCurrentCle
     addRequiredChannel: (username, key) => command('addRequiredChannel', { username }, key),
     removeRequiredChannel: (username, key) => command('removeRequiredChannel', { username }, key),
     setGroupSupervisor: (id, teacherId, key) => command('setGroupSupervisor', { groupId: groupId(id), teacherId: groupId(teacherId) }, key),
-    async setGroupJoinOpen(id, open, key) {
-      if(typeof open!=='boolean')throw new TypeError('Guruh sozlamasini tekshiring.');
-      const value=await command('setGroupJoinOpen',{groupId:groupId(id),open},key);
-      if(value?.id!==id||value?.open!==open)throw new Error('Guruh sozlamasi tasdiqlanmadi. Qayta tekshiring.');
+    async setGroupJoinOpen(id, open, key, description) {
+      if(typeof open!=='boolean'||description!==undefined&&(typeof description!=='string'||description.length>500))throw new TypeError('Guruh sozlamasini tekshiring.');
+      const value=await command('setGroupJoinOpen',{groupId:groupId(id),open,...(description===undefined?{}:{description})},key);
+      if(value?.id!==id||value?.open!==open||description!==undefined&&value?.description!==description)throw new Error('Guruh sozlamasi tasdiqlanmadi. Qayta tekshiring.');
       return value;
     },
     addMember: (id, cabinetId, key) => command('addMember', { groupId: groupId(id), univeracademy_id: cabinetId }, key),

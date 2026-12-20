@@ -12,7 +12,7 @@ import {checkRequiredChannel,openAssignmentIn,ownerStaffActions,ownerStaffComman
 import {installed,ownerCreateReady,teachersOf,roleIn,subjectTeacher,supervisorOf,subjectIdsOf,registerCreator} from './group-teachers.mjs';
 import {readOwnerSnapshot} from './owner-cabinet-read.mjs';
 import {readPlatformSettings} from './platform-settings.mjs';
-import {listOpenGroups} from './open-groups.mjs';
+import {listOpenGroups,openGroupDescriptionReady} from './open-groups.mjs';
 import {earlyCloseInstalled,closeCompletedAssignment} from './assignment-early-close.mjs';
 const hash=s=>createHash('sha256').update(s).digest('hex');
 const actions={teacher:new Set(['dashboard','previewText','availableStudents','createGroup','addMember','removeMember','createInvite','sendInvite','importTest','readDraft','updateDraft','appendMatching','removeMatching','publishMatching','assignMatching','previewTest','publishTest','assignTest','deleteGroup','deleteTest','readMedia','putMedia','requestAccountDeletion','updateName','setGroupJoinOpen']),
@@ -364,9 +364,12 @@ async function media(tx,actor,action,input){
 }
 async function authorizeResource(tx,actor,action,input,{supervisor=true}={}){
   if(action==='setGroupJoinOpen'){
-    if(Object.keys(input).sort().join(',')!=='groupId,open'||typeof input.open!=='boolean')fail('VALIDATION_ERROR',422);
+    const hasDescription=Object.hasOwn(input,'description');
+    if(Object.keys(input).sort().join(',')!==(hasDescription?'description,groupId,open':'groupId,open')||typeof input.open!=='boolean')fail('VALIDATION_ERROR',422);
+    if(hasDescription&&(typeof input.description!=='string'||input.description.trim().length>500||input.description.includes('\0')||!input.description.isWellFormed()))fail('VALIDATION_ERROR',422);
     const g=await group(tx,input.groupId,actor);
     if(actor.role==='teacher')await requireSupervisor(tx,g,actor);
+    if(hasDescription&&!(await openGroupDescriptionReady(tx)))fail('VALIDATION_ERROR',422);
     return g;
   }
   if(['approveGroup','addMember','removeMember','deleteGroup','createInvite','sendInvite','assignTest'].includes(action)){
@@ -407,6 +410,11 @@ async function effect(tx,actor,action,input,subjectId,g){
       return groupView(await decorate(tx,need(await activatePending(tx,g.teacher_id,[g.subject_id],actor.personId,g.id)),actor));
     }
     case 'setGroupJoinOpen':{
+      if(await openGroupDescriptionReady(tx)){
+        const description=Object.hasOwn(input,'description')?input.description.trim():g.self_join_description;
+        if(g.self_join_open!==input.open||g.self_join_description!==description)await query(tx,'UPDATE ua_cabinet.group_requests SET self_join_open=$2,self_join_description=$3 WHERE id=$1',[g.id,input.open,description]);
+        return {id:g.id,open:input.open,description};
+      }
       if(g.self_join_open!==input.open)await query(tx,'UPDATE ua_cabinet.group_requests SET self_join_open=$2 WHERE id=$1',[g.id,input.open]);
       return {id:g.id,open:input.open};
     }

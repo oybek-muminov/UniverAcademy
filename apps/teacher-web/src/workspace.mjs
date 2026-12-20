@@ -341,7 +341,7 @@ export function mountTeacherWorkspace(root, options) {
     let data;
     try {
       data = await request('commands/' + action, input, key);
-      if(action==='setGroupJoinOpen'&&(data?.id!==input.groupId||data?.open!==input.open))throw Object.assign(Error('Guruh sozlamasi tasdiqlanmadi. Qayta tekshiring.'),{uncertain:true});
+      if(action==='setGroupJoinOpen'&&(data?.id!==input.groupId||data?.open!==input.open||(input.description!==undefined&&data?.description!==input.description)))throw Object.assign(Error('Guruh sozlamasi tasdiqlanmadi. Qayta tekshiring.'),{uncertain:true});
       if(action==='publishMatching'&&(data?.format!==matchingFormat||data?.id!==input.testId||data?.status!=='published'||data?.revision!==input.expectedRevision+1||!Number.isInteger(data?.questionCount)||data.questionCount<1||data.questionCount>600))
         throw Object.assign(Error('Nashr tasdiqlanmadi. Shu amalni qayta tekshiring.'),{uncertain:true});
       if(action==='assignMatching'&&!confirmedMatchingAssignment(data,input)){
@@ -400,8 +400,19 @@ export function mountTeacherWorkspace(root, options) {
       text.className='hint';
       const toggle=node('button',open?'Ommaviy kirishni yopish':'Ommaviy kirishni ochish');
       toggle.type='button';
-      toggle.onclick=()=>void command('setGroupJoinOpen',{groupId:group.id,open:!open},open?'Ommaviy kirish yopildi.':'Ommaviy kirish ochildi.');
+      const description=typeof group.selfJoinDescription==='string'?document.createElement('textarea'):null;
+      const input=(value)=>({groupId:group.id,open:value,...(description?{description:description.value.trim()}: {})});
+      toggle.onclick=()=>void command('setGroupJoinOpen',input(!open),open?'Ommaviy kirish yopildi.':'Ommaviy kirish ochildi.');
       openControl.append(text,toggle);
+      if(description){
+        description.maxLength=500;description.rows=3;description.value=group.selfJoinDescription;
+        description.setAttribute('aria-label','Guruh kimlar uchun?');
+        description.placeholder='Guruh kimlar uchun? (500 belgigacha)';
+        const label=node('label','Guruh kimlar uchun?');label.append(description);
+        const save=node('button','Tavsifni saqlash');save.type='button';
+        save.onclick=()=>void command('setGroupJoinOpen',input(open),'Guruh tavsifi saqlandi.');
+        openControl.append(label,save);
+      }
     }
     const deletable = active && soleSupervisor;
     el('member-form').hidden = !active || !manage;

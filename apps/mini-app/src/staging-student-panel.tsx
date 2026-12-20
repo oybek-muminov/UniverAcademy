@@ -570,6 +570,7 @@ export default function StagingStudentPanel({port,person,groupId=null,onAuthLost
         {openGroups.groups.length===0 && <p>Hozircha ochiq guruh yo&#96;q.</p>}
         {openGroups.groups.map(group=><div className="test-card" key={group.id}><h3>{group.name}</h3>
           <p>{group.subjects.map(s=>s.title).join(', ') || 'Fan belgilanmagan'} | {group.memberCount} a&#96;zo</p>
+          {group.description && <p style={{whiteSpace:'pre-wrap',overflowWrap:'anywhere'}}>{group.description}</p>}
           {group.teachers.length>0 && <p>{group.teachers.map(t=>t.name+' ('+(group.subjects.find(s=>s.id===t.subjectId)?.title??t.subjectId)+')').join(', ')}</p>}
           {joinIntent?.id===group.id?<><p role="status">{group.name} guruhiga qo&#96;shilishni tasdiqlaysizmi?</p>
             <button className="primary" disabled={busy} onClick={()=>void joinOpenGroup(group)}>Tasdiqlash</button>

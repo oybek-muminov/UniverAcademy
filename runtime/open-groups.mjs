@@ -13,13 +13,22 @@ export async function openGroupsReady(tx){
       AND to_regclass('ua_cabinet.group_supervisors') IS NOT NULL
       AND to_regclass('ua_cabinet.subjects') IS NOT NULL AS ok`))[0]?.ok===true;
 }
+export async function openGroupDescriptionReady(tx){
+  return (await query(tx,`SELECT EXISTS (
+    SELECT 1 FROM pg_attribute WHERE attrelid=to_regclass('ua_cabinet.group_requests')
+      AND attname='self_join_description' AND NOT attisdropped AND atttypid='text'::regtype AND attnotnull
+      AND has_column_privilege(current_user,attrelid,attname,'SELECT')
+      AND has_column_privilege(current_user,attrelid,attname,'UPDATE')
+  ) AS ok`))[0]?.ok===true;
+}
 export async function listOpenGroups(tx,actor,{after=null}={}){
   if(after!==null&&!uuid(after))fail('VALIDATION_ERROR',422);
   const [m]=await query(tx,`SELECT m.active,m.affinity_group_id,p.profile->>'active_group_id' AS profile_group FROM ua_private.memberships m
     JOIN ua_private.people_registration p ON p.id=m.person_id WHERE m.person_id=$1 AND p.enabled
       AND p.roles=ARRAY['student']::text[] AND p.profile->'registration_complete'='true'::jsonb`,[actor.personId]);
   if(!m||m.active||m.affinity_group_id!==null||m.profile_group!==null)fail('GROUP_MEMBERSHIP_CONFLICT',409);
-  const result=await query(tx,`SELECT r.id,r.name,
+  const description=await openGroupDescriptionReady(tx);
+  const result=await query(tx,`SELECT r.id,r.name,${description?'r.self_join_description AS description,':''}
     (SELECT count(*)::int FROM ua_private.memberships m WHERE m.affinity_group_id=r.id AND m.active) AS "memberCount",
     COALESCE(teacher.rows,'[]'::jsonb) AS teachers,COALESCE(subject.rows,'[]'::jsonb) AS subjects
     FROM ua_cabinet.group_requests r JOIN ua_private.groups g ON g.id=r.id
@@ -42,7 +51,8 @@ export async function projectOpenGroups(tx,role,action,data){
   if(!['teacher','owner'].includes(role)||!Array.isArray(data?.groups))return data;
   const visible=data.groups.filter(g=>g.status==='active'&&(role==='owner'||g.iAmSupervisor===true)).map(g=>g.id);
   if(!visible.length)return data;
-  const rows=await query(tx,'SELECT id,self_join_open FROM ua_cabinet.group_requests WHERE id=ANY($1::uuid[])',[visible]);
-  const state=new Map(rows.map(r=>[r.id,r.self_join_open]));
-  return {...data,groups:data.groups.map(g=>state.has(g.id)?{...g,selfJoinOpen:state.get(g.id)}:g)};
+  const description=await openGroupDescriptionReady(tx);
+  const rows=await query(tx,`SELECT id,self_join_open${description?',self_join_description':''} FROM ua_cabinet.group_requests WHERE id=ANY($1::uuid[])`,[visible]);
+  const state=new Map(rows.map(r=>[r.id,{selfJoinOpen:r.self_join_open,...(description?{selfJoinDescription:r.self_join_description}:{})}]));
+  return {...data,groups:data.groups.map(g=>state.has(g.id)?{...g,...state.get(g.id)}:g)};
 }

@@ -703,7 +703,7 @@ test('only an active group supervisor with the server feature can change self-jo
   context(dom,t);
   const mount=await workspace(t),host=document.getElementById('host');
   const row=(name,extra={})=>({id:crypto.randomUUID(),name,subjectId:'physics',status:'active',members:[],...extra});
-  const supervisor=row('Ochiq qilinadigan',{iAmSupervisor:true,selfJoinOpen:false,teachers:[]});
+  const supervisor=row('Ochiq qilinadigan',{iAmSupervisor:true,selfJoinOpen:false,selfJoinDescription:'',teachers:[]});
   const ordinary=row('Oddiy ustoz',{iAmSupervisor:false,selfJoinOpen:true,teachers:[]});
   const old=row('Eski server',{iAmSupervisor:true,teachers:[]});
   const groups=[supervisor,ordinary,old],writes=[];
@@ -719,8 +719,8 @@ test('only an active group supervisor with the server feature can change self-jo
       if(path.endsWith('/dashboard'))return located(success({role:'teacher',person_id:person,name:'Ustoz',groups,subjects:[{id:'physics',title:'Fizika'}],tests:[test],results:[],assignments:[assignment]}),url);
       assert(path.endsWith('/commands/setGroupJoinOpen'));assert(options.headers.get('Idempotency-Key'));
       const input=JSON.parse(options.body);writes.push(input);
-      assert.equal(input.groupId,supervisor.id);supervisor.selfJoinOpen=input.open;
-      return located(success({id:supervisor.id,open:input.open}),url);
+      assert.equal(input.groupId,supervisor.id);supervisor.selfJoinOpen=input.open;supervisor.selfJoinDescription=input.description;
+      return located(success({id:supervisor.id,open:input.open,description:input.description}),url);
     }
   });
   try {
@@ -735,10 +735,14 @@ test('only an active group supervisor with the server feature can change self-jo
   choose(supervisor);assert(!control().hidden);assert.equal(control().querySelector('button').textContent,'Ommaviy kirishni ochish');
   control().querySelector('button').click();
   await until(()=>control()?.querySelector('button')?.textContent==='Ommaviy kirishni yopish');
-  assert.deepEqual(writes,[{groupId:supervisor.id,open:true}]);
+  assert.deepEqual(writes,[{groupId:supervisor.id,open:true,description:''}]);
+  const description=()=>control().querySelector('textarea');
+  assert.equal(description().maxLength,500);description().value='9-sinf';
+  [...control().querySelectorAll('button')].find(b=>b.textContent==='Tavsifni saqlash').click();
+  await until(()=>writes.length===2&&description()?.value==='9-sinf'&&!control().querySelector('button').disabled);
   control().querySelector('button').click();
   await until(()=>control()?.querySelector('button')?.textContent==='Ommaviy kirishni ochish');
-  assert.deepEqual(writes,[{groupId:supervisor.id,open:true},{groupId:supervisor.id,open:false}]);
+  assert.deepEqual(writes,[{groupId:supervisor.id,open:true,description:''},{groupId:supervisor.id,open:true,description:'9-sinf'},{groupId:supervisor.id,open:false,description:'9-sinf'}]);
   host.querySelector('nav a[href="#testlar"]').click();
   host.querySelector('#tab-published').click();
   await until(()=>host.querySelector('#assignment-info').textContent.includes('Muddatidan oldin yakunlangan'));

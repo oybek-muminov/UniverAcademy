@@ -114,6 +114,34 @@ test('open group candidate uses restricted cabinet role and defaults private', {
     await bad(student.command('setGroupJoinOpen',{groupId:group.id,open:true}),404);
     await bad(student.command('joinOpenGroup',{groupId:group.id,studentId:second.id}),422);
   });
+  await t.test('optional group descriptions are role-scoped plain text and old clients preserve them',async()=>{
+    assert.equal((await good(ta.dashboard())).groups.find(g=>g.id===group.id).selfJoinDescription,undefined);
+    await bad(ta.command('setGroupJoinOpen',{groupId:group.id,open:true,description:'not yet migrated'}),422);
+    await asOperator('open-groups/002_up.sql');
+    const [privilege]=(await db.query("SELECT has_column_privilege('ua_cabinet_stage','ua_cabinet.group_requests','self_join_description','UPDATE') AS stage_update,has_column_privilege('ua_cabinet_stage','ua_cabinet.group_requests','name','UPDATE') AS name_update,has_column_privilege('ua_cabinet_delivery','ua_cabinet.group_requests','self_join_description','UPDATE') AS delivery_update")).rows;
+    assert.deepEqual(privilege,{stage_update:true,name_update:false,delivery_update:false});
+    assert.equal((await good(ta.dashboard())).groups.find(g=>g.id===group.id).selfJoinDescription,'');
+    assert.equal((await good(student.call('open-groups'))).groups.find(g=>g.id===group.id).description,'');
+    await bad(tb.command('setGroupJoinOpen',{groupId:group.id,open:true,description:'unauthorized'}),403,'NOT_GROUP_SUPERVISOR');
+    for(const description of [null,false,{},'x'.repeat(501),'😀'.repeat(251),'abc\0def'])await bad(ta.command('setGroupJoinOpen',{groupId:group.id,open:true,description}),422);
+    const plain='<script>alert(1)</script>\nFizika';
+    const key=randomUUID();
+    const saved=await good(ta.command('setGroupJoinOpen',{groupId:group.id,open:false,description:'  '+plain+'  '},key));
+    assert.deepEqual(saved,{id:group.id,open:false,description:plain});
+    assert.deepEqual(await good(ta.command('setGroupJoinOpen',{groupId:group.id,open:false,description:'  '+plain+'  '},key)),saved);
+    await bad(ta.command('setGroupJoinOpen',{groupId:group.id,open:false,description:'different'},key),409,'IDEMPOTENCY_CONFLICT');
+    assert.equal((await good(ta.dashboard())).groups.find(g=>g.id===group.id).selfJoinDescription,plain);
+    assert.equal((await good(tb.dashboard())).groups.find(g=>g.id===group.id).selfJoinDescription,undefined);
+    assert.equal((await good(ega.call('snapshot'))).groups.find(g=>g.id===group.id).selfJoinDescription,plain);
+    assert.ok(!(await good(student.call('open-groups'))).groups.some(g=>g.id===group.id));
+    // Existing frontend sends only groupId and open. It must never erase the description.
+    assert.deepEqual(await good(ta.command('setGroupJoinOpen',{groupId:group.id,open:true})),{id:group.id,open:true,description:plain});
+    assert.equal((await good(student.call('open-groups'))).groups.find(g=>g.id===group.id).description,plain);
+    const max='x'.repeat(500); // Embedded Windows cluster uses WIN1252; excessive emoji still rejected above before SQL.
+    assert.deepEqual(await good(ega.command('setGroupJoinOpen',{groupId:group.id,open:true,description:max})),{id:group.id,open:true,description:max});
+    assert.equal((await good(student.call('open-groups'))).groups.find(g=>g.id===group.id).description,max);
+    assert.deepEqual(await good(ta.command('setGroupJoinOpen',{groupId:group.id,open:true,description:' '})),{id:group.id,open:true,description:''});
+  });
   await t.test('a join affects only the authenticated pupil, and can be retried after closing',async()=>{
     const joined=await good(student.command('joinOpenGroup',{groupId:group.id}));
     assert.equal(joined.id,group.id);assert.equal(joined.status,'active');
@@ -267,6 +295,9 @@ test('open group candidate uses restricted cabinet role and defaults private', {
   });
   await t.test('rollback hides controls without changing membership',async()=>{
     const before=(await good(student.dashboard())).group;
+    await asOperator('open-groups/002_down.sql');
+    assert.equal((await good(student.dashboard())).openGroupsEnabled,true);
+    assert.equal((await good(ta.dashboard())).groups.find(g=>g.id===group.id).selfJoinDescription,undefined);
     await asOperator('open-groups/001_down.sql');
     assert.equal((await good(student.dashboard())).openGroupsEnabled,undefined);
     assert.deepEqual((await good(student.dashboard())).group,before);
