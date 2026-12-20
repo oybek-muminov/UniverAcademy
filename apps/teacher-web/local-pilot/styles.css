@@ -122,7 +122,7 @@ button.danger:hover { background: #fbeaea; }
 #available-list { min-height: 220px; }
 
 /* ---- Kabinet qobig‘i: chap menyu (kompyuter) va pastki menyu (telefon) ---- */
-:root { --green: #173f32; --green-soft: #dcefe2; --line: #e2e8e5; --muted: #48564f; --bar-h: 64px;
+:root { --green: #112f25; --green-soft: #dcefe2; --line: #e2e8e5; --muted: #48564f; --bar-h: 64px;
   --glass: #fff; --glass-line: #e2e8e5; --blur: none; --shadow: 0 2px 12px rgb(24 37 33 / 5%); }
 .shell { display: grid; grid-template-columns: 268px minmax(0, 1fr); min-height: 100vh; min-height: 100dvh; }
 .sidebar { position: sticky; top: 16px; align-self: start; margin: 16px 0 16px 16px; height: calc(100vh - 32px); height: calc(100dvh - 32px);
@@ -286,3 +286,54 @@ body:has(.feedback-dialog[open], .alert-layer:not([hidden])) .bottom-nav { displ
 #editor-card > .card-head { position: sticky; top: 0; z-index: 2; padding: 8px 0; background: #fff; }
 #editor-card #editor-heading { margin: 0; flex: 1; }
 @media (prefers-reduced-motion: reduce) { .page:not([hidden]), #student-dialog[open], #editor-card { animation: none; } }
+
+/* Cabinet lists and independent detail screens. */
+.quick-title,.quick-grid,#home-hint,.internal-select {display:none!important}
+.stat-card {text-align:left;align-items:flex-start;width:100%;cursor:pointer;border-radius:22px}
+.stat-card:last-child:hover{background:#1c4738}
+.choice-list{margin:0 0 16px}.choice-list li{padding:4px 0;border:0}
+.list-choice,.result-card{width:100%;justify-content:space-between;text-align:left;border-radius:14px;padding:14px;min-height:58px;white-space:normal}
+.list-choice span{font-size:13px;text-align:right}.list-choice[aria-pressed=true]{background:var(--green-soft);border-color:var(--green)}
+.group-detail .detail-head,.result-detail .detail-head{display:flex;align-items:center;gap:12px;margin:0 0 16px}.detail-head h2{margin:0}.detail-head button{flex:none}
+#group-back,#result-back{display:none}.group-tabs{display:flex;max-width:420px}.group-tabs button{flex:1}
+.group-columns{grid-template-columns:minmax(0,1fr)!important}.group-side{position:static}
+#members-card .list{max-height:none}.list li{align-items:center}
+#available-students{margin-top:16px}
+#group-create-dialog{width:min(440px,calc(100% - 32px));border:1px solid var(--line);border-radius:20px;padding:24px;color:var(--green);background:#fff}
+#group-create-dialog::backdrop{background:rgb(13 34 26 / 62%)}
+#group-create-dialog[open]{animation:ua-screen-enter .18s ease-out}
+#group-create-dialog[open]:not(:modal){position:fixed;inset:0;height:fit-content;margin:auto;z-index:100}
+.result-cards{display:grid;grid-template-columns:repeat(auto-fit,minmax(175px,1fr));gap:12px;margin-bottom:20px}
+.result-card span{font-size:22px;font-weight:700;color:var(--green)}.result-detail{border-top:1px solid var(--line);padding-top:16px}
+.mode-choice{display:flex;justify-content:flex-end}.mode-choice #mode-manual{background:var(--green);color:white;padding:10px 18px;min-height:44px}
+.card-head .pilot-links a{display:inline-flex;align-items:center;padding:8px 14px;border:1px solid var(--green);border-radius:999px;background:var(--green-soft);text-decoration:none;color:var(--green);font-weight:650}
+.card-head .pilot-links a:hover{background:var(--green);color:#fff}
+.test-tabs [aria-selected=true]{background:var(--green);color:#fff}
+.confirm-card,.small-window,.email-reminder{border-top:4px solid var(--green)}
+.confirm-card h2,.small-window h2,.email-reminder h2{color:var(--green)}
+.confirm-card button.danger{background:#8a1f1f;color:#fff}
+.preview-header{background:var(--green);color:#fff}.preview-header button{background:#fff;color:var(--green)}
+.email-reminder-row button:first-child{background:var(--green);color:#fff}
+body:has(#group-create-dialog[open]) .bottom-nav{display:none}
+@media(max-width:860px){
+  .desktop-stat{display:none!important}
+  #guruhlar:not(.detail-open) #group-detail,#natijalar:not(.detail-open) #result-detail{display:none}
+  #guruhlar.detail-open #group-list-pane,#guruhlar.detail-open > .page-heading,#natijalar.detail-open #result-cards,#natijalar.detail-open > .page-heading{display:none}
+  #guruhlar.detail-open #group-back,#natijalar.detail-open #result-back{display:inline-flex}
+  .shell:has(#guruhlar.detail-open:not([hidden]),#natijalar.detail-open:not([hidden])) .bottom-nav{display:none}
+  .shell:has(#guruhlar.detail-open:not([hidden]),#natijalar.detail-open:not([hidden])) .content{padding-bottom:24px}
+  #guruhlar.detail-open #group-detail,#natijalar.detail-open #result-detail{animation:ua-screen-enter .18s ease-out}
+  .result-cards{grid-template-columns:1fr}.result-detail{border-top:0;padding-top:0}
+  .member-tools{flex-wrap:wrap;justify-content:flex-end;flex:0 1 auto}
+}
+@media(prefers-reduced-motion:reduce){#group-create-dialog[open],#guruhlar.detail-open #group-detail,#natijalar.detail-open #result-detail{animation:none}}
+
+#saved-test-list{margin-bottom:18px} #test-content{border-top:1px solid var(--line);padding-top:14px} #view-answers{background:var(--green);color:#fff}
+
+.teacher-exam-page{margin-top:16px;border:1px solid var(--line);border-radius:18px;padding:18px;background:#f8faf9}.teacher-exam-page h3{margin:14px 0}.teacher-exam-nav{display:flex;justify-content:space-between;gap:12px;margin-top:16px}.answer-option,.matching-choice{display:flex;gap:12px;align-items:center;padding:12px;border:1px solid var(--line);border-radius:12px;background:#fff;margin:8px 0}.answer-correct{background:#dcefe2!important;border-color:#1f7449!important;color:#173f32;font-weight:650}.answer-pick{display:grid;place-items:center;flex:1;min-height:42px;border:1px solid var(--line);border-radius:10px}.teacher-exam-page .matching-picks{display:flex;gap:6px;margin:10px 0}
+
+@media(min-width:861px){#guruhlar:not(.detail-open) #group-detail .detail-head,#guruhlar:not(.detail-open) .group-tabs,#guruhlar:not(.detail-open) .group-main,#guruhlar:not(.detail-open) #members-card{display:none} #guruhlar.detail-open #group-back{display:inline-flex} #guruhlar:not(.detail-open) #available-students{margin-top:0}}
+
+.available-rows{display:grid;gap:2px;max-height:360px;overflow:auto}.available-row{display:grid;grid-template-columns:auto minmax(0,1fr) auto;align-items:center;gap:12px;padding:10px 6px;border-bottom:1px solid var(--line)}.available-row input{width:20px;height:20px;min-height:0;accent-color:var(--green)}.available-row span{font-size:13px;color:var(--muted);font-variant-numeric:tabular-nums}.available-row strong{overflow-wrap:anywhere}.available-row:has(input:checked){background:var(--green-soft);border-radius:8px}#available-hint{display:none!important} #group-create-error:not(:empty){color:#8a1f1f;margin:0 0 12px}
+
+.teacher-exam-page{background:#fff;border-color:#e2e8e3;border-radius:22px;padding:20px}.teacher-exam-page .answer-option{border-width:1.5px;border-radius:16px;font-size:1rem;margin-top:10px;min-height:56px}.answer-letter{flex:none;width:34px;height:34px;border-radius:10px;display:grid;place-items:center;background:#eef2ef;color:#33463b;font-size:.95rem}.answer-option.answer-correct{background:#f1f8f3!important}.answer-correct .answer-letter{background:#1f7449;color:#fff}.matching-choices{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:4px 14px;padding:12px 14px;border-radius:14px;background:#f4f7f5}.matching-choices .matching-choice{border:0;margin:0;padding:4px 0;background:transparent;align-items:baseline}.teacher-exam-page label{margin:10px 0}.teacher-exam-page .answer-pick{min-height:44px;border-radius:12px}

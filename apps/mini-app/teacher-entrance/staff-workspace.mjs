@@ -103,10 +103,10 @@ export function mountAuthenticatedWorkspace(host, options) {
     async function submitEmail() {
       if (busy) return;
       emailValue = input.value.trim();
-      if (!emailValue || emailValue.length > 254) { text.textContent = 'Email manzilini to‘liq kiriting.'; return; }
+      if (!input.validity.valid || !emailValue || emailValue.length > 254) { text.textContent = 'Email manzilini to‘liq kiriting.'; return; }
       busy = true;
       try { await reminder.addEmail(emailValue); stage = 'code'; }
-      catch (error) { flash = error?.code === 'EMAIL_TAKEN' ? 'Bu email boshqa hisobda band. Boshqa email kiriting yoki ega bilan bog‘laning.' : 'Kod yuborilmadi. Qayta urinib ko‘ring.'; }
+      catch (error) { flash = error?.code === 'REVERIFICATION_CANCELLED' ? 'Tasdiqlash yakunlanmadi. Hisobingizni tasdiqlab qayta urinib ko‘ring.' : error?.code === 'EMAIL_TAKEN' ? 'Bu email boshqa hisobda band. Boshqa email kiriting yoki ega bilan bog‘laning.' : 'Kod yuborilmadi. Qayta urinib ko‘ring.'; }
       finally { busy = false; render(); }
     }
     async function resend() {

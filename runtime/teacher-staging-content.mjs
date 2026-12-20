@@ -435,7 +435,18 @@ export async function publish(tx,actor,id,loaded){
   return summary(t,title);
 }
 function visibleText(blocks){return blocks.map(b=>b.markdown??b.latex??b.alt).join('\n');}
-export async function preview(tx,actor,id){
+export async function preview(tx,actor,id,{withAnswers=false}={}){
+  if(withAnswers){
+    if(actor.role!=='teacher')fail('FORBIDDEN',403);
+    const row=need(await query(tx,"SELECT v.id::text,v.demo_id::text,v.revision::text,v.status,v.published_snapshot,d.subject_id"+await ownerScope(tx),[needId(id),actor.personId,actor.approvedSubjectIds]));
+    if(row.published_snapshot?.format==='mixed-exam-publication-v1'){
+      const snapshot=validateMixedAssignmentPublication(row,row.subject_id,Number(row.revision));
+      const permitted=await requireMixedAssets(tx,actor,snapshot.learner_asset_ids,()=>fail('NOT_FOUND',404));
+      const project=asset=>{if(!permitted.has(asset))fail('NOT_FOUND',404);return {asset_id:asset,content_type:'image/png',expires_at:new Date(tx.now+86400000).toISOString(),url:'/api/v1/teacher/pilot/media/'+asset};};
+      const projected=projectMixedDraftPreview(snapshot.content.rows,{individualEnabled:false,allowWritten:true,validateOrdinary:q=>validate('QuestionWrite',{...q,expected_revision:0}),validateBlock:privateMixedBlock,validateFormula:mixedFormula,ownsAsset:asset=>permitted.has(asset),projectBlocks:list=>blocksWire(list,project)});
+      return {id,title:snapshot.title,status:row.status,duration_seconds:snapshot.duration_seconds,questionCount:snapshot.question_count,instructions_blocks:blocksWire(snapshot.instructions_blocks,project),rows:projected.map(record=>({id:record.id,position:record.position,record:record.type==='matching'?{type:'matching',group:{prompt_blocks:record.prompt_blocks,choices:record.choices,items:record.items}}:record})),answers:answerKey(snapshot.content.rows.map(r=>r.record))};
+    }
+  }
   const {s,t,qs,title}=await ownedTest(tx,actor,id,false,{typedDraftPreview:true});
   const project=asset=>{verifyTeacherImage(s,actor,asset);return {asset_id:asset,content_type:'image/png',expires_at:new Date(tx.now+86400000).toISOString(),url:'/api/v1/teacher/pilot/media/'+asset};};
   if(qs.some(q=>Object.hasOwn(q,'type'))){
@@ -444,12 +455,12 @@ export async function preview(tx,actor,id){
       validateOrdinary:q=>validate('QuestionWrite',{...q,expected_revision:0}),validateBlock:privateMixedBlock,
       validateFormula:mixedFormula,ownsAsset:id=>{verifyTeacherImage(s,actor,id);return true;},
       projectBlocks:list=>blocksWire(list,project)});
-    return {...summary(t,title),instructions_blocks:blocksWire(t.wire.instructions_blocks,project),rows:projected.map(record=>({
+    return {...summary(t,title),...(withAnswers?{answers:answerKey(qs)}:{}),instructions_blocks:blocksWire(t.wire.instructions_blocks,project),rows:projected.map(record=>({
       id:record.id,position:record.position,record:record.type==='matching'?{type:'matching',group:{
         prompt_blocks:record.prompt_blocks,choices:record.choices,items:record.items}}:record
     }))};
   }
-  return {...summary(t,title),instructions_blocks:blocksWire(t.wire.instructions_blocks,project),questions:qs.map(q=>{
+  return {...summary(t,title),...(withAnswers?{answers:answerKey(qs)}:{}),instructions_blocks:blocksWire(t.wire.instructions_blocks,project),questions:qs.map(q=>{
     const blocks=blocksWire(q.prompt_blocks,project);
     return {id:q.id,text:visibleText(blocks),blocks,prompt_blocks:blocks,options:q.options.map(o=>{
       const blocks=blocksWire(o.blocks,project);return {id:o.id,blocks,text:visibleText(blocks)};

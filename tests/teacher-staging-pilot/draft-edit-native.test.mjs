@@ -132,6 +132,11 @@ test('an owner reopens a private rich draft and saves the same version with atom
   }
   const publicPreview=await good(own.command('previewTest',{testId:draft.id}));
   assert.doesNotMatch(JSON.stringify(publicPreview),/correct_option_id|explanation_blocks/);
+  const teacherPreview=await good(own.command('previewTest',{testId:draft.id,withAnswers:true}));
+  assert.equal(Object.keys(teacherPreview.answers).length,1);
+  assert.equal(teacherPreview.answers[teacherPreview.questions[0].id].length,1);
+  await rejected(foreign.command('previewTest',{testId:draft.id,withAnswers:true}),404);
+  assert.notEqual((await studentApi.command('previewTest',{testId:draft.id,withAnswers:true})).status,200);
   assert.equal((await db.query('SELECT count(*)::int n FROM ua_private.draft_questions WHERE version_id=$1',[draft.id])).rows[0].n,1);
   assert.equal((await db.query('SELECT count(*)::int n FROM ua_cabinet.test_owners WHERE teacher_id=$1',[teacher.id])).rows[0].n,1);
 });

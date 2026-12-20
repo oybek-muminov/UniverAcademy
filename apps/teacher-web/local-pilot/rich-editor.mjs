@@ -55,6 +55,26 @@ export function showStudentView(box, draft, renderBlocks, signal) {
     }
   }
   box.replaceChildren();
+  if(draft.studentLayout||draft.answers&&typeof draft.answers==='object'){
+    const pages=Array.isArray(draft.rows)?draft.rows.map(r=>r.record):draft.questions??[];
+    const answers=draft.answers??{};const correct=(id,value)=>Array.isArray(answers[id])&&answers[id].includes(value);
+    const content=blocks=>{const div=document.createElement('div');div.className='preview-blocks';renderPreview(div,blocks??[]);return div;};
+    const indices=[];let n=1;for(const q of pages){indices.push(n);n+=q.type==='matching'?q.group.items.length:1;}
+    let index=0;const panel=document.createElement('section');panel.className='teacher-exam-page';
+    const nav=document.createElement('div');nav.className='teacher-exam-nav';
+    const draw=()=>{
+      const q=pages[index];for(const slot of pending.keys())if(panel.contains(slot)){observer?.unobserve(slot);pending.delete(slot);}panel.replaceChildren();if(!q){panel.append(node('p','Savollar mavjud emas.'));return;}
+      const first=indices[index];panel.append(node('p','Savol '+first+' / '+(n-1)));
+      if(q.type==='matching'){const g=q.group;panel.append(node('h3',first+'–'+(first+g.items.length-1)+'. Moslashtiring'),content(g.prompt_blocks));
+        const choices=document.createElement('div');choices.className='matching-choices';for(const choice of g.choices){const row=document.createElement('div');row.className='matching-choice';row.append(node('strong',choice.label+'. '),content(choice.blocks));choices.append(row);}panel.append(choices);
+        for(const [i,item] of g.items.entries()){panel.append(node('h3',(first+i)+'.'),content(item.prompt_blocks));const picks=document.createElement('div');picks.className='matching-picks';for(const ch of g.choices){const btn=node('span',ch.label);btn.className='answer-pick'+(correct(item.id,ch.id)?' answer-correct':'');picks.append(btn);}panel.append(picks);}
+      }else if(q.type==='written'){panel.append(node('h3',first+'. Yozma javob'),content(q.prompt_blocks));for(const part of q.parts){panel.append(node('h3',first+'('+part.label+')'),content(part.prompt_blocks));for(const f of part.fields){const input=document.createElement('input');input.type='text';input.readOnly=Boolean(draft.answers);input.value=(answers[f.id]??[]).join(' / ');if(answers[f.id])input.className='answer-correct';panel.append(labelled((f.label||'Javob')+(f.unit?' ('+f.unit+')':''),input));}}
+      }else{panel.append(node('h3',first+'-savol'),content(q.prompt_blocks??q.blocks));for(const [i,option] of q.options.entries()){const row=document.createElement('div');row.className='answer-option'+(correct(q.id,option.id)?' answer-correct':'');const letter=node('strong',String.fromCharCode(65+i));letter.className='answer-letter';row.append(letter,content(option.blocks));panel.append(row);}}
+      nav.replaceChildren();const prev=button('← Oldingi',()=>{index--;draw();});prev.disabled=index===0;const next=button('Keyingi →',()=>{index++;draw();});next.disabled=index>=pages.length-1;nav.append(prev,next);
+    };
+    if(draft.instructions_blocks?.length)box.append(content(draft.instructions_blocks));
+    const meta=node('p',[draft.questionCount?draft.questionCount+' ta savol':'',draft.duration_seconds?Math.round(draft.duration_seconds/60)+' daqiqa':'',draft.status==='published'?'Nashr qilingan':draft.status==='draft'?'Qoralama':''].filter(Boolean).join(' · '));meta.className='hint';box.append(meta);if(draft.answers)box.append(node('p','To‘g‘ri javoblar yashil rangda.'));box.append(panel,nav);draw();return;
+  }
   if (draft.instructions_blocks?.length) {
     const instructions = document.createElement('div');
     instructions.className = 'preview-blocks';

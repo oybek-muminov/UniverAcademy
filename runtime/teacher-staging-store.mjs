@@ -684,7 +684,10 @@ export async function runStagingPilot(tx,identity,action,input={},key,mixedDraft
     const {s,t}=await ownedTest(tx,actor,input.testId,true,{rejectTyped:true});
     return editableDraft(s,t);
   }
-  if(action==='previewTest')return preview(tx,actor,input.testId);
+  if(action==='previewTest'){
+    if(Object.hasOwn(input,'withAnswers')&&input.withAnswers!==true)fail('VALIDATION_ERROR',422);
+    return preview(tx,actor,input.testId,{withAnswers:input.withAnswers===true});
+  }
   if(action==='reviewAttempt'||action==='attemptAnalysis'){
     const {runAttemptReview}=await import('./teacher-attempt-review.mjs');
     return runAttemptReview(tx,actor,action,input);

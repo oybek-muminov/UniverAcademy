@@ -211,6 +211,10 @@ test('real loopback PostgreSQL publishes, assigns, attempts, grades and expires 
   assert.deepEqual(await readRows(),rows);
   // The ordinary preview stays refused for a mixed test; its deletion is checked at the end, once it was given and taken.
   assert.equal((await own.command('previewTest',{testId})).status,409);
+  const detailed=await good(own.command('previewTest',{testId,withAnswers:true}));
+  assert.equal(detailed.questionCount,35);
+  assert.equal(Object.keys(detailed.answers).length,35);
+  assert.equal(detailed.rows[32].record.group.items.length,3);
   const published=await info();
   assert.equal(published.status,'published');
   assert.deepEqual(published.published_snapshot.learner_asset_ids,[graph]);

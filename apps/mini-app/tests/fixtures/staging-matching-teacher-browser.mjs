@@ -1,3 +1,4 @@
+import {showStudentView} from '../../../teacher-web/local-pilot/rich-editor.mjs';
 import {mountTeacherWorkspace} from '../../../teacher-web/src/workspace.mjs';
 import markup from '../../../teacher-web/src/workspace.html?raw';
 import '../../../teacher-web/local-pilot/styles.css';
@@ -26,7 +27,7 @@ function mount(clientReady){
       tests:[{id:testId,title,status:'published',format:'mixed-v1',publicationRevision:9,questionCount:35,duration_seconds:300,subjectId:'physics'},
         {id:normalId,title:'Old four choices',status:'published',questionCount:1,duration_seconds:60,subjectId:'physics'}]}),
     request:async (path,body,key)=>{
-      if(path==='commands/previewTest')return {title:'Sinov ko‘rinishi',questions:[]};
+      if(path==='commands/previewTest'){if(!body.withAnswers)return {title:'Sinov ko‘rinishi',questions:[]};const block=text=>[{type:'text',markdown:text}];const choice=n=>({id:id(n),blocks:block('Variant '+n)});return {title:'Sinov test',answers:{[id(50)]:[id(52)],[id(60)]:[id(62)]},rows:[{record:{id:id(50),prompt_blocks:block('Oddiy savol'),options:[choice(51),choice(52),choice(53),choice(54)]}},{record:{type:'matching',group:{prompt_blocks:block('Moslashtiring'),choices:[{...choice(61),label:'A'},{...choice(62),label:'B'}],items:[{id:id(60),prompt_blocks:block('Band')}]}}}]};}
       attempts.push({path,body,key});
       const opensAt=body.startsAt??now, result={id:id(30+attempts.length),testId:body.testId,groupId:body.groupId,
         title:body.testId===testId?title:'Old four choices',opensAt,closesAt:opensAt+60000,timezone:'Asia/Tashkent'};
@@ -39,7 +40,7 @@ function mount(clientReady){
       assert(path==='commands/assignTest','unexpected teacher route');assignments.push(result);return result;
     },
     readAvailableStudents:async()=>({students:[]}),mountTeacherEditor:()=>({dispose(){}}),
-    renderBlocks(){},showStudentView(){},inviteLink(){return '#';},sentMessage(){return '';},
+    renderBlocks(target,blocks){for(const block of blocks)target.append(document.createTextNode(block.markdown??''));},showStudentView,inviteLink(){return '#';},sentMessage(){return '';},
   });
 }
 async function openPublished(){
@@ -51,13 +52,19 @@ async function check(){
   mount(true);await until(()=>$('#identity-name')?.textContent==='Synthetic teacher','dashboard');
   assert(getComputedStyle(document.body).backgroundColor==='rgb(244, 246, 248)'&&getComputedStyle(document.body).backgroundImage==='none','neutral page background');
   assert(getComputedStyle(document.querySelector('.card')).backgroundColor==='rgb(255, 255, 255)'&&getComputedStyle(document.querySelector('.card')).backdropFilter==='none','opaque white cards, no blur');
-  assert(getComputedStyle(document.querySelector('.logo')).backgroundColor==='rgb(23, 63, 50)','brand accent');
+  assert(getComputedStyle(document.querySelector('.logo')).backgroundColor==='rgb(17, 47, 37)','brand accent');
   if(innerWidth<=860){
     const nav=document.querySelector('.bottom-nav');
     assert(getComputedStyle(document.querySelector('.sidebar')).display==='none','mobile upper heading still shown');
     assert(Math.abs(nav.getBoundingClientRect().bottom-innerHeight)<=2,'bottom navigation not flush');
+    assert([...document.querySelectorAll('#home-stats > button')].filter(n=>getComputedStyle(n).display!=='none').length===4,'mobile dashboard shows four clickable cards');
+    nav.querySelector('a[href="#guruhlar"]').click();assert(getComputedStyle($('#group-detail')).display==='none','mobile opens group list');
+    document.querySelector('#group-list button').click();assert(getComputedStyle(nav).display==='none'&&getComputedStyle($('#group-detail')).display!=='none','group details full screen');
+    $('#group-tests-tab').click();assert(!$('#group-tests-panel').hidden&&$('#group-students-panel').hidden,'group tabs');
+    $('#group-back').click();assert(getComputedStyle(nav).display!=='none','group back');
     nav.querySelector('a[href="#testlar"]').click();
     assert(getComputedStyle($('#testlar')).animationName==='ua-screen-enter','page transition missing');
+    assert(getComputedStyle($('#mode-file')).display==='none'&&!$('#file-card').hidden,'file mode starts open');
     $('#mode-manual').click();
     assert(getComputedStyle(nav).display==='none'&&$('#editor-card').getBoundingClientRect().height>=innerHeight-2,'editor is not full screen');
     $('#editor-back').click();
@@ -70,6 +77,11 @@ async function check(){
   mount(true);await openPublished();
   assert(!$('#assign-form').hidden&&$('#view-saved').hidden&&!$('#test-delete').hidden,'typed panel availability and existing delete action');
   assert([...$('#assignment-group').options].every(opt=>opt.value!==groups[1].id),'incorrect subject groups');
+  $('#view-answers').click();await until(()=>$('#preview-content').querySelector('.answer-correct'),'teacher answers');
+  assert($('#preview-content').textContent.includes('Oddiy savol'),'question view');
+  assert(!$('#preview-content').textContent.includes('Moslashtiring'),'one question page');
+  document.querySelector('.teacher-exam-nav button:last-child').click();assert($('#preview-content').textContent.includes('Moslashtiring')&&document.querySelector('.answer-correct').textContent==='B','matching answer');
+  $('#close-preview').click();
   const schedule=document.querySelector('[name=start-mode][value=scheduled]');schedule.click();
   const startsAt=Math.floor((Date.now()+120*60000)/60000)*60000;
   $('#assignment-start').value=new Date(startsAt+5*3600000).toISOString().slice(0,16);

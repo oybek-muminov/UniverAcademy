@@ -61,7 +61,8 @@ export function groupStatusLabel(status) {
 function mountStudentPicker(el, readAvailableStudents, addMembers, sendInvites) {
   const list = el('available-list'), add = el('available-add'), send = el('available-send'), all = el('available-all');
   const chosen = () => [...list.selectedOptions].map(option => ({id:option.value, name:option.dataset.name}));
-  const sync = () => { add.disabled = send.disabled = !list.selectedOptions.length; };
+  const rowBox=el('available-rows');
+  const sync = () => {add.disabled=send.disabled=!list.selectedOptions.length;for(const checkbox of rowBox.querySelectorAll('input'))checkbox.checked=Array.from(list.options).some(opt=>opt.value===checkbox.value&&opt.selected);};
   const previous = el('available-previous'), next = el('available-next'), retry = el('available-retry');
   const status = el('available-status');
   let group = null, pages = [null], nextCursor = null, controller, fetching = false;
@@ -71,7 +72,7 @@ function mountStudentPicker(el, readAvailableStudents, addMembers, sendInvites) 
     fetching = false;
     el('available-form').removeAttribute('aria-busy');
     nextCursor = null;
-    list.replaceChildren();
+    list.replaceChildren();rowBox.replaceChildren();
     el('available-label').hidden = el('available-hint').hidden = add.hidden = send.hidden = all.hidden = true;
     add.disabled = send.disabled = true;
     previous.hidden = next.hidden = retry.hidden = true;
@@ -100,6 +101,7 @@ function mountStudentPicker(el, readAvailableStudents, addMembers, sendInvites) 
       });
       list.replaceChildren(...options);
       list.selectedIndex = -1;
+      rowBox.replaceChildren(...options.map(option=>{const row=document.createElement('label');row.className='available-row';const checkbox=document.createElement('input');checkbox.type='checkbox';checkbox.value=option.value;checkbox.onchange=()=>{option.selected=checkbox.checked;sync();};const name=document.createElement('strong');name.textContent=option.dataset.name;const id=document.createElement('span');id.textContent=option.value;row.append(checkbox,name,id);return row;}));
       el('available-label').hidden = el('available-hint').hidden = add.hidden = send.hidden = all.hidden = !options.length;
       nextCursor = data.nextCursor;
       next.hidden = nextCursor === null;
@@ -163,12 +165,10 @@ function mountStudentPreview(el, render) {
   dialog.onkeydown = event => {
     if (event.key === 'Escape') { event.preventDefault(); dismiss(); }
     if (event.key !== 'Tab') return;
-    const radios = [...body.querySelectorAll('input[type=radio]')];
-    const last = radios.at(-1);
-    const lastTab = last && (radios.find(control => control.name === last.name && control.checked)
-      ?? radios.find(control => control.name === last.name));
-    if (event.shiftKey && document.activeElement === close) { event.preventDefault(); (lastTab ?? close).focus(); }
-    else if (!event.shiftKey && (document.activeElement === lastTab || !lastTab)) { event.preventDefault(); close.focus(); }
+    const controls=[...dialog.querySelectorAll('button:not([disabled]),input:not([disabled]),select:not([disabled]),textarea:not([disabled]),a[href]')].filter(n=>!n.closest('[hidden]')&&(n.type!=='radio'||n.checked||!Array.from(body.querySelectorAll('input[type=radio]:checked')).some(r=>r.name===n.name)));
+    const first=controls[0],last=controls.at(-1);
+    if(event.shiftKey&&document.activeElement===first){event.preventDefault();last?.focus();}
+    else if(!event.shiftKey&&document.activeElement===last){event.preventDefault();first?.focus();}
   };
   async function open(trigger, read) {
     const current = ++version;
@@ -264,10 +264,11 @@ export function mountTeacherWorkspace(root, options) {
   const phone = typeof window.matchMedia === 'function' ? window.matchMedia('(max-width: 860px)') : null;
   const folds = [el('members-card'), el('available-students')];
   const onPhone = () => Boolean(phone?.matches);
-  if (onPhone()) for (const fold of folds) fold.open = false;
+  for (const fold of folds) fold.open = true;
   const unfold = () => { if (!onPhone()) for (const fold of folds) fold.open = true; };
   phone?.addEventListener?.('change', unfold);
   for (const fold of folds) fold.querySelector('summary').addEventListener('click', event => { if (!onPhone()) event.preventDefault(); });
+  let groupDetailOpen=false, resultDetailOpen=false, groupTab='students';
   let removing = '', deletionSent = false, deletingGroup = '', deletingTest = '', ownId = '';
   const subjectNames = {physics: 'Fizika', math: 'Matematika', mathematics: 'Matematika'};
 
@@ -292,7 +293,7 @@ export function mountTeacherWorkspace(root, options) {
   function notice(text = '', error = '') {
     if (disposed) return;
     toast('notice', text, 3000);
-    toast('problem', error, 6000);
+    toast('problem', error, 6000);if(el('group-create-dialog').open)el('group-create-error').textContent=error;
   }
 
   async function load(selection = {}) {
@@ -305,7 +306,7 @@ export function mountTeacherWorkspace(root, options) {
       for (const id of ['test-subject']) {
         selectRows(id, next.subjects, undefined, subject => subject.title);
         el(id).disabled = !next.subjects.length;
-        el(id + '-label').hidden = false;
+        el(id + '-label').hidden = next.subjects.length <= 1;
       }
     }
     selectRows('member-group', next.groups, selection.group, group => [group.name,groupVisibilityLabel(group)].filter(Boolean).join(' - '));
@@ -377,10 +378,28 @@ export function mountTeacherWorkspace(root, options) {
     return data;
   }
 
+  function setGroupTab(tab) {
+    groupTab=tab; el('group-students-panel').hidden=tab!=='students'; el('group-tests-panel').hidden=tab!=='tests';
+    for(const name of ['students','tests'])el('group-'+name+'-tab').setAttribute('aria-selected',String(name===tab));
+  }
+  function selectGroup(id, open=true) {
+    el('member-group').value=id; groupDetailOpen=open; setGroupTab('students'); renderGroup();
+    if(onPhone()&&open)(root.ownerDocument??root).documentElement.scrollTop=0;
+  }
   function renderGroup(focusMember = '') {
     if (currentPage !== 'guruhlar') { picker.show(null); return; }
     const group = dashboard.groups.find(row => row.id === el('member-group').value);
     const { manage, deletable: soleSupervisor, roles } = group ? teacherGroupView(group, dashboard.subjects) : {};
+    el('group-list').replaceChildren(...dashboard.groups.map(item=>{const li=node('li','');const btn=node('button','');btn.type='button';btn.className='list-choice';btn.append(node('strong',item.name),node('span',(item.members??[]).length+' ta o‘quvchi '+groupVisibilityLabel(item)));btn.setAttribute('aria-pressed',String(item.id===group?.id&&groupDetailOpen));btn.onclick=()=>selectGroup(item.id);li.append(btn);return li;}));
+    if(!dashboard.groups.length)el('group-list').append(node('li','Hali guruh yaratilmagan.'));
+    if(!group)groupDetailOpen=false;
+    el('guruhlar').classList.toggle('detail-open',groupDetailOpen);
+    el('group-detail-title').textContent=group?.name??'';
+    const groupAssignments=dashboard.assignments.filter(row=>row.groupId===group?.id);
+    el('group-test-list').replaceChildren(...groupAssignments.map(item=>{const li=node('li',item.title??dashboard.tests.find(t=>t.id===item.testId)?.title??'Test');const ended=item.closedEarlyAt||item.closesAt<=Date.now();li.append(node('span',ended?'Yakunlangan':item.opensAt>Date.now()?'Rejalashtirilgan':'Faol'));return li;}));
+    el('group-tests-empty').hidden=Boolean(groupAssignments.length);
+    el('group-assign-link').hidden=group?.status!=='active';
+    el('group-delete-confirm').hidden=true;
     picker.show(group?.status === 'active' && manage ? group.id : null);
     el('group-content').hidden = !group;
     el('group-empty').hidden = Boolean(group);
@@ -514,6 +533,8 @@ export function mountTeacherWorkspace(root, options) {
     assignmentContext = context;
   }
   function renderTest(preferredGroup) {
+    const list=el('saved-test-list');
+    list.replaceChildren(...Array.from(el('saved-test').options).map(option=>{const li=node('li','');const btn=node('button',option.textContent);btn.type='button';btn.className='list-choice';btn.setAttribute('aria-pressed',String(option.value===el('saved-test').value));btn.onclick=()=>{el('saved-test').value=option.value;savedSelection++;renderTest();};li.append(btn);return li;}));
     const test = dashboard.tests.find(row => row.id === el('saved-test').value);
     const published = activeTab === 'published';
     selectedTests[published ? 'published' : 'drafts'] = test?.id ?? '';
@@ -522,7 +543,7 @@ export function mountTeacherWorkspace(root, options) {
     el('tests-empty').hidden = Boolean(test);
     el('draft-editor-slot').hidden = !test || test.id !== editingId || !draftEditorVisible;
     matchingPane?.setTarget(!published ? test?.id : undefined);
-    if (!test) { trackAssignment(); return; }
+    if (!test) { deletingTest=''; el('test-delete-confirm').hidden=true; trackAssignment(); return; }
     const typed=test.format!==undefined;
     const canAssign=!typed||(test.format===matchingFormat&&matchingAssignment()&&
       Number.isSafeInteger(test.publicationRevision)&&test.publicationRevision>0);
@@ -538,6 +559,7 @@ export function mountTeacherWorkspace(root, options) {
       : 'Test butunlay o‘chiriladi. Davom etasizmi?';
     el('edit-saved').hidden = published;
     el('view-saved').hidden = typed;
+    el('view-answers').hidden = false;
     el('view-saved').textContent = published ? 'O‘quvchi ko‘rinishi' : 'Saqlangan qoralamaning o‘quvchi ko‘rinishi';
     if (!published) { el('assign-form').hidden = true; el('assignment-info').textContent = ''; return; }
     const assigned = dashboard.assignments.filter(row => row.testId === test.id);
@@ -568,15 +590,16 @@ export function mountTeacherWorkspace(root, options) {
     const students = new Set(groups.flatMap(group => (group.members ?? []).map(member => member.univeracademy_id))).size;
     const drafts = tests.filter(test => test.status === 'draft').length;
     const published = tests.filter(test => test.status === 'published').length;
-    el('home-greeting').textContent = dashboard.name ? 'Salom, ' + dashboard.name : 'Bosh sahifa';
+    el('home-greeting').textContent = dashboard.name ? 'Salom ' + dashboard.name : 'Bosh sahifa';
     el('home-hint').textContent = !groups.length ? 'Boshlash uchun avval guruh yarating.'
       : !published ? 'Guruh tayyor. Endi test yozing yoki yuklang va nashr qiling.'
       : 'Hammasi joyida. Yangi natijalar shu yerda ko‘rinadi.';
-    el('home-stats').replaceChildren(...[[groups.length, 'Guruhlar'], [students, 'O‘quvchilar'], [drafts, 'Qoralama testlar'],
-      [published, 'Nashr qilingan testlar'], [results.length, 'Topshirilgan testlar'],
-      [results.length ? Math.round(results.reduce((sum, result) => sum + Number(result.percentage), 0) / results.length) + '%' : '—', 'O‘rtacha natija']].map(([value, label]) => {
-      const card = document.createElement('div');
-      card.className = 'stat-card';
+    el('home-stats').replaceChildren(...[[groups.length, 'Guruhlar','guruhlar'], [students, 'O‘quvchilar','guruhlar'], [drafts, 'Qoralama testlar','testlar','drafts'],
+      [published, 'Nashr qilingan testlar','testlar','published'], [results.length, 'Topshirilgan testlar','natijalar'],
+      [results.length ? Math.round(results.reduce((sum, result) => sum + Number(result.percentage), 0) / results.length) + '%' : '—', 'O‘rtacha natija','natijalar']].map(([value, label,page,tab],index) => {
+      const card = document.createElement('button'); card.type='button';
+      card.className = 'stat-card'+([2,4].includes(index)?' desktop-stat':'');
+      card.onclick=()=>goTo(page,tab);
       card.append(node('strong', String(value)), node('span', label));
       return card;
     }));
@@ -630,6 +653,12 @@ export function mountTeacherWorkspace(root, options) {
     selectRows('result-group', resultGroups, undefined, group => group.name + (group.status === 'archived' ? ' (arxiv)' : ''));
     const groupId = el('result-group').value;
     const results = dashboard.results.filter(result => result.groupId === groupId);
+    el('result-cards').replaceChildren(...resultGroups.map(group=>{const rows=dashboard.results.filter(r=>r.groupId===group.id);const card=node('button','');card.type='button';card.className='result-card';card.append(node('strong',group.name+(group.status==='archived'?' (arxiv)':'')),node('span',rows.length?Math.round(rows.reduce((sum,r)=>sum+Number(r.percentage),0)/rows.length)+'%':'–'));card.onclick=()=>{el('result-group').value=group.id;resultDetailOpen=true;renderResults();};return card;}));
+    if(!resultGroups.length)el('result-cards').append(node('p','Hali guruh mavjud emas.'));
+    if(!groupId)resultDetailOpen=false;
+    el('natijalar').classList.toggle('detail-open',resultDetailOpen);
+    el('result-title').textContent=resultGroups.find(g=>g.id===groupId)?.name??'Guruh natijalari';
+    el('result-summary').textContent=results.length ? results.length+' ta topshirilgan test · O‘rtacha '+Math.round(results.reduce((sum,r)=>sum+Number(r.percentage),0)/results.length)+'%' : '';
     el('result-group').disabled = !resultGroups.length;
     el('results-empty').hidden = Boolean(results.length);
     el('results-empty').textContent = groupId ? 'Bu guruhda hali topshirilgan test yo‘q.' : 'Natijalarni ko‘rish uchun avval guruh yarating.';
@@ -643,12 +672,20 @@ export function mountTeacherWorkspace(root, options) {
       return row;
     }));
   }
+  const createDialog=el('group-create-dialog');
+  const closeCreate=()=>{if(typeof createDialog.close==='function'&&createDialog.open)createDialog.close();createDialog.removeAttribute('open');};
+  el('group-add').onclick=()=>{el('group-create-error').textContent='';if(typeof createDialog.showModal==='function')createDialog.showModal();else createDialog.setAttribute('open','');el('group-name').focus();};
+  el('group-create-cancel').onclick=closeCreate;
+  el('group-back').onclick=()=>{groupDetailOpen=false;setGroupTab('students');renderGroup();};
+  el('group-students-tab').onclick=()=>setGroupTab('students');el('group-tests-tab').onclick=()=>setGroupTab('tests');
+  el('group-assign-link').onclick=()=>{const group=el('member-group').value;goTo('testlar','published');if(dashboard)renderTest(group);};
+  el('result-back').onclick=()=>{resultDetailOpen=false;renderResults();};
   el('group-form').onsubmit = event => {
     event.preventDefault();
     const name = el('group-name').value.trim();
     if (!name) return notice('', 'Guruh nomini kiriting.');
     command('createGroup', { name }, 'Guruh yaratildi.', data => {
-      el('group-name').value = '';
+      el('group-name').value = ''; closeCreate(); groupDetailOpen=true;setGroupTab('students');
       return { group: data.id };
     });
   };
@@ -701,7 +738,7 @@ export function mountTeacherWorkspace(root, options) {
   el('group-delete-no').onclick = () => { deletingGroup = ''; renderGroup(); el('group-delete').focus(); };
   el('group-delete-yes').onclick = () => {
     const groupId = deletingGroup;
-    deletingGroup = '';
+    deletingGroup = ''; el('group-delete-confirm').hidden=true; el('group-delete').hidden=false;
     if (!groupId) return;
     void command('deleteGroup', { groupId },
       data => data.outcome === 'archived' ? 'Guruh arxivga olindi, natijalar saqlandi.' : 'Guruh o‘chirildi.');
@@ -710,7 +747,7 @@ export function mountTeacherWorkspace(root, options) {
   el('test-delete-no').onclick = () => { deletingTest = ''; renderTest(); el('test-delete').focus(); };
   el('test-delete-yes').onclick = () => {
     const testId = deletingTest;
-    deletingTest = '';
+    deletingTest = ''; el('test-delete-confirm').hidden=true; el('test-delete').hidden=false;
     if (!testId) return;
     void command('deleteTest', { testId },
       data => data.outcome === 'archived' ? 'Test arxivga olindi, natijalar saqlandi.' : 'Test o‘chirildi.');
@@ -774,7 +811,7 @@ export function mountTeacherWorkspace(root, options) {
     const box = el('preview');
     box.replaceChildren();
     const minutes = Math.round((display.durationSeconds ?? 0) / 60);
-    box.append(node('p', `${display.title} · ${display.subjectName ? display.subjectName + ' · ' : ''}${minutes} daqiqa · ${display.questionCount} ta savol · ${display.scoreSlots} ball katagi`));
+    box.append(node('p', `${display.title} · ${minutes} daqiqa · ${display.questionCount} ta savol · ${display.scoreSlots} ball katagi`));
     for (const warning of display.warnings ?? []) box.append(node('p', warning));
     box.hidden = false;
     el('save-draft').disabled = false;
@@ -884,19 +921,23 @@ export function mountTeacherWorkspace(root, options) {
     control.onchange = () => setScheduleMode(control.value === 'scheduled');
   });
   el('assignment-group').onchange = trackAssignment;
-  el('member-group').onchange = renderGroup;
+  el('member-group').onchange = () => selectGroup(el('member-group').value);
   el('saved-test').onchange = () => { savedSelection++; renderTest(); };
-  el('result-group').onchange = renderResults;
+  el('result-group').onchange = () => {resultDetailOpen=true;renderResults();};
   el('refresh-groups').onclick = () => { picker.refresh(); void refresh(); };
   el('refresh-results').onclick = refresh;
 
   let currentPage = 'bosh';
+  function goTo(page,tab) {
+    if(hashNavigation&&location.hash!=='#'+page)location.hash=page;
+    showPage(page);if(tab)displayTab(tab);notice();refresh();
+  }
   function showPage(page) {
     const changed = page !== currentPage && ['bosh', 'guruhlar', 'testlar', 'natijalar', 'profil'].includes(page);
     if (page !== currentPage) { savedSelection++; modal.dismiss(false); }
     if (['bosh', 'guruhlar', 'testlar', 'natijalar', 'profil'].includes(page)) currentPage = page;
     // The local pilot mounts on `document` itself, whose ownerDocument is null.
-    if (changed) (root.ownerDocument ?? root).documentElement.scrollTop = 0;
+    if (changed) {groupDetailOpen=false;resultDetailOpen=false;setGroupTab('students');(root.ownerDocument ?? root).documentElement.scrollTop = 0;}
     if (currentPage === 'testlar' && !editor) { editor = createEditor(); showRestoreOffer(); }
     if (dashboard) {
       renderGroup();
@@ -917,11 +958,12 @@ export function mountTeacherWorkspace(root, options) {
   window.addEventListener('focus', focus);
   showPage(hashNavigation ? location.hash.slice(1) : '');
   refresh();
+  el('view-answers').onclick=()=>{const testId=el('saved-test').value;if(testId)void modal.open(el('view-answers'),()=>request('commands/previewTest',{testId,withAnswers:true},crypto.randomUUID()));};
   el('view-saved').onclick = () => {
     const testId = el('saved-test').value;
     if (!testId) return;
     void modal.open(el('view-saved'), async () => {
-      try { return await request('commands/previewTest', {testId}, crypto.randomUUID()); }
+      try { return {...await request('commands/previewTest', {testId}, crypto.randomUUID()),studentLayout:true}; }
       catch (error) {
         if (unifiedEditor || !fallbackToOrdinary(error)) throw error;
         const packet = await request('commands/readDraft', mixedReadInput(testId), crypto.randomUUID());

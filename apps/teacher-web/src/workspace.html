@@ -17,7 +17,7 @@
         <div class="home-hero">
           <p class="eyebrow">Xush kelibsiz</p>
           <h1 id="home-greeting">Bosh sahifa</h1>
-          <p id="home-hint" class="hint">Kabinetingiz holati shu yerda ko‘rinadi.</p>
+          <p id="home-hint" class="hint" hidden>Kabinetingiz holati shu yerda ko‘rinadi.</p>
         </div>
         <div class="stat-grid" id="home-stats"></div>
         <h2 class="section-title quick-title">Tezkor amallar</h2>
@@ -35,21 +35,22 @@
       </section>
       <section id="guruhlar" class="page" hidden>
         <div class="page-heading"><h1>Guruhlar</h1><button type="button" id="refresh-groups">Yangilash</button></div>
-        <div class="card">
-          <h2>Guruh yaratish</h2>
+        <div id="group-list-pane" class="card"><ul id="group-list" class="list choice-list"></ul><button id="group-add" class="primary" type="button">Guruh qo&#39;shish</button></div>
+        <dialog id="group-create-dialog" aria-labelledby="group-create-title"><div class="small-window">
+          <h2 id="group-create-title">Guruh yaratish</h2><p id="group-create-error" role="alert" class="hint"></p>
           <form id="group-form" class="line-form">
             <label>Guruh nomi<input id="group-name" name="group" maxlength="100" placeholder="Masalan, Fizika · 1-guruh" required autocomplete="off"></label>
-            <button class="primary" type="submit">Guruh yaratish</button>
+            <button class="primary" type="submit">Guruh yaratish</button><button id="group-create-cancel" type="button">Bekor qilish</button>
           </form>
-        </div>
+        </div></dialog>
         <div id="workspace-links" class="pilot-links"></div>
-        <div class="group-columns">
+        <div id="group-detail" class="group-detail"><div class="detail-head"><button id="group-back" type="button">← Orqaga</button><h2 id="group-detail-title"></h2></div><div class="test-tabs group-tabs" aria-label="Guruh bo&#39;limlari"><button id="group-students-tab" type="button" aria-selected="true">O&#39;quvchilar</button><button id="group-tests-tab" type="button" aria-selected="false">Testlar</button></div><div id="group-tests-panel" class="card" hidden><ul id="group-test-list" class="list"></ul><p id="group-tests-empty" class="empty" hidden>Guruhga test berilmagan.</p><button id="group-assign-link" type="button">Test berish</button></div><div class="group-columns" id="group-students-panel">
         <div class="group-main">
         <div class="card">
           <h2>Guruh</h2>
           <div id="group-empty" class="empty">O‘quvchi qo‘shish uchun avval guruh yarating.</div>
           <div id="group-content" hidden>
-            <label>Guruh<select id="member-group"></select></label>
+            <label class="internal-select">Guruh<select id="member-group"></select></label>
             <p id="group-status" class="hint"></p>
             <p id="group-roles" class="hint" hidden></p>
             <div id="group-delete-box" class="actions">
@@ -80,7 +81,7 @@
             <summary><h3 id="available-heading">Guruhga kirmagan o‘quvchilar</h3></summary>
             <p id="available-status" class="hint" role="status"></p>
             <form id="available-form" class="line-form">
-              <label id="available-label" hidden>O‘quvchilarni tanlang<select id="available-list" size="8" multiple required></select></label>
+              <label id="available-label" hidden>O‘quvchilarni tanlang<select id="available-list" class="internal-select" size="8" multiple required></select></label><div id="available-rows" class="available-rows"></div>
               <p id="available-hint" class="hint" hidden>Bir nechtasini tanlash uchun Ctrl (Mac’da ⌘) tugmasini bosib turing yoki «Hammasini belgilash»ni bosing. Bot faqat botni ochgan o‘quvchiga yozadi; taklif 24 soat amal qiladi va muddati tugashi yoki qabul qilinishi bilan botdan o‘chiriladi.</p>
               <div class="actions">
                 <button id="available-all" type="button" hidden>Hammasini belgilash</button>
@@ -95,7 +96,7 @@
             </div>
           </details>
         </div>
-        </div>
+        </div></div>
       </section>
       <section id="testlar" class="page" hidden>
         <h1>Testlar</h1>
@@ -107,8 +108,8 @@
         <section id="tests-new" role="tabpanel" aria-labelledby="tab-new">
           <label id="test-subject-label" hidden>Test fani<select id="test-subject" required disabled></select></label>
           <div class="mode-choice" role="tablist" aria-label="Test qo‘shish usuli">
-            <button type="button" role="tab" id="mode-file" aria-selected="true" aria-controls="file-card"><strong>Fayldan yuklash</strong><span>Word yoki Bloknotda yozilgan testni yuklang</span></button>
-            <button type="button" role="tab" id="mode-manual" aria-selected="false" aria-controls="new-editor-slot" tabindex="-1"><strong>Qo‘lda tuzish</strong><span>Savollarni shu yerda birma-bir yozing</span></button>
+            <button type="button" role="tab" id="mode-file" hidden aria-selected="true" aria-controls="file-card"><strong>Fayldan yuklash</strong><span>Word yoki Bloknotda yozilgan testni yuklang</span></button>
+            <button type="button" role="tab" id="mode-manual" aria-selected="false" aria-controls="new-editor-slot" tabindex="-1"><strong>Qo‘lda tuzish</strong></button>
           </div>
           <div id="new-editor-slot" role="tabpanel" aria-labelledby="mode-manual" hidden>
             <button type="button" id="start-new" hidden>Yangi test tuzish</button>
@@ -138,11 +139,11 @@
         <section id="tests-drafts" role="tabpanel" aria-labelledby="tab-drafts" hidden>
           <div class="card" id="test-library">
             <p id="tests-empty" class="empty">Hali test yuklanmagan.</p>
-            <div id="test-content" hidden>
-              <label>Test<select id="saved-test"></select></label>
+            <ul id="saved-test-list" class="list choice-list"></ul><div id="test-content" hidden>
+              <label class="internal-select">Test<select id="saved-test"></select></label>
               <p id="test-meta" class="hint"></p>
               <button id="edit-saved" type="button" hidden>Qoralamani tahrirlash</button>
-              <button id="view-saved" type="button">O‘quvchi ko‘rinishi</button>
+              <button id="view-answers" type="button">Test va to&#39;g&#39;ri javoblar</button><button id="view-saved" type="button">O‘quvchi ko‘rinishi</button>
               <button id="publish-button" type="button">Testni nashr qilish</button>
               <button id="test-delete" type="button" class="danger">Testni o‘chirish</button>
               <form id="assign-form" class="line-form" hidden>
@@ -167,12 +168,12 @@
       <section id="natijalar" class="page" hidden>
         <div class="page-heading"><h1>Natijalar</h1><button type="button" id="refresh-results">Yangilash</button></div>
         <div class="card">
-          <h2>Guruh natijalari</h2>
-          <label>Guruh<select id="result-group"></select></label>
+          <div id="result-cards" class="result-cards"></div><div id="result-detail" class="result-detail"><div class="detail-head"><button id="result-back" type="button">← Orqaga</button><h2 id="result-title">Guruh natijalari</h2></div><p id="result-summary" class="hint"></p>
+          <label class="internal-select">Guruh<select id="result-group"></select></label>
           <p id="results-empty" class="empty"></p>
           <div class="table-scroll" id="results-wrap" hidden>
             <table><caption>Topshirilgan testlar</caption><thead><tr><th scope="col">O‘quvchi</th><th scope="col">Test</th><th scope="col">Ball</th><th scope="col">Foiz</th><th scope="col">Holat</th></tr></thead><tbody id="results-body"></tbody></table>
-          </div>
+          </div></div>
         </div>
       </section>
       <section id="profil" class="page" hidden>

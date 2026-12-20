@@ -152,6 +152,9 @@ test('the teacher can use a new group immediately and the staff browser keeps ea
   // The cabinet opens on the home page; both the side menu and the phone bottom bar carry the same four sections.
   assert(!el('bosh').hidden && el('guruhlar').hidden);
   assert(el('home-stats').children.length === 6);
+  assert([...el('home-stats').children].every(n=>n.tagName==='BUTTON'));
+  assert.equal(el('home-greeting').textContent,'Salom Ustoz');
+  el('home-stats').children[0].click();assert(!el('guruhlar').hidden);
   assert.equal(el('home-stats').lastElementChild.textContent, '—O‘rtacha natija');
   for (const bar of ['side-nav','bottom-nav']) {
     assert.deepEqual([...host.querySelectorAll('.'+bar+' a')].map(a => a.hash), ['#bosh','#guruhlar','#testlar','#natijalar','#profil']);
@@ -298,6 +301,8 @@ test('the teacher can use a new group immediately and the staff browser keeps ea
   el('test-delete-yes').click();
   await until(() => settled() && el('notice').textContent === 'Test arxivga olindi, natijalar saqlandi.');
   assert.equal(tests.length,0);
+  assert(el('test-delete-confirm').hidden,'last published test deletion closes confirmation');
+  assert.equal(el('saved-test-list').children.length,0);
   host.querySelector('.bottom-nav a[href="#guruhlar"]').click();
   assert(!el('group-delete').hidden && el('group-delete-confirm').hidden);
   el('group-delete').click();
@@ -315,6 +320,8 @@ test('the teacher can use a new group immediately and the staff browser keeps ea
   assert.equal(el('home-stats').children[5].querySelector('strong').textContent,'—');
   host.querySelector('.bottom-nav a[href="#natijalar"]').click();
   assert([...el('result-group').options].some(option => option.value === newId && option.textContent.endsWith('(arxiv)')));
+  el('result-cards').querySelectorAll('button')[el('result-group').options.length-1].click();
+  assert(el('natijalar').classList.contains('detail-open'));
   el('result-group').value = newId; el('result-group').dispatchEvent(new window.Event('change'));
   // The teacher sees how each attempt ended: on time, or closed by the clock.
   assert.equal(el('results-body').querySelector('tr').lastElementChild.textContent,'Vaqti tugadi');
@@ -686,9 +693,15 @@ test('the group lists fold only on a phone and stay open on a computer', async t
   await until(() => el('identity-name')?.textContent === 'Ustoz');
   host.querySelector('nav a[href="#guruhlar"]').click();
   await until(() => !el('members-card').hidden);
-  assert(!el('members-card').open && !el('available-students').open, 'on a phone both lists start folded');
+  assert(!el('guruhlar').classList.contains('detail-open'));
+  el('group-list').querySelector('button').click();
+  assert(el('guruhlar').classList.contains('detail-open'));
+  assert(el('members-card').open && el('available-students').open, 'group detail shows members immediately');
+  el('group-tests-tab').click();assert(!el('group-tests-panel').hidden&&el('group-students-panel').hidden);
+  el('group-students-tab').click();
+  el('group-back').click();assert(!el('guruhlar').classList.contains('detail-open'));
   el('members-card').querySelector('summary').click();
-  assert(el('members-card').open, 'on a phone a tap opens a list');
+  assert(!el('members-card').open, 'on a phone a tap folds a list');
   el('members-card').open = false;
   media.matches = false;
   for (const listener of listeners) listener();

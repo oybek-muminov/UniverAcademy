@@ -1,0 +1,78 @@
+{
+ "format_version": 1,
+ "base_commit": "25a97d2ab15a23e269d2b8406aef24e499dcad0b",
+ "files": [
+  {
+   "path": "apps/mini-app/teacher-entrance/entry.mjs",
+   "previous_sha256": "01aaf54cb25dbbcbd5b8062dd4957d2c5ae4d484b42fa90b565d91b69653a9c7",
+   "bytes": 13345,
+   "sha256": "9e11cdd561d19a41924e293f3ec142318ec5c213bedf8b60c3e4d86fa99be68e"
+  },
+  {
+   "path": "apps/mini-app/teacher-entrance/staff-workspace.mjs",
+   "previous_sha256": "c20d827d58d28713ce2d80c3a9f7cfd54a9bc7830bbcedd2f3fd69dd64c0a3b8",
+   "bytes": 13165,
+   "sha256": "a6679e689c0aebee37fb7a589076a2bbea273db58205ad95fe0220f67def3308"
+  },
+  {
+   "path": "apps/mini-app/tests/fixtures/staging-matching-teacher-browser.mjs",
+   "previous_sha256": "b6577c81ad430b215a6a6c3a9e95f18dbb9801c5c41935cc16baeaa4b803b12b",
+   "bytes": 9489,
+   "sha256": "397e46053c20e250552b4c79d72ffbaade519e6cd637bc7b38542f751205f9a5"
+  },
+  {
+   "path": "apps/teacher-web/local-pilot/rich-editor.mjs",
+   "previous_sha256": "520651fa2f311e57791621bff86e3c536fa157397e9f58c77efec9aa0ba3bd03",
+   "bytes": 33054,
+   "sha256": "02eb97840ae3be40386dcd83f351198a31f6d4199f04a0266cbda418bc652e05"
+  },
+  {
+   "path": "apps/teacher-web/local-pilot/styles.css",
+   "previous_sha256": "dcf46dec54a62c652f005d4170f8de5729f783b159576afe192e74b28bd9ae0e",
+   "bytes": 29572,
+   "sha256": "d0653990e441e20fa4abfb0c242ffdfa747caf673f4faf170b2a0e99b7365ddf"
+  },
+  {
+   "path": "apps/teacher-web/src/workspace.html",
+   "previous_sha256": "cfe0ef1be5c392aee0321707a9cb1c43501d5005546970209e544346023bf225",
+   "bytes": 21699,
+   "sha256": "3903eef46f0b64f7047786d6d10b4f5fb53bd5ad9662c81dd51bd19547ff6c14"
+  },
+  {
+   "path": "apps/teacher-web/src/workspace.mjs",
+   "previous_sha256": "1a88238177b84c53afd7a4f7240f955bc0f863632ac8a3799ee672bec4acc3e5",
+   "bytes": 63018,
+   "sha256": "b68db38d09c1eabc37b883b4c2794794ac9c9d14de3bc09ee7ccfdf5d57dd9d7"
+  },
+  {
+   "path": "runtime/teacher-staging-content.mjs",
+   "previous_sha256": "ed00a9543867b1350583d444913554f0178141cadcb74ddd91b0d18ded6ad3cf",
+   "bytes": 50764,
+   "sha256": "73a07870f0bf73ffcf77afc0db6219f165d5f959c983cb870835149b778a68ca"
+  },
+  {
+   "path": "runtime/teacher-staging-store.mjs",
+   "previous_sha256": "48fc1e1cdb3fa54c9144c703c5de924ebb960a4edf566f0318023b3257a8fe95",
+   "bytes": 54790,
+   "sha256": "33142f0499d08be012b6333ad00dbefd8792d5c8aee4a56f8ab7b90dc9f736ee"
+  },
+  {
+   "path": "tests/teacher-staging-pilot/draft-edit-native.test.mjs",
+   "previous_sha256": "2a83aef53f3feb811423bf3224889ea9c4faa467ee74e506cbce434952fbce65",
+   "bytes": 9858,
+   "sha256": "6fff94a0f2f74564c9d028ded4a3071605271d5ef7b7f68b11d13380d4cbde49"
+  },
+  {
+   "path": "tests/teacher-staging-pilot/mixed-publication-native.test.mjs",
+   "previous_sha256": "1a13419fc66fb76ae7cca291830dc329b41e598329d6a79db6a67ede0edf833c",
+   "bytes": 39548,
+   "sha256": "c4a548c7c986e1e36553af32ca3350232b9691f1d784bb29f89cb9873718f55d"
+  },
+  {
+   "path": "tests/teacher-staging-pilot/staff-browser.test.mjs",
+   "previous_sha256": "2603d787d552baa40512b625ff6b081ccaf1f7508648098d4d1fb6a1730f3f2d",
+   "bytes": 49240,
+   "sha256": "34334e0fd4dc27a6054e44fb632743de05f951d44f9b119bbff9cb7761b1be11"
+  }
+ ]
+}

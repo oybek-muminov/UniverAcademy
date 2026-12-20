@@ -1,7 +1,7 @@
 // Existing-account entrance for the separate Ustoz origin.
 import { createElement as h, useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { createRoot } from 'react-dom/client';
-import { ClerkProvider, ClerkFailed, ClerkLoaded, ClerkLoading, useClerk, useSession, useSignIn } from '@clerk/react';
+import { ClerkProvider, ClerkFailed, ClerkLoaded, ClerkLoading, useClerk, useSession, useSignIn, useReverification } from '@clerk/react';
 
 import { mountTeacherReadOnlyCabinet } from '../../teacher-web/src/read-only-entry.mjs';
 import '../../teacher-web/src/style.css';
@@ -25,6 +25,11 @@ function matchingPublishingKey(key) {
 function SignedInCabinet({ sessionId, userId }) {
   const clerk = useClerk();
   const host = useRef(null);
+  const verifiedCreate=useReverification(async({emailAddress,expectedSession,expectedUser})=>{
+    if(clerk.session?.id!==expectedSession||clerk.user?.id!==expectedUser)throw Error("SESSION_CHANGED");
+    return clerk.user.createEmailAddress({emailAddress});
+  });
+  const createRef=useRef(verifiedCreate);createRef.current=verifiedCreate;
   useLayoutEffect(() => {
     function currentSession() {
       const session = clerk.session;
@@ -52,9 +57,13 @@ function SignedInCabinet({ sessionId, userId }) {
       emailReminder: {
         verifiedEmails: (clerk.user?.emailAddresses ?? []).filter(e => e.verification?.status === 'verified').map(e => e.emailAddress),
         async addEmail(emailAddress) {
-          if (!clerk.user) throw new Error('CLERK_NOT_READY');
-          let created;
-          try { created = await clerk.user.createEmailAddress({ emailAddress }); }
+          const user=currentSession()?.user;
+          if(!user)throw Error('CLERK_NOT_READY');
+          const same=()=>currentSession()?.user?.id===userId;
+          let created=pendingEmail.current;
+          if(created&&created.emailAddress.toLowerCase()!==emailAddress.toLowerCase())throw Error('EMAIL_PENDING');
+          try { if(!created)created=await createRef.current({emailAddress,expectedSession:sessionId,expectedUser:userId});
+            if(!same())throw Error('SESSION_CHANGED');if(!created)throw Object.assign(Error('REVERIFICATION_CANCELLED'),{code:'REVERIFICATION_CANCELLED'}); }
           catch (error) {
             if (error?.errors?.some?.(item => item.code === 'form_identifier_exists'))
               throw Object.assign(Error('EMAIL_TAKEN'), { code: 'EMAIL_TAKEN' });
@@ -64,12 +73,13 @@ function SignedInCabinet({ sessionId, userId }) {
           await created.prepareVerification({ strategy: 'email_code' });
         },
         async verifyEmail(code) {
-          if (!pendingEmail.current) throw new Error('NO_PENDING_EMAIL');
-          await pendingEmail.current.attemptVerification({ code });
+          if (!pendingEmail.current||!currentSession()) throw new Error('NO_PENDING_EMAIL');
+          const result=await pendingEmail.current.attemptVerification({ code });
+          if(!currentSession()||result?.verification?.status!=='verified')throw Error('EMAIL_NOT_VERIFIED');
           pendingEmail.current = null;
         },
-        async resendEmail() { if (pendingEmail.current) await pendingEmail.current.prepareVerification({ strategy: 'email_code' }); },
-        async cancelEmail() { const pending = pendingEmail.current; pendingEmail.current = null; if (pending) await pending.destroy(); },
+        async resendEmail() { if (!currentSession()||!pendingEmail.current)throw Error('NO_PENDING_EMAIL');await pendingEmail.current.prepareVerification({strategy:'email_code'}); },
+        async cancelEmail() { const pending = pendingEmail.current; pendingEmail.current = null; if (pending&&currentSession()&&pending.verification?.status!=='verified') await pending.destroy(); },
       } };
     if (import.meta.env.VITE_USTOZ_CABINET_WRITE_ENABLED !== 'true') {
       return mountTeacherReadOnlyCabinet(host.current, options);
