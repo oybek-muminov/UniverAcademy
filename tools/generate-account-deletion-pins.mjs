@@ -82,7 +82,19 @@ const transitions = [
   readPinned(manifests+'owner-subject-tests-overlay.json', /const OWNER_SUBJECT_TESTS_SHA256 = '([a-f0-9]{64})';/),
   readPinned(manifests+'owner-profile-info-overlay.json', /const OWNER_PROFILE_INFO_SHA256 = '([a-f0-9]{64})';/),
   readPinned(manifests+'owner-group-supervisor-overlay.json', /const OWNER_GROUP_SUPERVISOR_SHA256 = '([a-f0-9]{64})';/),
+  readPinned(manifests+'group-teachers-overlay.json', /const GROUP_TEACHERS_SHA256 = '([a-f0-9]{64})';/),
   readPinned(manifests+'telegram-reentry-overlay.json', /const TELEGRAM_REENTRY_SHA256 = '([a-f0-9]{64})';/),
+  readPinned(manifests+'telegram-bot-confirmation-overlay.json', /const TELEGRAM_BOT_CONFIRMATION_SHA256 = '([a-f0-9]{64})';/),
+  readPinned(manifests+'open-groups-early-close-overlay.json', /const OPEN_GROUPS_EARLY_CLOSE_SHA256 = '([a-f0-9]{64})';/),
+  readPinned(manifests+'open-group-description-overlay.json', /const OPEN_GROUP_DESCRIPTION_SHA256 = '([a-f0-9]{64})';/),
+  readPinned(manifests+'owner-mixed-assignment-overlay.json', /const OWNER_MIXED_ASSIGNMENT_SHA256 = '([a-f0-9]{64})';/),
+  readPinned(manifests+'group-visibility-labels-overlay.json', /const GROUP_VISIBILITY_LABELS_SHA256 = '([a-f0-9]{64})';/),
+  readPinned(manifests+'owner-group-supervisor-list-overlay.json', /const OWNER_GROUP_SUPERVISOR_LIST_SHA256 = '([a-f0-9]{64})';/),
+  readPinned(manifests+'owner-group-detail-layout-overlay.json', /const OWNER_GROUP_DETAIL_LAYOUT_SHA256 = '([a-f0-9]{64})';/),
+  readPinned(manifests+'owner-group-detail-action-coverage-overlay.json', /const OWNER_GROUP_DETAIL_ACTION_COVERAGE_SHA256 = '([a-f0-9]{64})';/),
+  readPinned(manifests+'owner-group-detail-polish-overlay.json', /const OWNER_GROUP_DETAIL_POLISH_SHA256 = '([a-f0-9]{64})';/),
+  readPinned(manifests+'owner-list-alignment-overlay.json', /const OWNER_LIST_ALIGNMENT_SHA256 = '([a-f0-9]{64})';/),
+  readPinned(manifests+'feedback-text-inbox-overlay.json', /const FEEDBACK_TEXT_INBOX_SHA256 = '([a-f0-9]{64})';/),
 ].map(release => new Map(release.files.map(file => [file.path,file])));
 const previousFiles = new Map(previous.files.map(file => [file.path, file]));
 const rows = [];
