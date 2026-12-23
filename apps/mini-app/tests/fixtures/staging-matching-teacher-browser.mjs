@@ -39,7 +39,7 @@ function mount(clientReady){
       }
       assert(path==='commands/assignTest','unexpected teacher route');assignments.push(result);return result;
     },
-    readAvailableStudents:async()=>({students:[]}),mountTeacherEditor:()=>({dispose(){}}),
+    readAvailableStudents:async()=>({students:[{name:'Synthetic ungrouped',univeracademy_id:'1234567890'}],nextCursor:null}),mountTeacherEditor:()=>({dispose(){}}),
     renderBlocks(target,blocks){for(const block of blocks)target.append(document.createTextNode(block.markdown??''));},showStudentView,inviteLink(){return '#';},sentMessage(){return '';},
   });
 }
@@ -70,6 +70,19 @@ async function check(){
     $('#editor-back').click();
     assert(getComputedStyle(nav).display!=='none'&&$('#new-editor-slot').hidden,'editor back not restored');
   }
+  const navAll=document.querySelector(innerWidth<=860?'.bottom-nav':'.sidebar');
+  navAll.querySelector('a[href="#guruhlar"]').click();
+  assert(getComputedStyle($('#group-detail')).display==='none','group overview has no detail');
+  document.querySelector('#group-list button').click();
+  assert(getComputedStyle($('#group-list-pane')).display==='none'&&getComputedStyle(navAll).display==='none','group opens dedicated page on all widths');
+  $('#group-back').click();
+  assert(getComputedStyle($('#group-list-pane')).display!=='none'&&getComputedStyle(navAll).display!=='none','group list restored');
+  navAll.querySelector('a[href="#natijalar"]').click();
+  assert(getComputedStyle($('#result-detail')).display==='none','results initially cards only');
+  document.querySelector('#result-cards button').click();
+  assert(getComputedStyle($('#result-cards')).display==='none'&&getComputedStyle(navAll).display==='none','results dedicated page on all widths');
+  $('#result-back').click();
+  assert(getComputedStyle($('#result-cards')).display!=='none'&&getComputedStyle(navAll).display!=='none','result cards restored');
   await openPublished();
   assert($('#assign-form').hidden&&$('#assignment-info').textContent.includes('yoqilmagan'),'server capability fence');
   serverReady=true;mount(false);await openPublished();
@@ -98,8 +111,8 @@ async function check(){
     sent.format==='mixed-v1'&&sent.expectedRevision===9&&sent.startsAt===startsAt,'typed scheduled assignment mismatch');
   assert([...$('#assignment-group').options].every(opt=>opt.value!==groupId),'already assigned group not removed');
   $('#saved-test').value=normalId;$('#saved-test').dispatchEvent(new Event('change',{bubbles:true}));
-  await until(()=>$('#view-saved').hidden===false,'legacy preview restored');
-  $('#view-saved').click();await until(()=>$('#student-dialog').open,'preview opened');
+  assert($('#view-saved').hidden&&!$('#view-answers').hidden,'one visible preview action');
+  $('#view-answers').click();await until(()=>$('#student-dialog').open,'preview opened');
   const preview=$('student-dialog');const rect=preview.getBoundingClientRect();
   assert(Math.abs(rect.height-innerHeight)<=2&&Math.abs(rect.width-innerWidth)<=2,'preview not full screen');
   assert(getComputedStyle(document.querySelector('.bottom-nav')).display==='none','preview navigation still present');

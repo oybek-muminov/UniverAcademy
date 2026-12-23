@@ -177,3 +177,14 @@ test('cancelling from the profile closes the dialog instead of asking the remind
   h.button('Bekor qilish').click();
   await h.until(() => !h.host.querySelector('.alert-layer'));
 });
+
+test('a first-email reverification requirement is explained without pretending a code was sent', async t => {
+  const h=await setup(t,reminder({addEmail:async()=>{throw Object.assign(Error('blocked'),{code:'EMAIL_REVERIFICATION_REQUIRED'});}}));
+  await h.until(()=>h.button('Email qo‘shish'));
+  h.button('Email qo‘shish').click();
+  h.banner().querySelector('input[type=email]').value='teacher@example.org';
+  h.button('Kod yuborish').click();
+  await h.until(()=>h.banner().textContent.includes('Telegram orqali hisobni tasdiqlash'));
+  assert(!h.banner().querySelector('input[inputmode=numeric]'));
+  assert(h.button('Bekor qilish'));
+});

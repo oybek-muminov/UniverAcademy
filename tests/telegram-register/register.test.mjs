@@ -269,6 +269,13 @@ test('Clerk transport: exact calls, no password, no email, secret only in header
   assert.equal(await taken.setUsername('user_A','tg7'),'taken');
   const down=createClerkRegisterTransport({secretKey:'sk_x',transport:async()=>reply({},500)});
   await assert.rejects(down.createSignInToken('user_C',180),e=>e.status===503);
+  const mail=[];const emails=createClerkRegisterTransport({secretKey:'sk_x',transport:async r=>{mail.push({u:r.url,b:await r.json()});return reply({id:'idn_9',object:'email_address'});}});
+  assert.equal(await emails.createEmailAddress('user_C','u@x.uz'),'idn_9');
+  assert.deepEqual(mail,[{u:'https://api.clerk.com/v1/email_addresses',b:{user_id:'user_C',email_address:'u@x.uz',verified:false,primary:false}}]);
+  const usedErr={errors:[{code:'form_identifier_exists',meta:{param_name:'email_address'}}]};
+  assert.equal(await createClerkRegisterTransport({secretKey:'sk_x',transport:async()=>reply(usedErr,422)}).createEmailAddress('user_C','u@x.uz'),'taken');
+  await assert.rejects(down.createEmailAddress('user_C','u@x.uz'),e=>e.status===503);
+  await assert.rejects(emails.createEmailAddress('bad','u@x.uz'),e=>e.status===503);
 });
 test('DB checks only read inside a rolled-back transaction',async()=>{
   const sql=[];const client={query:async({text,values})=>{sql.push(text);

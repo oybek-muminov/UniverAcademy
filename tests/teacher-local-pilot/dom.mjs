@@ -173,12 +173,12 @@ test('teacher authors, previews, publishes, invites and reads an ordinary score 
   assert.deepEqual(after.draft.instructions_blocks,before.draft.instructions_blocks);
   assert.deepEqual(after.draft.grading_config,before.draft.grading_config);
   assert.equal(el('saved-test').options.length,1);
-  el('view-saved').click();
+  el('view-answers').click();
   await until(() => el('preview-content').querySelector('.katex'), 'reopen saved draft');
   assert(el('preview-content').querySelector('img[alt="Tajriba chizmasi"]'));
   el('student-dialog').click();
   assert(!el('student-dialog').open);
-  assert.equal(document.activeElement,el('view-saved'));
+  assert.equal(document.activeElement,el('view-answers'));
   window.confirm = () => true; // publishing asks for confirmation since PR #40
   el('publish-button').click();
   await until(() => el('test-meta').textContent.includes('Nashr qilingan'), 'publish');
@@ -188,7 +188,7 @@ test('teacher authors, previews, publishes, invites and reads an ordinary score 
   assert.equal(el('saved-test').options.length, 0);
   assert.match(el('tests-empty').textContent, /qoralama/i);
   el('tab-published').click();
-  el('view-saved').click();
+  el('view-answers').click();
   await until(() => el('preview-content').querySelector('img'), 'published preview');
   assert(!el('preview-content').textContent.includes('To‘g‘ri javob'));
   el('close-preview').click();

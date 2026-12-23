@@ -6,6 +6,7 @@ import { ClerkProvider, ClerkFailed, ClerkLoaded, ClerkLoading, useClerk, useSes
 import { mountTeacherReadOnlyCabinet } from '../../teacher-web/src/read-only-entry.mjs';
 import '../../teacher-web/src/style.css';
 import { staffDestination, staffOrigin } from './staff-route.mjs';
+import { createStaffTransport } from './staff-transport.mjs';
 import { mountAuthenticatedWorkspace } from './staff-workspace.mjs';
 import { requestTeacherEmailCode } from './email-code.mjs';
 
@@ -27,7 +28,14 @@ function SignedInCabinet({ sessionId, userId }) {
   const host = useRef(null);
   const verifiedCreate=useReverification(async({emailAddress,expectedSession,expectedUser})=>{
     if(clerk.session?.id!==expectedSession||clerk.user?.id!==expectedUser)throw Error("SESSION_CHANGED");
-    return clerk.user.createEmailAddress({emailAddress});
+    const user=clerk.user;
+    try{return await user.createEmailAddress({emailAddress});}
+    catch(error){
+      const needs=error?.errors?.some?.(item=>item.code==='session_reverification_required');
+      const missing=user.emailAddresses?.every(e=>e.verification?.status!=='verified')&&user.phoneNumbers?.every(p=>p.verification?.status!=='verified')&&user.passwordEnabled===false&&!user.passkeys?.length&&!user.enterpriseAccounts?.length;
+      if(needs&&missing)throw Object.assign(Error('EMAIL_REVERIFICATION_REQUIRED'),{code:'EMAIL_REVERIFICATION_REQUIRED'});
+      throw error;
+    }
   });
   const createRef=useRef(verifiedCreate);createRef.current=verifiedCreate;
   useLayoutEffect(() => {
@@ -62,13 +70,24 @@ function SignedInCabinet({ sessionId, userId }) {
           const same=()=>currentSession()?.user?.id===userId;
           let created=pendingEmail.current;
           if(created&&created.emailAddress.toLowerCase()!==emailAddress.toLowerCase())throw Error('EMAIL_PENDING');
-          try { if(!created)created=await createRef.current({emailAddress,expectedSession:sessionId,expectedUser:userId});
+          try { if(!created)created=await createRef.current({emailAddress,expectedSession:sessionId,expectedUser:userId}).catch(async error=>{
+              // A Telegram-only account has no factor Clerk can re-check: the server adds the address, Clerk still mails the code.
+              if(error?.code!=='EMAIL_REVERIFICATION_REQUIRED')throw error;
+              const port=createStaffTransport({...options,role:'teacher',signal:AbortSignal.timeout(20000),expected:{userId,generation:sessionId},onDenied:()=>{}});
+              let added;
+              try{added=await port.request('commands/addEmail',{email:emailAddress},crypto.randomUUID());}
+              catch(failure){if(failure?.status===409)throw Object.assign(Error('EMAIL_TAKEN'),{code:'EMAIL_TAKEN'});throw failure;}
+              const user=currentSession()?.user;if(!user)throw Error('SESSION_CHANGED');
+              await user.reload();
+              return user.emailAddresses?.find(e=>e.id===added?.id)??null;
+            });
             if(!same())throw Error('SESSION_CHANGED');if(!created)throw Object.assign(Error('REVERIFICATION_CANCELLED'),{code:'REVERIFICATION_CANCELLED'}); }
           catch (error) {
             if (error?.errors?.some?.(item => item.code === 'form_identifier_exists'))
               throw Object.assign(Error('EMAIL_TAKEN'), { code: 'EMAIL_TAKEN' });
             throw error;
           }
+          if(typeof created?.prepareVerification!=='function')throw Object.assign(Error('EMAIL_REVERIFICATION_REQUIRED'),{code:'EMAIL_REVERIFICATION_REQUIRED'});
           pendingEmail.current = created;
           await created.prepareVerification({ strategy: 'email_code' });
         },

@@ -100,7 +100,7 @@ def add_rich_test(teacher):
     teacher.locator('#save-editor').click()
     expect(teacher.locator('#saved-test option:checked')).to_have_text(RICH_TITLE)
     expect(teacher.locator('#save-editor')).to_have_text('O‘zgarishlarni saqlash')
-    teacher.locator('#view-saved').click()
+    teacher.locator('#view-answers').click()
     verify_rich(teacher.get_by_role('dialog'))
     capture(teacher, 'pilot-teacher-preview')
     teacher.get_by_role('button', name='Yopish').click()

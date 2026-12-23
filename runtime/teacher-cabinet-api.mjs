@@ -19,7 +19,7 @@ import {openGroupsReady,projectOpenGroups} from './open-groups.mjs';
 import {earlyCloseInstalled} from './assignment-early-close.mjs';
 
 const actions={
-  teacher:new Set(['createGroup','addMember','removeMember','deleteGroup','deleteTest','requestAccountDeletion','updateName','createInvite','sendInvite','importTest','readDraft','updateDraft','appendMatching','removeMatching','publishMatching','assignMatching','previewTest','publishTest','assignTest','setGroupJoinOpen','submitFeedback']),
+  teacher:new Set(['createGroup','addMember','removeMember','deleteGroup','deleteTest','requestAccountDeletion','updateName','addEmail','createInvite','sendInvite','importTest','readDraft','updateDraft','appendMatching','removeMatching','publishMatching','assignMatching','previewTest','publishTest','assignTest','setGroupJoinOpen','submitFeedback']),
   student:new Set(['acceptInvite','joinOpenGroup','startAttempt','resumeAttempt','saveAnswer','submitAttempt','reviewAttempt','attemptAnalysis','submitFeedback']),
   admin:new Set(['approveGroup']),
   owner:new Set(['findStudent','assignTeacher','addSubject','assignTest','addMember','removeMember','moveMember','deleteGroup','deleteTest','approveGroup','setStudentAccess','releaseTeacher','removeTeacher','changeTeacherSubject','setGroupSupervisor','clearGroupSupervisor','attachGroupTeacher','detachGroupTeacher','createGroup','setPlatformSetting','checkRequiredChannel','addRequiredChannel','removeRequiredChannel','setGroupJoinOpen','listFeedback','reviewFeedback']),
@@ -234,11 +234,12 @@ export function createCabinetApi(options, normalizeImage) {
         if(action==='createInvite'||action==='sendInvite') return {...data,telegramUrl:'https://t.me/univeracademybot?start='+encodeURIComponent(data.token)};
         return data;
       };
-      let result;
+      let result,staffUserId;
       if (role==='student') result=await studentTransaction(options,pool,req,operation);
       else {
         const verifier=options.verifier;
         const proof=await createClerkVerifier({...verifier,authorizedParties:[staffParty]})(authorization.slice(7));
+        staffUserId=proof.userId;
         result=await createClerkPersonTransactions({pool,verifier}).run(proof,req.signal,async scope=>{
           const {tx}=scope;
           const validUntil=await requireLiveClerk(proof,await scope.clock(),(identity,now)=>options.liveness(identity,now,{signal:req.signal}));
@@ -248,6 +249,14 @@ export function createCabinetApi(options, normalizeImage) {
         });
       }
       if (result instanceof CommittedAttemptError) throw result.error;
+      // Clerk is written only after the transaction proved a live, enabled teacher; the account is the token's own.
+      if (action==='addEmail') {
+        const add=Object.getOwnPropertyDescriptor(options,'addClerkEmail')?.value;
+        if(typeof add!=='function')fail('NOT_FOUND',404);
+        const id=await add(staffUserId,result.email);
+        if(id==='taken')fail('EMAIL_TAKEN',409);
+        return reply(200,{data:{id}});
+      }
       // The username is asked from Telegram after the database transaction has ended.
       if (action==='ownerTelegram') {
         const lookup=Object.getOwnPropertyDescriptor(options,'telegramUsername')?.value;

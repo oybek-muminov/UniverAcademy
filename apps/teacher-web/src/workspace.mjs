@@ -102,7 +102,7 @@ function mountStudentPicker(el, readAvailableStudents, addMembers, sendInvites) 
       list.replaceChildren(...options);
       list.selectedIndex = -1;
       rowBox.replaceChildren(...options.map(option=>{const row=document.createElement('label');row.className='available-row';const checkbox=document.createElement('input');checkbox.type='checkbox';checkbox.value=option.value;checkbox.onchange=()=>{option.selected=checkbox.checked;sync();};const name=document.createElement('strong');name.textContent=option.dataset.name;const id=document.createElement('span');id.textContent=option.value;row.append(checkbox,name,id);return row;}));
-      el('available-label').hidden = el('available-hint').hidden = add.hidden = send.hidden = all.hidden = !options.length;
+      el('available-label').hidden = el('available-hint').hidden = true; add.hidden = send.hidden = all.hidden = !options.length;
       nextCursor = data.nextCursor;
       next.hidden = nextCursor === null;
       status.textContent = options.length ? 'Bu sahifada ' + options.length + ' ta o‘quvchi.' :
@@ -384,7 +384,7 @@ export function mountTeacherWorkspace(root, options) {
   }
   function selectGroup(id, open=true) {
     el('member-group').value=id; groupDetailOpen=open; setGroupTab('students'); renderGroup();
-    if(onPhone()&&open)(root.ownerDocument??root).documentElement.scrollTop=0;
+    if(open)(root.ownerDocument??root).documentElement.scrollTop=0;
   }
   function renderGroup(focusMember = '') {
     if (currentPage !== 'guruhlar') { picker.show(null); return; }
@@ -394,6 +394,9 @@ export function mountTeacherWorkspace(root, options) {
     if(!dashboard.groups.length)el('group-list').append(node('li','Hali guruh yaratilmagan.'));
     if(!group)groupDetailOpen=false;
     el('guruhlar').classList.toggle('detail-open',groupDetailOpen);
+    const directory=el('available-students');
+    const target=groupDetailOpen?el('members-card').parentElement:el('available-overview');
+    if(directory.parentElement!==target)target.append(directory);
     el('group-detail-title').textContent=group?.name??'';
     const groupAssignments=dashboard.assignments.filter(row=>row.groupId===group?.id);
     el('group-test-list').replaceChildren(...groupAssignments.map(item=>{const li=node('li',item.title??dashboard.tests.find(t=>t.id===item.testId)?.title??'Test');const ended=item.closedEarlyAt||item.closesAt<=Date.now();li.append(node('span',ended?'Yakunlangan':item.opensAt>Date.now()?'Rejalashtirilgan':'Faol'));return li;}));
@@ -558,7 +561,7 @@ export function mountTeacherWorkspace(root, options) {
       ? 'Bu testni o‘quvchilar ishlagan. Test arxivga olinadi: natijalar saqlanadi, lekin test ro‘yxatdan yo‘qoladi. Davom etasizmi?'
       : 'Test butunlay o‘chiriladi. Davom etasizmi?';
     el('edit-saved').hidden = published;
-    el('view-saved').hidden = typed;
+    el('view-saved').hidden = true;
     el('view-answers').hidden = false;
     el('view-saved').textContent = published ? 'O‘quvchi ko‘rinishi' : 'Saqlangan qoralamaning o‘quvchi ko‘rinishi';
     if (!published) { el('assign-form').hidden = true; el('assignment-info').textContent = ''; return; }
@@ -653,12 +656,15 @@ export function mountTeacherWorkspace(root, options) {
     selectRows('result-group', resultGroups, undefined, group => group.name + (group.status === 'archived' ? ' (arxiv)' : ''));
     const groupId = el('result-group').value;
     const results = dashboard.results.filter(result => result.groupId === groupId);
-    el('result-cards').replaceChildren(...resultGroups.map(group=>{const rows=dashboard.results.filter(r=>r.groupId===group.id);const card=node('button','');card.type='button';card.className='result-card';card.append(node('strong',group.name+(group.status==='archived'?' (arxiv)':'')),node('span',rows.length?Math.round(rows.reduce((sum,r)=>sum+Number(r.percentage),0)/rows.length)+'%':'–'));card.onclick=()=>{el('result-group').value=group.id;resultDetailOpen=true;renderResults();};return card;}));
+    el('result-cards').replaceChildren(...resultGroups.map(group=>{const rows=dashboard.results.filter(r=>r.groupId===group.id);const card=node('button','');card.type='button';card.className='result-card';card.append(node('strong',group.name+(group.status==='archived'?' (arxiv)':'')),node('span',rows.length?Math.round(rows.reduce((sum,r)=>sum+Number(r.percentage),0)/rows.length)+'%':'–'));card.onclick=()=>{el('result-group').value=group.id;resultDetailOpen=true;renderResults();(root.ownerDocument??root).documentElement.scrollTop=0;};return card;}));
     if(!resultGroups.length)el('result-cards').append(node('p','Hali guruh mavjud emas.'));
     if(!groupId)resultDetailOpen=false;
     el('natijalar').classList.toggle('detail-open',resultDetailOpen);
     el('result-title').textContent=resultGroups.find(g=>g.id===groupId)?.name??'Guruh natijalari';
     el('result-summary').textContent=results.length ? results.length+' ta topshirilgan test · O‘rtacha '+Math.round(results.reduce((sum,r)=>sum+Number(r.percentage),0)/results.length)+'%' : '';
+    const percentages=results.map(row=>Number(row.percentage)).filter(Number.isFinite);
+    const stat=(label,value)=>{const card=node('div','');card.className='result-stat';card.append(node('span',label),node('strong',value));return card;};
+    el('result-statistics').replaceChildren(stat('Topshirilgan testlar',String(results.length)),stat('O‘rtacha natija',percentages.length?Math.round(percentages.reduce((sum,v)=>sum+v,0)/percentages.length)+'%':'—'),stat('Eng yuqori natija',percentages.length?Math.round(percentages.reduce((highest,v)=>Math.max(highest,v),0))+'%':'—'));
     el('result-group').disabled = !resultGroups.length;
     el('results-empty').hidden = Boolean(results.length);
     el('results-empty').textContent = groupId ? 'Bu guruhda hali topshirilgan test yo‘q.' : 'Natijalarni ko‘rish uchun avval guruh yarating.';
@@ -676,7 +682,7 @@ export function mountTeacherWorkspace(root, options) {
   const closeCreate=()=>{if(typeof createDialog.close==='function'&&createDialog.open)createDialog.close();createDialog.removeAttribute('open');};
   el('group-add').onclick=()=>{el('group-create-error').textContent='';if(typeof createDialog.showModal==='function')createDialog.showModal();else createDialog.setAttribute('open','');el('group-name').focus();};
   el('group-create-cancel').onclick=closeCreate;
-  el('group-back').onclick=()=>{groupDetailOpen=false;setGroupTab('students');renderGroup();};
+  el('group-back').onclick=()=>{groupDetailOpen=false;setGroupTab('students');renderGroup();(root.ownerDocument??root).documentElement.scrollTop=0;};
   el('group-students-tab').onclick=()=>setGroupTab('students');el('group-tests-tab').onclick=()=>setGroupTab('tests');
   el('group-assign-link').onclick=()=>{const group=el('member-group').value;goTo('testlar','published');if(dashboard)renderTest(group);};
   el('result-back').onclick=()=>{resultDetailOpen=false;renderResults();};
@@ -958,7 +964,7 @@ export function mountTeacherWorkspace(root, options) {
   window.addEventListener('focus', focus);
   showPage(hashNavigation ? location.hash.slice(1) : '');
   refresh();
-  el('view-answers').onclick=()=>{const testId=el('saved-test').value;if(testId)void modal.open(el('view-answers'),()=>request('commands/previewTest',{testId,withAnswers:true},crypto.randomUUID()));};
+  el('view-answers').onclick=()=>{const testId=el('saved-test').value;if(testId)void modal.open(el('view-answers'),async()=>{const data=await request('commands/previewTest',hashNavigation?{testId}:{testId,withAnswers:true},crypto.randomUUID());return hashNavigation?{...data,studentLayout:true}:data;});};
   el('view-saved').onclick = () => {
     const testId = el('saved-test').value;
     if (!testId) return;

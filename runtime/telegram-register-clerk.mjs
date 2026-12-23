@@ -77,6 +77,14 @@ export function createClerkRegisterTransport({secretKey,transport,timeoutMs=5000
       if(r.status!==200||!object(r.value)||r.value.id!==id||r.value.username!==name)throw unavailable();
       return 'ok';
     },
+    // Unverified address only: Clerk itself mails the code and the user's own session verifies it.
+    async createEmailAddress(id,email){
+      if(!userId(id)||typeof email!=='string'||!email||email.length>254)throw unavailable();
+      const r=await call('/email_addresses','POST',{user_id:id,email_address:email,verified:false,primary:false});
+      if(r.status===422&&object(r.value)&&Array.isArray(r.value.errors)&&r.value.errors.some(e=>object(e)&&e.code==='form_identifier_exists'))return 'taken';
+      if(r.status!==200||!object(r.value)||typeof r.value.id!=='string'||!/^idn_[A-Za-z0-9]+$/.test(r.value.id))throw unavailable();
+      return r.value.id;
+    },
     async createSignInToken(id,expiresInSeconds){
       if(!userId(id)||!Number.isSafeInteger(expiresInSeconds)||expiresInSeconds<120||expiresInSeconds>300)throw unavailable();
       const r=await call('/sign_in_tokens','POST',{user_id:id,expires_in_seconds:expiresInSeconds});

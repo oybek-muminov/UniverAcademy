@@ -16,7 +16,7 @@ import {listOpenGroups,openGroupDescriptionReady} from './open-groups.mjs';
 import {runFeedback} from './feedback.mjs';
 import {earlyCloseInstalled,closeCompletedAssignment} from './assignment-early-close.mjs';
 const hash=s=>createHash('sha256').update(s).digest('hex');
-const actions={teacher:new Set(['dashboard','previewText','availableStudents','createGroup','addMember','removeMember','createInvite','sendInvite','importTest','readDraft','updateDraft','appendMatching','removeMatching','publishMatching','assignMatching','previewTest','publishTest','assignTest','deleteGroup','deleteTest','readMedia','putMedia','requestAccountDeletion','updateName','setGroupJoinOpen','submitFeedback']),
+const actions={teacher:new Set(['dashboard','previewText','availableStudents','createGroup','addMember','removeMember','createInvite','sendInvite','importTest','readDraft','updateDraft','appendMatching','removeMatching','publishMatching','assignMatching','previewTest','publishTest','assignTest','deleteGroup','deleteTest','readMedia','putMedia','requestAccountDeletion','updateName','addEmail','setGroupJoinOpen','submitFeedback']),
  student:new Set(['dashboard','acceptInvite','openGroups','joinOpenGroup','startAttempt','saveAnswer','submitAttempt','resumeAttempt','reviewAttempt','attemptAnalysis','readMedia','submitFeedback']),admin:new Set(['dashboard','approveGroup']),owner:new Set(['dashboard','ownerGroups','ownerSnapshot','ownerQuestions','ownerTelegram','readMedia','findStudent','assignTeacher','addSubject',
   'assignTest','addMember','removeMember','moveMember','deleteGroup','deleteTest','approveGroup',
   'setStudentAccess','releaseTeacher','removeTeacher','changeTeacherSubject','setGroupSupervisor','clearGroupSupervisor',
@@ -629,6 +629,13 @@ export async function runStagingPilot(tx,identity,action,input={},key,mixedDraft
   }
   if(['openGroups','joinOpenGroup','setGroupJoinOpen'].includes(action)&&tx.openGroupsReady!==true)fail('NOT_FOUND',404);
   if(action==='openGroups')return listOpenGroups(tx,actor,input);
+  // The live teacher's own address; the API adds it to that teacher's Clerk account after this transaction.
+  if(action==='addEmail'){
+    if(Object.keys(input).join()!=='email'||typeof input.email!=='string')fail('VALIDATION_ERROR',422);
+    const email=input.email.trim().toLowerCase();
+    if(email.length>254||!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email))fail('EMAIL_INVALID',422);
+    return {email};
+  }
   if(action==='assignMatching'){
     if(actor.role!=='teacher'||typeof mixedAssignPort!=='function'||assignmentReady!==true)fail('NOT_FOUND',404);
     return mixedAssignPort(tx,actor,input,key);

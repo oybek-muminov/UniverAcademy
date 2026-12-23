@@ -4,6 +4,7 @@ import { createCabinetApi } from './teacher-cabinet-api.mjs';
 import { createWorkerCabinetHandler } from './cloudflare-cabinet.mjs';
 import { createTelegramUsernameLookup } from './owner-telegram-profile.mjs';
 import { checkTelegramChannel } from './channel-membership.mjs';
+import { createClerkRegisterTransport } from './telegram-register-clerk.mjs';
 import {assignMatchingInTransaction,assignOwnerMixedInTransaction,publishMatchingInTransaction} from './teacher-staging-content.mjs';
 import {runMixedStagingAttempt} from './teacher-mixed-attempts.mjs';
 import {matchingAttemptSchemaReady} from './teacher-matching-schema.mjs';
@@ -32,5 +33,6 @@ export const cabinet = createWorkerCabinetHandler({
     openGroupsEnabled:Object.getOwnPropertyDescriptor(env??{},'UA_OPEN_GROUPS_ENABLED')?.value==='true',
     feedbackEnabled:Object.getOwnPropertyDescriptor(env??{},'UA_FEEDBACK_ENABLED')?.value==='true',
     telegramUsername:createTelegramUsernameLookup(env?.UA_TELEGRAM_BOT_TOKEN),channelGate:channelInfo(env),
-    checkChannel:username=>checkTelegramChannel({token:env?.UA_TELEGRAM_BOT_TOKEN,username})}, privatePng),
+    checkChannel:username=>checkTelegramChannel({token:env?.UA_TELEGRAM_BOT_TOKEN,username}),
+    addClerkEmail:(userId,email)=>createClerkRegisterTransport({secretKey:env?.UA_CLERK_SECRET_KEY,transport:request=>globalThis.fetch(request)}).createEmailAddress(userId,email)}, privatePng),
 });
