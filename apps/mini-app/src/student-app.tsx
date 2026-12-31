@@ -82,6 +82,8 @@ function StudentCabinet({ studentFlow: flow, state: s, mode, onEnter, onLogout, 
   const confirmedOption = q ? a?.answers[q.id]?.optionId : null;
   const selectedOption = pending ? pending.optionId : confirmedOption;
   const locked = s.busy || s.needsRead || !!s.draft || !!flow.submitKey || seconds === 0;
+  const month = new Date().getMonth();
+  const winter = !!s.student && !dashboard && s.screen === 'exams' && (month === 11 || month < 2);
   const title = { welcome: 'Testga xush kelibsiz', profile: 'Avval tanishib olaylik', exams: 'Mening testlarim',
     instructions: 'Boshlashga tayyormisiz?', attempt: 'Test', lifecycle: 'Urinish holati', result: 'Natijangiz', history: 'Urinishlar tarixi' }[s.screen];
 
@@ -106,7 +108,23 @@ function StudentCabinet({ studentFlow: flow, state: s, mode, onEnter, onLogout, 
       <span className="account-name">{[s.student?.firstName, s.student?.lastName].filter(Boolean).join(' ') || 'UniverAcademy'}<small>{summary?.group || 'O‘quvchi kabineti'}</small></span>
       {s.student && <button className="dashboard-button" aria-pressed={dashboard} aria-label={dashboard ? undefined : 'Profil'} disabled={s.busy || deletionBusy} onClick={() => { if (dashboard) { setDashboardPerson(null); void flow.showExams(); } else setDashboardPerson(s.student!.person); }}>{dashboard ? 'Testlar' : profileIcon}</button>}{mode !== 'telegram' && <span className="demo-badge">Lokal namuna</span>}</div>
     {mode !== 'telegram' && <p className="sample-notice">{mode === 'local_fixture' ? 'Mahalliy sintetik sinov. Haqiqiy o‘quvchi yoki Telegram hisobidan foydalanmang.' : 'Bu sinov interfeysi. Telegram va haqiqiy test xizmatiga ulanmagan. Sahifa yangilansa namuna boshidan boshlanadi.'}</p>}
-    <h1 ref={focusTarget} tabIndex={-1}>{dashboard ? 'Profil' : title}</h1>
+    <h1 ref={focusTarget} tabIndex={-1} style={winter ? { display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 8 } : undefined}>
+      {winter ? <>
+        <span style={{ flexShrink: 0, maxWidth: 'calc(100% - 8px)' }}>{title}</span>
+        <svg aria-hidden="true" focusable="false" viewBox="0 0 104 48" style={{ width: 104, minWidth: 0, height: 48, marginBlock: -8, pointerEvents: 'none' }}>
+          <g fill="#dff5ff">
+            <circle cx="5" cy="24" r="1.6"/><circle cx="27" cy="6" r="1.3"/>
+            <circle cx="45" cy="17" r="1.8"/><circle cx="77" cy="8" r="1.5"/>
+            <circle cx="99" cy="29" r="1.4"/><circle cx="17" cy="36" r="1.2"/>
+          </g>
+          <path d="M15 5v14m-6-10 12 6M9 15l12-6M92 7v10m-4-7 8 4m-8 0 8-4" stroke="#e6faff" strokeWidth="1.6" strokeLinecap="round"/>
+          <path fill="#75b59d" d="M34 16 20 43h28Zm48 2L69 43h26Z"/>
+          <path fill="#dff5ff" d="m34 16-7 14 5-2 4 2 5-1Zm48 2-6 12 5-2 3 2 4-1Z"/>
+          <path fill="#9fdab9" d="M59 3 48 21h4L43 32h5l-8 11h38l-8-11h5l-9-11h4Z"/>
+          <path fill="#f6fcff" d="M59 3 48 21l8-3 5 3 9 0Zm-7 18-9 11 10-3 8 3 14 0-14-4-7-1ZM3 45Q23 35 50 40T83 39Q96 38 103 45Q52 49 3 45Z"/>
+        </svg>
+      </> : dashboard ? 'Profil' : title}
+    </h1>
     {summary && !dashboard && s.screen === 'exams' && <div className="hero-stats">
       <div><strong>{summary.fresh}</strong><span>Yangi</span></div>
       <div><strong>{summary.done}</strong><span>Yakunlangan</span></div>
