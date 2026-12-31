@@ -7,6 +7,12 @@
    "previous_sha256": "47dfe5693ecb5097a5e442e21fd208efebaded427c1019caedca5bc4313920b3",
    "bytes": 21868,
    "sha256": "bdef501430d98337d1f053a948a1b00bc1a4930d36c584a51c56bf9da45fd391"
+  },
+  {
+   "path": "tools/generate-account-deletion-pins.mjs",
+   "previous_sha256": "354b017ae1ca10b7a05dbbd4e8ec1e3bb1863f422971a9514ed0f669a21b3f27",
+   "bytes": 11533,
+   "sha256": "56a5ae0d148a6131720c60f35398ac5217985c4665c40cefaa4ef1b848d19605"
   }
  ]
 }
