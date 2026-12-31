@@ -50,23 +50,33 @@ function StudentSnowfall() {
         from { transform: translateX(-11px); }
         to { transform: translateX(11px); }
       }
-      .student-snowfall ~ article.exam-card,
-      .student-snowfall ~ .group-tests > article.test-card { position: relative; }
-      .student-snowfall ~ article.exam-card::before,
-      .student-snowfall ~ .group-tests > article.test-card::before {
+      .student-snowfall ~ :is(article.exam-card, section.card),
+      .student-snowfall ~ .group-tests :is(.test-card, .empty-note) { position: relative; }
+      .student-snowfall ~ :is(article.exam-card, section.card)::before,
+      .student-snowfall ~ .group-tests :is(.test-card, .empty-note)::before {
         content: ""; position: absolute; pointer-events: none;
         inset: -10px 9px auto; height: 15px; transform-origin: bottom;
         background: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 360 15' preserveAspectRatio='none'%3E%3Cpath fill='%23d6eaf5' d='M0 12Q4 6 22 6Q53 -3 82 5Q112 2 141 7Q168 0 196 5Q226 1 258 6Q275 -2 313 5Q352 3 360 12Q345 10 310 13T255 11T192 12T120 10T60 13T0 12Z'/%3E%3Cpath fill='white' d='M0 11Q5 6 22 6Q53 -3 82 5Q112 2 141 7Q168 0 196 5Q226 1 258 6Q275 -2 313 5Q352 3 360 11Q339 8 310 11T255 9T192 10T120 8T60 11T0 11Z'/%3E%3C/svg%3E") center / 100% 100% no-repeat;
         filter: drop-shadow(0 -1px 1px #7ca5bb66);
         animation: student-snow-settle 16s ease-out both;
       }
+      .student-snowfall ~ .group-tests .empty-note {
+        padding: 12px 14px; border-radius: 16px; background: #fff;
+      }
+      .student-snowfall ~ .group-tests .test-card .test-card::before {
+        height: 11px; top: -7px; margin-inline: 5px;
+      }
+      .student-snowfall ~ article.exam-card:nth-of-type(even)::before,
+      .student-snowfall ~ .group-tests .test-card:nth-of-type(even)::before {
+        scale: -1 1; animation-duration: 19s;
+      }
       @keyframes student-snow-settle { from { transform: scaleY(.12); } to { transform: scaleY(1); } }
       .shell:has(.exam-screen) .student-snowfall { display: none; }
       @media (max-width: 600px) { .student-snowfall > i:nth-of-type(n+17) { display: none; } }
       @media (prefers-reduced-motion: reduce) {
         .student-snowfall { display: none; }
-        .student-snowfall ~ article.exam-card::before,
-        .student-snowfall ~ .group-tests > article.test-card::before { animation: none; }
+        .student-snowfall ~ :is(article.exam-card, section.card)::before,
+        .student-snowfall ~ .group-tests :is(.test-card, .empty-note)::before { animation: none; }
       }
     `}</style>
     {Array.from({ length: 28 }, (_, i) => {
