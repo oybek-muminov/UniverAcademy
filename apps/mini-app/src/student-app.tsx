@@ -28,7 +28,7 @@ export function StudentApp(props: StudentAppProps) {
 
 function StudentSnowfall() {
   return <div aria-hidden="true" className="student-snowfall">
-    <style>{`
+    <style href="student-snowfall" precedence="student-decoration">{`
       .student-snowfall {
         position: absolute; inset: 0; overflow: hidden; border-radius: inherit;
         pointer-events: none; z-index: -1;
@@ -48,6 +48,7 @@ function StudentSnowfall() {
         75%  { transform: translate(-10px, 75%); }
         100% { transform: translate(2px, 100%); }
       }
+      .shell:has(.exam-screen) .student-snowfall { display: none; }
       @media (max-width: 600px) { .student-snowfall > i:nth-of-type(n+17) { display: none; } }
       @media (prefers-reduced-motion: reduce) { .student-snowfall { display: none; } }
     `}</style>

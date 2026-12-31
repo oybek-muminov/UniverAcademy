@@ -98,6 +98,7 @@ const transitions = [
   readPinned(manifests+'feedback-modal-overlay.json', /const FEEDBACK_MODAL_SHA256 = '([a-f0-9]{64})';/),
   readPinned(manifests+'student-winter-overlay.json', /const STUDENT_WINTER_SHA256 = '([a-f0-9]{64})';/),
   readPinned(manifests+'student-snowfall-overlay.json', /const STUDENT_SNOWFALL_SHA256 = '([a-f0-9]{64})';/),
+  readPinned(manifests+'student-snowfall-scope-overlay.json', /const STUDENT_SNOWFALL_SCOPE_SHA256 = '([a-f0-9]{64})';/),
 ].map(release => new Map(release.files.map(file => [file.path,file])));
 const previousFiles = new Map(previous.files.map(file => [file.path, file]));
 const rows = [];

@@ -899,9 +899,11 @@ applySourceTransition('teacher-nav-fullscreen-overlay.json', TEACHER_NAV_FULLSCR
 const TEACHER_CABINET_LISTS_ANSWER_PREVIEW_SHA256 = '2eb1e0531bb2ab4de0fef6b82b674d8f796a9a192b7f5e23ccc57ebcc68460c4';
 const STUDENT_WINTER_SHA256 = 'b05c5d4ad5fd5794e3c1db9f3c56e03d2468cf67e0c83e91e884b80e258fcf89';
 const STUDENT_SNOWFALL_SHA256 = '402ae2f473171129983025e8e6a5b7a9336f82c1286c0f507b92aeb917b0a537';
+const STUDENT_SNOWFALL_SCOPE_SHA256 = '0a8602dc164bfaf415461999f95e423c4dff959dfa2c8d575f43e4f302b9d296';
 applySourceTransition('teacher-cabinet-lists-answer-preview-overlay.json', TEACHER_CABINET_LISTS_ANSWER_PREVIEW_SHA256, '25a97d2ab15a23e269d2b8406aef24e499dcad0b', 'TEACHER_CABINET_LISTS_ANSWER_PREVIEW');
 applySourceTransition('student-winter-overlay.json', STUDENT_WINTER_SHA256, 'c61926c9888d58c6562de573bf9d19e51ac2b9cd', 'STUDENT_WINTER');
 applySourceTransition('student-snowfall-overlay.json', STUDENT_SNOWFALL_SHA256, '302657e757b9cdd3091d0faa60bf70b242d57ec8', 'STUDENT_SNOWFALL');
+applySourceTransition('student-snowfall-scope-overlay.json', STUDENT_SNOWFALL_SCOPE_SHA256, 'fe2f1b020d1a54191bda047131333f092e3e0a4d', 'STUDENT_SNOWFALL_SCOPE');
 for (const file of selected.values()) {
   const bytes = readTarget(file.path);
   if (currentRuntimePaths.includes(file.path)) {
