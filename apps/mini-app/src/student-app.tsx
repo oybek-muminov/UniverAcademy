@@ -82,6 +82,8 @@ function StudentCabinet({ studentFlow: flow, state: s, mode, onEnter, onLogout, 
   const confirmedOption = q ? a?.answers[q.id]?.optionId : null;
   const selectedOption = pending ? pending.optionId : confirmedOption;
   const locked = s.busy || s.needsRead || !!s.draft || !!flow.submitKey || seconds === 0;
+  const month = new Date().getMonth();
+  const winter = !!s.student && !dashboard && s.screen === 'exams' && (month === 11 || month < 2);
   const title = { welcome: 'Testga xush kelibsiz', profile: 'Avval tanishib olaylik', exams: 'Mening testlarim',
     instructions: 'Boshlashga tayyormisiz?', attempt: 'Test', lifecycle: 'Urinish holati', result: 'Natijangiz', history: 'Urinishlar tarixi' }[s.screen];
 
@@ -102,11 +104,36 @@ function StudentCabinet({ studentFlow: flow, state: s, mode, onEnter, onLogout, 
   }
 
   return <main className={`shell${testing ? ' test-shell' : ''}`}>
-    {!testing && <><header className="student-hero"><div className="brand"><span className="brand-mark" aria-hidden="true">{initials(s.student?.firstName, s.student?.lastName)}</span>
+    {!testing && <><header className="student-hero" style={winter ? { position: 'relative', isolation: 'isolate' } : undefined}>
+      {winter && <svg aria-hidden="true" focusable="false" width="100%" height="100%"
+        style={{ position: 'absolute', inset: 0, zIndex: -1, borderRadius: 'inherit', pointerEvents: 'none' }}>
+        <defs>
+          <pattern id="student-snow" width="152" height="114" patternUnits="userSpaceOnUse">
+            <g stroke="#e7f9ff" strokeOpacity=".32" strokeWidth="1.3" strokeLinecap="round" fill="none">
+              <path d="M23 72v14m-6-10 12 6m-12 0 12-6M112 15v10m-4-7 8 4m-8 0 8-4"/>
+            </g>
+            <g fill="white" opacity=".35">
+              <circle cx="12" cy="12" r="1.2"/><circle cx="61" cy="52" r="1.5"/>
+              <circle cx="88" cy="97" r="1"/><circle cx="137" cy="69" r="1.6"/>
+              <circle cx="34" cy="34" r="1"/><circle cx="106" cy="63" r="1"/>
+            </g>
+          </pattern>
+        </defs>
+        <rect width="100%" height="100%" fill="url(#student-snow)"/>
+      </svg>}
+      <div className="brand"><span className="brand-mark" aria-hidden="true">{initials(s.student?.firstName, s.student?.lastName)}</span>
       <span className="account-name">{[s.student?.firstName, s.student?.lastName].filter(Boolean).join(' ') || 'UniverAcademy'}<small>{summary?.group || 'O‘quvchi kabineti'}</small></span>
       {s.student && <button className="dashboard-button" aria-pressed={dashboard} aria-label={dashboard ? undefined : 'Profil'} disabled={s.busy || deletionBusy} onClick={() => { if (dashboard) { setDashboardPerson(null); void flow.showExams(); } else setDashboardPerson(s.student!.person); }}>{dashboard ? 'Testlar' : profileIcon}</button>}{mode !== 'telegram' && <span className="demo-badge">Lokal namuna</span>}</div>
     {mode !== 'telegram' && <p className="sample-notice">{mode === 'local_fixture' ? 'Mahalliy sintetik sinov. Haqiqiy o‘quvchi yoki Telegram hisobidan foydalanmang.' : 'Bu sinov interfeysi. Telegram va haqiqiy test xizmatiga ulanmagan. Sahifa yangilansa namuna boshidan boshlanadi.'}</p>}
-    <h1 ref={focusTarget} tabIndex={-1}>{dashboard ? 'Profil' : title}</h1>
+    <h1 ref={focusTarget} tabIndex={-1}>
+      {winter ? <span style={{ position: 'relative', display: 'inline-block' }}>
+        <svg aria-hidden="true" focusable="false" viewBox="0 0 220 12" preserveAspectRatio="none"
+          style={{ position: 'absolute', left: 0, top: '-.16em', width: '100%', height: '.42em', pointerEvents: 'none' }}>
+          <path fill="#f5fcff" d="M1 10Q4 3 17 5Q28 -1 45 5Q53 3 64 6Q79 1 91 5Q102 3 115 6Q130 -2 150 4Q164 2 175 6Q187 1 200 5Q216 4 219 10Q204 8 192 10T165 9T135 10T100 9T67 10T33 9Q20 11 1 10Z"/>
+        </svg>
+        {title}
+      </span> : dashboard ? 'Profil' : title}
+    </h1>
     {summary && !dashboard && s.screen === 'exams' && <div className="hero-stats">
       <div><strong>{summary.fresh}</strong><span>Yangi</span></div>
       <div><strong>{summary.done}</strong><span>Yakunlangan</span></div>
