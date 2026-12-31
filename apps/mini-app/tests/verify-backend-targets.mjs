@@ -897,7 +897,9 @@ applySourceTransition('cabinet-clean-palette-overlay.json', CABINET_CLEAN_PALETT
 const TEACHER_NAV_FULLSCREEN_SHA256 = '2899f622f4e9dd5cccf824ad146a0949aa5727f6f27cd0c921bf705b82e1d701';
 applySourceTransition('teacher-nav-fullscreen-overlay.json', TEACHER_NAV_FULLSCREEN_SHA256, 'af104535aa466ffe7ca7f59ccda895d2cf528f8d', 'TEACHER_NAV_FULLSCREEN');
 const TEACHER_CABINET_LISTS_ANSWER_PREVIEW_SHA256 = '2eb1e0531bb2ab4de0fef6b82b674d8f796a9a192b7f5e23ccc57ebcc68460c4';
+const STUDENT_WINTER_SHA256 = 'be11995704d368fabe7b53f51e95d66463e6fc9c2b771623e5caabe59944106a';
 applySourceTransition('teacher-cabinet-lists-answer-preview-overlay.json', TEACHER_CABINET_LISTS_ANSWER_PREVIEW_SHA256, '25a97d2ab15a23e269d2b8406aef24e499dcad0b', 'TEACHER_CABINET_LISTS_ANSWER_PREVIEW');
+applySourceTransition('student-winter-overlay.json', STUDENT_WINTER_SHA256, 'c61926c9888d58c6562de573bf9d19e51ac2b9cd', 'STUDENT_WINTER');
 for (const file of selected.values()) {
   const bytes = readTarget(file.path);
   if (currentRuntimePaths.includes(file.path)) {
