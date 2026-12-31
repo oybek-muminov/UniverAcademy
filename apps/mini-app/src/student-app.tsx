@@ -26,6 +26,42 @@ export function StudentApp(props: StudentAppProps) {
   return <StudentCabinet {...props} state={s} />;
 }
 
+function StudentSnowfall() {
+  return <div aria-hidden="true" className="student-snowfall">
+    <style>{`
+      .student-snowfall {
+        position: absolute; inset: 0; overflow: hidden; border-radius: inherit;
+        pointer-events: none; z-index: -1;
+      }
+      .student-snowfall > i {
+        position: absolute; top: -6px; height: calc(100% + 12px);
+        animation: student-snow-fall linear infinite;
+      }
+      .student-snowfall > i::before {
+        content: ""; display: block; width: 100%; aspect-ratio: 1;
+        background: white; border-radius: 50%;
+      }
+      @keyframes student-snow-fall {
+        0%   { transform: translate(0, 0); }
+        25%  { transform: translate(9px, 25%); }
+        50%  { transform: translate(-3px, 50%); }
+        75%  { transform: translate(-10px, 75%); }
+        100% { transform: translate(2px, 100%); }
+      }
+      @media (max-width: 600px) { .student-snowfall > i:nth-of-type(n+17) { display: none; } }
+      @media (prefers-reduced-motion: reduce) { .student-snowfall { display: none; } }
+    `}</style>
+    {Array.from({ length: 28 }, (_, i) => {
+      // Fixed phases keep the snowfall continuous when the exam list refreshes.
+      const seconds = 7 + (i * 7 % 17) / 2;
+      return <i key={i} style={{
+        left: `${4 + i * 37 % 92}%`, width: 2 + i % 3, opacity: 0.28 + (i % 5) * 0.09,
+        animationDuration: `${seconds}s`, animationDelay: `-${seconds * ((i * 29 + 7) % 97) / 97}s`,
+      }} />;
+    })}
+  </div>;
+}
+
 function StudentCabinet({ studentFlow: flow, state: s, mode, onEnter, onLogout, demoControls, onDeleteAccount,
   deletionBusy = false, stagingPilot = true }: StudentAppProps & {state: ReturnType<StudentFlow['snapshot']>}) {
   const [dashboardPerson, setDashboardPerson] = useState<string | null>(null);
@@ -105,22 +141,7 @@ function StudentCabinet({ studentFlow: flow, state: s, mode, onEnter, onLogout, 
 
   return <main className={`shell${testing ? ' test-shell' : ''}`}>
     {!testing && <><header className="student-hero" style={winter ? { position: 'relative', isolation: 'isolate' } : undefined}>
-      {winter && <svg aria-hidden="true" focusable="false" width="100%" height="100%"
-        style={{ position: 'absolute', inset: 0, zIndex: -1, borderRadius: 'inherit', pointerEvents: 'none' }}>
-        <defs>
-          <pattern id="student-snow" width="152" height="114" patternUnits="userSpaceOnUse">
-            <g stroke="#e7f9ff" strokeOpacity=".32" strokeWidth="1.3" strokeLinecap="round" fill="none">
-              <path d="M23 72v14m-6-10 12 6m-12 0 12-6M112 15v10m-4-7 8 4m-8 0 8-4"/>
-            </g>
-            <g fill="white" opacity=".35">
-              <circle cx="12" cy="12" r="1.2"/><circle cx="61" cy="52" r="1.5"/>
-              <circle cx="88" cy="97" r="1"/><circle cx="137" cy="69" r="1.6"/>
-              <circle cx="34" cy="34" r="1"/><circle cx="106" cy="63" r="1"/>
-            </g>
-          </pattern>
-        </defs>
-        <rect width="100%" height="100%" fill="url(#student-snow)"/>
-      </svg>}
+      {winter && <StudentSnowfall />}
       <div className="brand"><span className="brand-mark" aria-hidden="true">{initials(s.student?.firstName, s.student?.lastName)}</span>
       <span className="account-name">{[s.student?.firstName, s.student?.lastName].filter(Boolean).join(' ') || 'UniverAcademy'}<small>{summary?.group || 'O‘quvchi kabineti'}</small></span>
       {s.student && <button className="dashboard-button" aria-pressed={dashboard} aria-label={dashboard ? undefined : 'Profil'} disabled={s.busy || deletionBusy} onClick={() => { if (dashboard) { setDashboardPerson(null); void flow.showExams(); } else setDashboardPerson(s.student!.person); }}>{dashboard ? 'Testlar' : profileIcon}</button>}{mode !== 'telegram' && <span className="demo-badge">Lokal namuna</span>}</div>
