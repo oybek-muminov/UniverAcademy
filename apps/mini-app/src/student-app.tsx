@@ -30,33 +30,50 @@ function StudentSnowfall() {
   return <div aria-hidden="true" className="student-snowfall">
     <style href="student-snowfall" precedence="student-decoration">{`
       .student-snowfall {
-        position: absolute; inset: 0; overflow: hidden; border-radius: inherit;
-        pointer-events: none; z-index: -1;
+        position: fixed; inset: 0; width: min(100%, 640px); margin-inline: auto;
+        overflow: hidden; pointer-events: none; z-index: 1;
       }
       .student-snowfall > i {
-        position: absolute; top: -6px; height: calc(100% + 12px);
+        position: absolute; top: -8px; aspect-ratio: 1;
         animation: student-snow-fall linear infinite;
       }
       .student-snowfall > i::before {
-        content: ""; display: block; width: 100%; aspect-ratio: 1;
-        background: white; border-radius: 50%;
+        content: ""; display: block; width: 100%; height: 100%; border-radius: 50%;
+        background: radial-gradient(circle at 35% 30%, white, #e1f5ff 48%, #9ac6db);
+        box-shadow: 0 1px 3px #598da688, 0 0 0 0.5px #8fbdd666;
+        animation: student-snow-drift 3.8s ease-in-out infinite alternate;
       }
-      @keyframes student-snow-fall {
-        0%   { transform: translate(0, 0); }
-        25%  { transform: translate(9px, 25%); }
-        50%  { transform: translate(-3px, 50%); }
-        75%  { transform: translate(-10px, 75%); }
-        100% { transform: translate(2px, 100%); }
+      .student-snowfall > i:nth-of-type(2n)::before { animation-duration: 2.7s; animation-delay: -2s; }
+      .student-snowfall > i:nth-of-type(3n)::before { animation-duration: 4.5s; animation-delay: -5s; }
+      @keyframes student-snow-fall { to { transform: translate3d(0, calc(100vh + 16px), 0); } }
+      @keyframes student-snow-drift {
+        from { transform: translateX(-11px); }
+        to { transform: translateX(11px); }
       }
+      .student-snowfall ~ article.exam-card,
+      .student-snowfall ~ .group-tests > article.test-card { position: relative; }
+      .student-snowfall ~ article.exam-card::before,
+      .student-snowfall ~ .group-tests > article.test-card::before {
+        content: ""; position: absolute; pointer-events: none;
+        inset: -10px 9px auto; height: 15px; transform-origin: bottom;
+        background: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 360 15' preserveAspectRatio='none'%3E%3Cpath fill='%23d6eaf5' d='M0 12Q4 6 22 6Q53 -3 82 5Q112 2 141 7Q168 0 196 5Q226 1 258 6Q275 -2 313 5Q352 3 360 12Q345 10 310 13T255 11T192 12T120 10T60 13T0 12Z'/%3E%3Cpath fill='white' d='M0 11Q5 6 22 6Q53 -3 82 5Q112 2 141 7Q168 0 196 5Q226 1 258 6Q275 -2 313 5Q352 3 360 11Q339 8 310 11T255 9T192 10T120 8T60 11T0 11Z'/%3E%3C/svg%3E") center / 100% 100% no-repeat;
+        filter: drop-shadow(0 -1px 1px #7ca5bb66);
+        animation: student-snow-settle 16s ease-out both;
+      }
+      @keyframes student-snow-settle { from { transform: scaleY(.12); } to { transform: scaleY(1); } }
       .shell:has(.exam-screen) .student-snowfall { display: none; }
       @media (max-width: 600px) { .student-snowfall > i:nth-of-type(n+17) { display: none; } }
-      @media (prefers-reduced-motion: reduce) { .student-snowfall { display: none; } }
+      @media (prefers-reduced-motion: reduce) {
+        .student-snowfall { display: none; }
+        .student-snowfall ~ article.exam-card::before,
+        .student-snowfall ~ .group-tests > article.test-card::before { animation: none; }
+      }
     `}</style>
     {Array.from({ length: 28 }, (_, i) => {
       // Fixed phases keep the snowfall continuous when the exam list refreshes.
-      const seconds = 7 + (i * 7 % 17) / 2;
+      const seconds = 9 + (i * 7 % 29) * 0.4;
       return <i key={i} style={{
-        left: `${4 + i * 37 % 92}%`, width: 2 + i % 3, opacity: 0.28 + (i % 5) * 0.09,
+        left: `${4 + i * 37 % 92}%`, width: 3 + i % 4, opacity: 0.45 + (i % 5) * 0.09,
         animationDuration: `${seconds}s`, animationDelay: `-${seconds * ((i * 29 + 7) % 97) / 97}s`,
       }} />;
     })}
@@ -141,8 +158,7 @@ function StudentCabinet({ studentFlow: flow, state: s, mode, onEnter, onLogout, 
   }
 
   return <main className={`shell${testing ? ' test-shell' : ''}`}>
-    {!testing && <><header className="student-hero" style={winter ? { position: 'relative', isolation: 'isolate' } : undefined}>
-      {winter && <StudentSnowfall />}
+    {!testing && <><header className="student-hero" style={winter ? { position: 'relative', zIndex: 2 } : undefined}>
       <div className="brand"><span className="brand-mark" aria-hidden="true">{initials(s.student?.firstName, s.student?.lastName)}</span>
       <span className="account-name">{[s.student?.firstName, s.student?.lastName].filter(Boolean).join(' ') || 'UniverAcademy'}<small>{summary?.group || 'O‘quvchi kabineti'}</small></span>
       {s.student && <button className="dashboard-button" aria-pressed={dashboard} aria-label={dashboard ? undefined : 'Profil'} disabled={s.busy || deletionBusy} onClick={() => { if (dashboard) { setDashboardPerson(null); void flow.showExams(); } else setDashboardPerson(s.student!.person); }}>{dashboard ? 'Testlar' : profileIcon}</button>}{mode !== 'telegram' && <span className="demo-badge">Lokal namuna</span>}</div>
@@ -160,6 +176,7 @@ function StudentCabinet({ studentFlow: flow, state: s, mode, onEnter, onLogout, 
       <div><strong>{summary.fresh}</strong><span>Yangi</span></div>
       <div><strong>{summary.done}</strong><span>Yakunlangan</span></div>
       <div><strong>{summary.average === null ? '—' : summary.average + '%'}</strong><span>O‘rtacha</span></div></div>}</header></>}
+    {winter && <StudentSnowfall />}
     {s.notice && <div className="notice" role="alert">{s.notice}</div>}
     {s.failure && ['exams', 'attempt', 'lifecycle'].includes(s.screen) && <button className="text-button" disabled={s.busy}
       onClick={() => void (s.screen === 'exams' ? flow.showExams() : flow.reconcile())}>Holatni qayta tekshirish</button>}

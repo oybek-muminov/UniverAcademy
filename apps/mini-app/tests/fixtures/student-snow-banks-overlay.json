@@ -1,0 +1,18 @@
+{
+ "format_version": 1,
+ "base_commit": "4c607feb5ee63263cfb690429a6a0e3442d17bc7",
+ "files": [
+  {
+   "path": "apps/mini-app/src/student-app.tsx",
+   "previous_sha256": "4f56b2e4ecf2aef292c9c0607440b633e76f3ccd9fdf1763db6426b4ffa14d27",
+   "bytes": 24200,
+   "sha256": "48c0147ed73528110acf70cd7bf9ef9dd024025d0c9cd0f7cddb43cfd53bb3a1"
+  },
+  {
+   "path": "tools/generate-account-deletion-pins.mjs",
+   "previous_sha256": "cf49b1b416d9295731a2a51dcea4800451213125f614de696cdae3025601cc0e",
+   "bytes": 11879,
+   "sha256": "94102f261072fa54cfab162d5313e7b1d9f1ecf4a22d909ced356b77a34deeac"
+  }
+ ]
+}
