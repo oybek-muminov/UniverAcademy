@@ -104,26 +104,35 @@ function StudentCabinet({ studentFlow: flow, state: s, mode, onEnter, onLogout, 
   }
 
   return <main className={`shell${testing ? ' test-shell' : ''}`}>
-    {!testing && <><header className="student-hero"><div className="brand"><span className="brand-mark" aria-hidden="true">{initials(s.student?.firstName, s.student?.lastName)}</span>
+    {!testing && <><header className="student-hero" style={winter ? { position: 'relative', isolation: 'isolate' } : undefined}>
+      {winter && <svg aria-hidden="true" focusable="false" width="100%" height="100%"
+        style={{ position: 'absolute', inset: 0, zIndex: -1, borderRadius: 'inherit', pointerEvents: 'none' }}>
+        <defs>
+          <pattern id="student-snow" width="152" height="114" patternUnits="userSpaceOnUse">
+            <g stroke="#e7f9ff" strokeOpacity=".32" strokeWidth="1.3" strokeLinecap="round" fill="none">
+              <path d="M23 72v14m-6-10 12 6m-12 0 12-6M112 15v10m-4-7 8 4m-8 0 8-4"/>
+            </g>
+            <g fill="white" opacity=".35">
+              <circle cx="12" cy="12" r="1.2"/><circle cx="61" cy="52" r="1.5"/>
+              <circle cx="88" cy="97" r="1"/><circle cx="137" cy="69" r="1.6"/>
+              <circle cx="34" cy="34" r="1"/><circle cx="106" cy="63" r="1"/>
+            </g>
+          </pattern>
+        </defs>
+        <rect width="100%" height="100%" fill="url(#student-snow)"/>
+      </svg>}
+      <div className="brand"><span className="brand-mark" aria-hidden="true">{initials(s.student?.firstName, s.student?.lastName)}</span>
       <span className="account-name">{[s.student?.firstName, s.student?.lastName].filter(Boolean).join(' ') || 'UniverAcademy'}<small>{summary?.group || 'O‘quvchi kabineti'}</small></span>
       {s.student && <button className="dashboard-button" aria-pressed={dashboard} aria-label={dashboard ? undefined : 'Profil'} disabled={s.busy || deletionBusy} onClick={() => { if (dashboard) { setDashboardPerson(null); void flow.showExams(); } else setDashboardPerson(s.student!.person); }}>{dashboard ? 'Testlar' : profileIcon}</button>}{mode !== 'telegram' && <span className="demo-badge">Lokal namuna</span>}</div>
     {mode !== 'telegram' && <p className="sample-notice">{mode === 'local_fixture' ? 'Mahalliy sintetik sinov. Haqiqiy o‘quvchi yoki Telegram hisobidan foydalanmang.' : 'Bu sinov interfeysi. Telegram va haqiqiy test xizmatiga ulanmagan. Sahifa yangilansa namuna boshidan boshlanadi.'}</p>}
-    <h1 ref={focusTarget} tabIndex={-1} style={winter ? { display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 8 } : undefined}>
-      {winter ? <>
-        <span style={{ flexShrink: 0, maxWidth: 'calc(100% - 8px)' }}>{title}</span>
-        <svg aria-hidden="true" focusable="false" viewBox="0 0 104 48" style={{ width: 104, minWidth: 0, height: 48, marginBlock: -8, pointerEvents: 'none' }}>
-          <g fill="#dff5ff">
-            <circle cx="5" cy="24" r="1.6"/><circle cx="27" cy="6" r="1.3"/>
-            <circle cx="45" cy="17" r="1.8"/><circle cx="77" cy="8" r="1.5"/>
-            <circle cx="99" cy="29" r="1.4"/><circle cx="17" cy="36" r="1.2"/>
-          </g>
-          <path d="M15 5v14m-6-10 12 6M9 15l12-6M92 7v10m-4-7 8 4m-8 0 8-4" stroke="#e6faff" strokeWidth="1.6" strokeLinecap="round"/>
-          <path fill="#75b59d" d="M34 16 20 43h28Zm48 2L69 43h26Z"/>
-          <path fill="#dff5ff" d="m34 16-7 14 5-2 4 2 5-1Zm48 2-6 12 5-2 3 2 4-1Z"/>
-          <path fill="#9fdab9" d="M59 3 48 21h4L43 32h5l-8 11h38l-8-11h5l-9-11h4Z"/>
-          <path fill="#f6fcff" d="M59 3 48 21l8-3 5 3 9 0Zm-7 18-9 11 10-3 8 3 14 0-14-4-7-1ZM3 45Q23 35 50 40T83 39Q96 38 103 45Q52 49 3 45Z"/>
+    <h1 ref={focusTarget} tabIndex={-1}>
+      {winter ? <span style={{ position: 'relative', display: 'inline-block' }}>
+        <svg aria-hidden="true" focusable="false" viewBox="0 0 220 12" preserveAspectRatio="none"
+          style={{ position: 'absolute', left: 0, top: '-.16em', width: '100%', height: '.42em', pointerEvents: 'none' }}>
+          <path fill="#f5fcff" d="M1 10Q4 3 17 5Q28 -1 45 5Q53 3 64 6Q79 1 91 5Q102 3 115 6Q130 -2 150 4Q164 2 175 6Q187 1 200 5Q216 4 219 10Q204 8 192 10T165 9T135 10T100 9T67 10T33 9Q20 11 1 10Z"/>
         </svg>
-      </> : dashboard ? 'Profil' : title}
+        {title}
+      </span> : dashboard ? 'Profil' : title}
     </h1>
     {summary && !dashboard && s.screen === 'exams' && <div className="hero-stats">
       <div><strong>{summary.fresh}</strong><span>Yangi</span></div>
