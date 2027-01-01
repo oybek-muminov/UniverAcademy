@@ -151,7 +151,7 @@ export function startAttempt(input: {
     // now < closesAt is checked above, so the deadline is always in the future.
     startedAt: now, deadlineAt: Math.min(now + pinned.durationMs, admission.closesAt), completedAt: null,
     stateRevision: 1, seriesStateRevision: 1, published: pinned,
-    questionOrder: shuffled(pinned.questions).map((question) => ({
+    questionOrder: pinned.questions.map((question) => ({
       questionId: question.id, optionIds: shuffled(question.optionIds),
     })),
     answers: [], ordinary: null,

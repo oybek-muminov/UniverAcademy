@@ -9,7 +9,7 @@ const MIN=60000,DURATION=90*MIN,OPEN=Date.UTC(2026,10,5,12);
 const published={demoId:D,versionId:id(30),durationMs:DURATION,individualEnabled:false,
   questions:[{id:Q,optionIds:[O,id(201),id(202),id(203)],correctOptionId:O,individualPoints:{numerator:1n,denominator:1n}}]};
 const access={proofKind:"student_session",personId:P,enabled:true,assignmentIds:[J]};
-const begin=(now,closesAt)=>startAttempt({access,published,existing:null,id:id(900),confirmed:true,now,
+const begin=(now,closesAt,source=published,existing=null)=>startAttempt({access,published:source,existing,id:id(900),confirmed:true,now,
   admission:{assignmentId:J,groupId:G,activeGroupId:G,rostered:true,profileComplete:true,membershipEpoch:1,grantEpoch:1,opensAt:OPEN,closesAt}});
 
 test("oyna yetarlicha keng: tugash vaqti = boshlash + 90 daqiqa",()=>{
@@ -37,4 +37,22 @@ test("oyna tugagach javob saqlash qabul qilinmaydi va test o'zi yopiladi",()=>{
   assert.equal(after.response.ok,false);assert.equal(after.response.error.code,"ATTEMPT_EXPIRED");
   assert.equal(after.record.status,"expired");assert.equal(after.record.completedAt,closes);
   assert.equal(studentView(access,after.record,current,closes+1).response.value.status,"expired");
+});
+
+test("savollar yuklangan tartibda qoladi, faqat variantlar aralashadi", t=>{
+  t.mock.method(crypto,"getRandomValues",values=>values.fill(0));
+  const questions=[103,101,102].map(n=>{
+    const optionIds=[0,1,2,3].map(i=>id(n*10+i));
+    return {...published.questions[0],id:id(n),optionIds,correctOptionId:optionIds[0]};
+  });
+  const source={...published,questions};
+  const record=begin(OPEN,OPEN+DURATION,source);
+  assert.deepEqual(record.questionOrder.map(q=>q.questionId),[103,101,102].map(id));
+  for(const [i,q] of record.questionOrder.entries()){
+    const original=questions[i].optionIds;
+    assert.notDeepEqual(q.optionIds,original);
+    assert.deepEqual([...q.optionIds].sort(),original);
+  }
+  const existing={...record,questionOrder:[...record.questionOrder].reverse()};
+  assert.deepEqual(begin(OPEN+MIN,OPEN+DURATION,source,existing).questionOrder,existing.questionOrder);
 });
