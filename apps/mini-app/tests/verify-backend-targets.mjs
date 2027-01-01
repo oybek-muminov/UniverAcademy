@@ -908,6 +908,8 @@ applySourceTransition('student-snowfall-overlay.json', STUDENT_SNOWFALL_SHA256, 
 applySourceTransition('student-snowfall-scope-overlay.json', STUDENT_SNOWFALL_SCOPE_SHA256, 'fe2f1b020d1a54191bda047131333f092e3e0a4d', 'STUDENT_SNOWFALL_SCOPE');
 applySourceTransition('student-snow-banks-overlay.json', STUDENT_SNOW_BANKS_SHA256, '4c607feb5ee63263cfb690429a6a0e3442d17bc7', 'STUDENT_SNOW_BANKS');
 applySourceTransition('student-winter-cards-overlay.json', STUDENT_WINTER_CARDS_SHA256, '932f67d9d0c4ffbf6dc6984fbf369bc55345fc2a', 'STUDENT_WINTER_CARDS');
+const QUESTION_ORDER_SHA256 = 'e1df6711276aae80f132b3d9a5be1816ae161b46795731e987d161f4dee91b67';
+applySourceTransition('question-order-overlay.json', QUESTION_ORDER_SHA256, 'a543b9509a679facffcd209336dcebf08a15ef88', 'QUESTION_ORDER');
 for (const file of selected.values()) {
   const bytes = readTarget(file.path);
   if (currentRuntimePaths.includes(file.path)) {
