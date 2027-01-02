@@ -1,4 +1,4 @@
-import test, {before, after} from 'node:test';
+import test, {before, beforeEach, after} from 'node:test';
 import assert from 'node:assert/strict';
 import {createRequire,registerHooks} from 'node:module';
 import {readFileSync} from 'node:fs';
@@ -32,6 +32,7 @@ before(async()=>{
   ({StudentFlow}=await import('../../apps/mini-app/src/flow.ts'));
   ({StudentFailure}=await import('../../apps/mini-app/src/transport.ts'));
 });
+beforeEach(()=>dom.window.localStorage.clear());
 after(async()=>{await delay(80);hooks.deregister();dom.window.close();for(const [name,value] of originals){if(value)Object.defineProperty(globalThis,name,value);else delete globalThis[name];}});
 
 const text=()=>document.body.textContent;
@@ -64,7 +65,7 @@ function mount(t,handlers,{attempt,mixed=false}) {
   const root=createRoot(document.querySelector('#root'));
   t.after(()=>root.unmount());
   root.render(createElement(StudentApp,{studentFlow:flow,mode:'telegram',stagingPilot:true}));
-  return {seen,data};
+  return {seen,data,stop:()=>root.unmount()};
 }
 const questions=[{id:'q',prompt_blocks:[{type:'text',markdown:'Tezlik?'}],options:[{id:'y',blocks:[{type:'text',markdown:'5 m/s'}]}]}];
 const attemptAt=(deadline,serverNow)=>()=>({id:'a',status:'in_progress',deadlineAt:new Date(deadline).toISOString(),...(serverNow===undefined?{}:{serverNow}),answers:[],questions});
@@ -145,8 +146,27 @@ test('holat o‘zgargan xatoda (conflict) javob berish avval qayta o‘qilguncha
   document.querySelector('input[type=radio]').click();
   await until(()=>text().includes('Javob holati o‘zgargan'));
   assert(document.querySelector('fieldset').disabled);
-  await until(()=>reads>=1&&!document.querySelector('fieldset').disabled);   // qayta o‘qilgach ochiladi
+  await until(()=>reads>=1 && button('Qayta yuborish'));
+  assert.equal(button('Testni yakunlash'),undefined);
+  await click('Serverdagini qoldirish');
+  await until(()=>!document.querySelector('fieldset').disabled);
+  assert.equal(seen.filter(x=>x==='saveAnswer').length,1);
   assert(seen.includes('resumeAttempt'));
+});
+
+test('yakunlash javobini kutganda ikkinchi marta topshirib bo‘lmaydi va ball avtomatik chiqadi',async t=>{
+  const reply=Promise.withResolvers();
+  const {seen}=mount(t,{submitAttempt:()=>reply.promise},{attempt:attemptAt(FUTURE,FUTURE-3600000)});
+  await begin();
+  await click('Testni yakunlash');await click('Yakunlash');
+  await until(()=>text().includes('Test yakunlanmoqda'));
+  assert(document.querySelector('.exam-submitting[role=status]'));
+  assert.equal(document.querySelector('.exam-screen button'),null);
+  await until(()=>seen.includes('submitAttempt'));
+  assert.equal(seen.filter(x=>x==='submitAttempt').length,1);
+  reply.resolve(Response.json({data:score}));
+  await until(()=>text().includes('100%'));
+  assert.equal(document.querySelector('.exam-submitting'),null);
 });
 
 test('topshirilgandan keyin ro‘yxatni yangilash uzilsa ham natija ekranda qoladi',async t=>{
@@ -162,7 +182,8 @@ test('topshirilgandan keyin ro‘yxatni yangilash uzilsa ham natija ekranda qola
 
 test('ruxsat yo‘qolsa test yashiriladi, sababi aytiladi va haqiqiy holat qayta o‘qiladi',async t=>{
   let dashboards=0;
-  const {seen}=mount(t,{dashboard:(_,data)=>{dashboards++;return Response.json({data});},
+  const reload=Promise.withResolvers();
+  const {seen}=mount(t,{dashboard:async(_,data)=>{if(++dashboards>1)await reload.promise;return Response.json({data});},
     saveAnswer:()=>Response.json({error:{code:'EXAM_ACCESS_REVOKED',request_id:'r'}},{status:403})},{attempt:attemptAt(FUTURE,FUTURE-3600000)});
   await begin();
   const before=dashboards;
@@ -170,6 +191,10 @@ test('ruxsat yo‘qolsa test yashiriladi, sababi aytiladi va haqiqiy holat qayta
   await until(()=>!document.querySelector('input[type=radio]'));
   await until(()=>dashboards>before);
   await until(()=>text().includes('Bu testga kirish huquqingiz yopilgan.'));
+  assert(!text().includes('Hozircha test yo‘q'));
+  assert(text().includes('Testlar yuklanmoqda'));
+  reload.resolve();
+  await until(()=>!text().includes('Testlar yuklanmoqda'));
   assert(!text().includes('Hozircha test yo‘q'));
   assert(seen.filter(p=>p==='dashboard').length>=2);
 });
@@ -198,4 +223,168 @@ test('oddiy ro‘yxat yuklanmasa "Hozircha test yo‘q" emas, haqiqiy sabab ayti
   assert(!text().includes('Hozircha test yo‘q'));
   fail=false;await click('Testlar ro‘yxatini yangilash');
   await until(()=>text().includes('Hozircha test yo‘q'));
+});
+
+const active=attemptAt(FUTURE,FUTURE-3600000);
+const pendingKeys=()=>Object.keys(dom.window.localStorage).filter(k=>k.startsWith('ua.pending.'));
+const choose=()=>document.querySelector('input[type=radio]').click();
+test('offline choice survives remount and blocks submission until the exact receipt arrives',async t=>{
+  const first=mount(t,{saveAnswer:net},{attempt:active});
+  await begin();choose();
+  await until(()=>text().includes('qayta urinilmoqda'));
+  assert.equal(button('Testni yakunlash'),undefined);
+  const [key]=pendingKeys();
+  const raw=dom.window.localStorage.getItem(key);
+  assert.ok(raw && !/account-proof|Tezlik|5 m/.test(raw));
+  first.stop();
+  const gate=Promise.withResolvers();
+  const second=mount(t,{saveAnswer:()=>gate.promise},{attempt:active});
+  await begin();await until(()=>second.seen.includes('saveAnswer'));
+  assert.ok(document.querySelector('input:checked'));
+  assert.equal(button('Testni yakunlash'),undefined);
+  assert.equal(dom.window.localStorage.getItem(key),raw);
+  assert.ok(!second.seen.includes('submitAttempt'));
+  gate.resolve(Response.json({data:{questionId:'q',optionId:'y',revision:1}}));
+  await until(()=>button('Testni yakunlash'));
+  assert.deepEqual(pendingKeys(),[]);
+  await click('Testni yakunlash');await click('Yakunlash');
+  await until(()=>text().includes('100%'));
+});
+test('lost receipt is reconciled without submitting a duplicate edit',async t=>{
+  const first=mount(t,{saveAnswer:net},{attempt:active});
+  await begin();choose();await until(()=>text().includes('qayta urinilmoqda'));first.stop();
+  const second=mount(t,{},{attempt:()=>({...active(),answers:[{questionId:'q',optionId:'y',revision:1}]})});
+  await begin();await until(()=>button('Testni yakunlash'));
+  assert.ok(document.querySelector('input:checked'));
+  assert.deepEqual(pendingKeys(),[]);assert.ok(!second.seen.includes('saveAnswer'));
+});
+test('written answer survives page exit before blur and debounce',async t=>{
+  const u=n=>'00000000-0000-4000-8000-'+String(n).padStart(12,'0');
+  const written={format:'mixed-v1',id:u(1),status:'in_progress',deadlineAt:new Date(FUTURE).toISOString(),serverNow:FUTURE-3600000,questionCount:1,instructions:[],
+    questions:[{id:u(2),position:1,prompt_blocks:[{type:'text',markdown:'Tezlikni toping.'}],type:'written',version:1,
+      parts:[{id:u(3),label:'a',prompt_blocks:[{type:'text',markdown:'Javob'}],fields:[{id:u(4),label:'Javob',unit:'m/s',mode:'number'}]}]}],answers:[]};
+
+  const props={attempt:()=>written,mixed:true};
+  const first=mount(t,{saveAnswer:net},props);
+  await click('Testni boshlash');await click('Boshlash');
+  const input=await until(()=>document.querySelector('.exam-card input[type=text]'));
+  Object.getOwnPropertyDescriptor(dom.window.HTMLInputElement.prototype,'value').set.call(input,'72');
+  input.dispatchEvent(new dom.window.Event('input',{bubbles:true}));
+  assert.equal(pendingKeys().length,1);
+  first.stop();
+  const saved=[];
+  mount(t,{saveAnswer:body=>{saved.push(body);return Response.json({data:{format:'mixed-v1',question_id:body.questionId,item_id:body.itemId,
+    revision:body.expectedRevision+1,written_values:body.writtenValues}});}},props);
+  await click('Testni boshlash');await click('Boshlash');
+  await until(()=>text().includes('Saqlandi'));
+  assert.equal(document.querySelector('.exam-card input').value,'72');
+  assert.equal(saved.length,1);assert.equal(saved[0].writtenValues[0].value,'72');
+  assert.deepEqual(pendingKeys(),[]);
+});
+
+test('a second page waits for ownership and reloads the authorized attempt before editing',async t=>{
+  let grant;
+  const nav=window.navigator;
+  Object.defineProperty(nav,'locks',{configurable:true,value:{
+    request:async(name,opts,callback)=>{
+      assert.match(name,/ua\.exam:/);
+      if(opts.ifAvailable) return callback(null);
+      return new Promise(resolve=>{grant=()=>resolve(callback({name}));});
+    },
+  }});
+  t.after(()=>{delete nav.locks;});
+  const {seen}=mount(t,{},{attempt:active});
+  await begin();
+  await until(()=>text().includes('Test boshqa oynada ochiq'));
+  assert(document.querySelector('fieldset').disabled);
+  assert.equal(button('Testni yakunlash'),undefined);
+  assert(!seen.includes('submitAttempt'));
+  grant();
+  await until(()=>seen.includes('resumeAttempt')&&!document.querySelector('fieldset').disabled);
+  choose();
+  await until(()=>seen.includes('saveAnswer')&&button('Testni yakunlash'));
+});
+test('stale confirmation cannot bypass a pending edit in another window without Web Locks',async t=>{
+  const {PendingAnswers}=await import('../../apps/mini-app/src/pending-answers.ts');
+  const {seen}=mount(t,{},{attempt:active});
+  await begin();await click('Testni yakunlash');
+  await until(()=>button('Yakunlash'));
+  const other=new PendingAnswers(person,active());
+  other.record({questionId:'q',itemId:null,optionId:'y'});
+  await click('Yakunlash');
+  await until(()=>seen.includes('resumeAttempt'));
+  assert.ok(!seen.includes('submitAttempt'));
+  await until(()=>seen.includes('saveAnswer')&&button('Testni yakunlash'));
+  assert.ok(document.querySelector('input:checked'));
+});
+
+test('ordinary test restores a pending choice only for the same student and generation',async()=>{
+  const a={...active(),assignmentId:'exam',generation:2,answers:{},deadline:new Date(FUTURE).toISOString(),
+    serverTime:new Date(FUTURE-60000).toISOString()};
+  let submitted=0;
+  const open=async (who,generation=2)=>{
+    const flow=new StudentFlow({save:async()=>{throw new StudentFailure('offline','NETWORK_ERROR');},submit:async()=>{submitted++;}});
+    flow.patch({student:{person:who},exam:{id:'exam'}});
+    await flow.adopt({...a,generation});
+    return flow;
+  };
+  await (await open(person)).choose('q','y');
+  assert.equal((await open('other')).state.draft,null);
+  assert.equal((await open(person,3)).state.draft,null);
+  const restored=await open(person);
+  assert.deepEqual(restored.state.draft,{questionId:'q',optionId:'y'});
+  await restored.submit();assert.equal(submitted,0);
+  restored.keepSaved();
+  assert.equal((await open(person)).state.draft,null);
+});
+
+test('matching answer is scoped to its item and retries the same request key',async()=>{
+  const {PendingAnswers}=await import('../../apps/mini-app/src/pending-answers.ts');
+  const a={...active(),format:'mixed-v1',questions:[{id:'q',type:'matching',items:[{id:'i'}],choices:[{id:'y'}]}]};
+  const q=new PendingAnswers(person,a);
+  q.record({questionId:'q',itemId:'i',optionId:'y'});
+  let key;
+  await assert.rejects(q.sendNext({mixedCommand:async(_,body,k)=>{key=k;net();}},()=>true));
+  const restored=new PendingAnswers(person,a);
+  assert.equal(restored.view.answers[0].choice_id,'y');
+  await restored.sendNext({mixedCommand:async(_,body,k)=>{
+    assert.equal(k,key);assert.equal(body.itemId,'i');assert.equal(body.optionId,'y');
+  }},()=>true);
+  assert.equal(restored.size,0);
+  assert.deepEqual(pendingKeys(),[]);
+});
+test('denied device storage warns, stays blocked and retries in memory when online',async t=>{
+  const proto=dom.window.Storage.prototype;
+  const original=proto.setItem;
+  proto.setItem=function(key,value){if(key.startsWith('ua.pending.'))throw Error('quota');return original.call(this,key,value);};
+  t.after(()=>{proto.setItem=original;});
+  let online=false;
+  mount(t,{saveAnswer:()=>online?Response.json({data:{questionId:'q',optionId:'y',revision:1}}):net()},{attempt:active});
+  await begin();choose();await until(()=>text().includes('qayta urinilmoqda'));
+  assert.match(text(),/sahifani yopmang/);assert.equal(button('Testni yakunlash'),undefined);
+  online=true;window.dispatchEvent(new window.Event('online'));
+  await until(()=>button('Testni yakunlash'));assert.ok(document.querySelector('input:checked'));
+});
+test('draft scope, ordered revisions, corrupted state and terminal attempts',async()=>{
+  const {PendingAnswers}=await import('../../apps/mini-app/src/pending-answers.ts');
+  const a=active(), edit={questionId:'q',itemId:null,optionId:'y'};
+  a.questions=[{...questions[0],options:[...questions[0].options,{id:'z'}]}];
+  const q=new PendingAnswers(person,a);q.record(edit);
+  const gate=Promise.withResolvers();
+  const first=q.sendNext({command:()=>gate.promise},()=>true);
+  q.record({...edit,optionId:'z'});q.record(edit);q.record({...edit,optionId:'z'});
+  assert.equal(q.size,2);
+  gate.resolve({...edit,revision:1});await first;
+  assert.equal(q.view.answers[0].optionId,'z');
+  assert.equal(new PendingAnswers('other',a).size,0);
+  assert.equal(new PendingAnswers(person,{...a,id:'other'}).size,0);
+  const restored=new PendingAnswers(person,q.confirmed);
+  assert.equal(restored.size,1);
+  await assert.rejects(restored.sendNext({command:async()=>({...edit,revision:2})},()=>true));
+  assert.equal(restored.size,1);
+  assert.ok(new PendingAnswers(person,{...a,answers:[{...edit,revision:2}]}).conflict);
+  dom.window.localStorage.setItem(pendingKeys()[0],'[{}]');
+  assert.ok(new PendingAnswers(person,a).conflict);
+  new PendingAnswers(person,{...a,status:'expired'});
+  assert.deepEqual(pendingKeys(),[]);
 });

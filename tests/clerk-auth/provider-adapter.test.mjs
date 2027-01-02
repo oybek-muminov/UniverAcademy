@@ -116,6 +116,15 @@ test("provider404 normalizes to401, credential/rate-limit/server/transport fault
   }
 });
 
+test("a slightly faster database clock does not cause a 503 or extend session lifetime", async () => {
+  const { f, wire, adapter, identity } = await fixture();
+  const databaseNow = f.store.time + 25;
+  assert.equal(await requireLiveClerk(identity, databaseNow, adapter.liveness), wire.session.abandonAt);
+  wire.session.abandonAt = databaseNow;
+  assert.equal((await adapter.liveness(identity, databaseNow)).status, "revoked");
+  await assert.rejects(requireLiveClerk(identity, databaseNow, adapter.liveness), fault(401));
+});
+
 test("bounded provider reads and JWKS timeout fail503; post-read clock catches session expiry and clock regression", async () => {
   for (const name of ["getSession", "getUser", "fetchJwks"]) {
     const f = await fixture({ overrides: { timeoutMs: 20 } });

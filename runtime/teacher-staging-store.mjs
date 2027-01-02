@@ -12,7 +12,7 @@ import {checkRequiredChannel,openAssignmentIn,ownerStaffActions,ownerStaffComman
 import {installed,ownerCreateReady,teachersOf,roleIn,subjectTeacher,supervisorOf,subjectIdsOf,registerCreator} from './group-teachers.mjs';
 import {readOwnerSnapshot} from './owner-cabinet-read.mjs';
 import {readPlatformSettings} from './platform-settings.mjs';
-import {listOpenGroups,openGroupDescriptionReady} from './open-groups.mjs';
+import {listOpenGroups} from './open-groups.mjs';
 import {runFeedback} from './feedback.mjs';
 import {earlyCloseInstalled,closeCompletedAssignment} from './assignment-early-close.mjs';
 const hash=s=>createHash('sha256').update(s).digest('hex');
@@ -52,11 +52,14 @@ async function updateName(tx,actor,input){
 }
 const attemptActions=new Set(['startAttempt','saveAnswer','submitAttempt','resumeAttempt']);
 function canonical(v){return JSON.stringify(v,(_,x)=>x && typeof x==='object'&&!Array.isArray(x)?Object.fromEntries(Object.keys(x).sort().map(k=>[k,x[k]])):x);}
-async function actorFor(tx,{personId,role}){
+async function actorFor(tx,{personId,role},action){
   if(!Object.hasOwn(actions,role))fail('FORBIDDEN',403);
   needId(personId);
   if(role==='student'){
-    const p=(await query(tx,'SELECT enabled,roles,profile,univeracademy_id FROM ua_private.people_registration WHERE id=$1',[personId]))[0];
+    const checkClose=action==='startAttempt'||(action==='submitAttempt'&&tx.earlyCloseEnabled===true);
+    const feature=checkClose?",to_regclass('ua_cabinet.assignment_early_closures') IS NOT NULL AS installed":'';
+    const p=(await query(tx,'SELECT enabled,roles,profile,univeracademy_id'+feature+' FROM ua_private.people_registration WHERE id=$1',[personId]))[0];
+    if(checkClose&&typeof p?.installed==='boolean')tx.earlyCloseAvailable=p.installed;
     // One person, one role: a student acts only as a student.
     if(!p?.enabled||p.roles.length!==1||p.roles[0]!==role)fail('FORBIDDEN',403);
     if(!p.profile.registration_complete)fail('PROFILE_INCOMPLETE',409);
@@ -197,7 +200,7 @@ async function enroll(tx,g,studentId){
   if(m.active&&m.affinity_group_id===g.id)return groupView(g);
   if(m.active||m.affinity_group_id!==null||m.profile_group!==null)fail('GROUP_MEMBERSHIP_CONFLICT',409);
   // Group row is already exclusively locked, and the old roster is still intact.
-  if(tx.earlyCloseEnabled===true){
+  if(tx.earlyCloseEnabled===true&&await earlyCloseInstalled(tx)){
     const candidates=await query(tx,`SELECT a.id FROM ua_private.assignments a WHERE a.group_id=$1
       AND NOT COALESCE(a.record->'cancelled'='true'::jsonb,false)
       AND jsonb_typeof(a.record#>'{admission,opensAt}')='number' AND jsonb_typeof(a.record#>'{admission,closesAt}')='number'
@@ -370,7 +373,7 @@ async function authorizeResource(tx,actor,action,input,{supervisor=true}={}){
     if(hasDescription&&(typeof input.description!=='string'||input.description.trim().length>500||input.description.includes('\0')||!input.description.isWellFormed()))fail('VALIDATION_ERROR',422);
     const g=await group(tx,input.groupId,actor);
     if(actor.role==='teacher')await requireSupervisor(tx,g,actor);
-    if(hasDescription&&!(await openGroupDescriptionReady(tx)))fail('VALIDATION_ERROR',422);
+    if(hasDescription&&!tx.openGroupDescriptionReady)fail('VALIDATION_ERROR',422);
     return g;
   }
   if(['approveGroup','addMember','removeMember','deleteGroup','createInvite','sendInvite','assignTest'].includes(action)){
@@ -411,7 +414,7 @@ async function effect(tx,actor,action,input,subjectId,g){
       return groupView(await decorate(tx,need(await activatePending(tx,g.teacher_id,[g.subject_id],actor.personId,g.id)),actor));
     }
     case 'setGroupJoinOpen':{
-      if(await openGroupDescriptionReady(tx)){
+      if(tx.openGroupDescriptionReady){
         const description=Object.hasOwn(input,'description')?input.description.trim():g.self_join_description;
         if(g.self_join_open!==input.open||g.self_join_description!==description)await query(tx,'UPDATE ua_cabinet.group_requests SET self_join_open=$2,self_join_description=$3 WHERE id=$1',[g.id,input.open,description]);
         return {id:g.id,open:input.open,description};
@@ -621,7 +624,7 @@ async function ownerAct(tx,owner,action,input,receiptKey,payload,mixedOwnerAssig
 export async function runStagingPilot(tx,identity,action,input={},key,mixedDraftPort,mixedPublishPort,mixedAttemptPort,matchingDashboard=false,mixedAssignPort,assignmentReady=false,unifiedAuthoring=false,studentCapability='legacy',mixedOwnerAssignPort){
   if(!tx?.personIds?.includes(identity?.personId))fail('FORBIDDEN',403);
   if(!input||typeof input!=='object'||Array.isArray(input))fail('VALIDATION_ERROR',422);
-  const actor=await actorFor(tx,identity);
+  const actor=await actorFor(tx,identity,action);
   if(!actions[actor.role].has(action))fail('FORBIDDEN',403);
   if(['submitFeedback','listFeedback','reviewFeedback'].includes(action)){
     if(tx.feedbackEnabled!==true)fail('NOT_FOUND',404);
@@ -700,12 +703,13 @@ export async function runStagingPilot(tx,identity,action,input={},key,mixedDraft
     return runAttemptReview(tx,actor,action,input);
   }
   if(attemptActions.has(action)){
+    const canClose=action==='submitAttempt'&&tx.earlyCloseEnabled===true&&await earlyCloseInstalled(tx);
     if(Object.hasOwn(input,'format')){
       if(actor.role!=='student'||typeof mixedAttemptPort!=='function')fail('NOT_FOUND',404);
-      return mixedAttemptPort(tx,actor,action,input,key,studentCapability,tx.earlyCloseEnabled===true);
+      return mixedAttemptPort(tx,actor,action,input,key,studentCapability,canClose);
     }
     const {runStagingAttempt}=await import('./teacher-staging-attempts.mjs');
-    return runStagingAttempt(tx,actor,action,input,key,tx.earlyCloseEnabled===true);
+    return runStagingAttempt(tx,actor,action,input,key,canClose);
   }
   if(typeof key!=='string'||key.length>128||!key.length)fail('IDEMPOTENCY_KEY_REQUIRED',400);
   if(action==='acceptInvite')return accept(tx,actor,input,key);

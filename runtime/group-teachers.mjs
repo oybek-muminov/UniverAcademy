@@ -45,15 +45,27 @@ export async function teachersOf(tx,groupId){
       WHERE r.id=$1 AND r.active_group_id=r.id`,[groupId]);
     return rows;
   }
-  return query(tx,`SELECT t.teacher_id AS "teacherId",t.subject_id AS "subjectId",${nameSql} AS name,
+  return query(tx,`SELECT ${teacherRowsSql} WHERE t.group_id=$1 ORDER BY t.subject_id,t.teacher_id`,[groupId]);
+}
+const teacherRowsSql=`t.teacher_id AS "teacherId",t.subject_id AS "subjectId",${nameSql} AS name,
     ${activeSql} AS active,
     (gs.teacher_id=t.teacher_id AND ${activeSql}) AS supervisor
     FROM ua_cabinet.group_teachers t
     LEFT JOIN ua_private.people_registration p ON p.id=t.teacher_id
     LEFT JOIN ua_private.staff_group_scope s ON s.person_id=t.teacher_id AND s.group_id=t.group_id
     LEFT JOIN ua_private.teacher_subject_approvals ta ON ta.person_id=t.teacher_id AND ta.subject_id=t.subject_id
-    LEFT JOIN ua_cabinet.group_supervisors gs ON gs.group_id=t.group_id
-    WHERE t.group_id=$1 ORDER BY t.subject_id,t.teacher_id`,[groupId]);
+    LEFT JOIN ua_cabinet.group_supervisors gs ON gs.group_id=t.group_id`;
+// Call after installed(tx), using only group IDs from the actor's scoped read.
+export async function teachersByGroup(tx,groupIds){
+  const groups=new Map();
+  if(!groupIds.length)return groups;
+  const rows=await query(tx,`SELECT t.group_id AS "groupId",${teacherRowsSql}
+    WHERE t.group_id=ANY($1::uuid[]) ORDER BY t.group_id,t.subject_id,t.teacher_id`,[groupIds]);
+  for(const {groupId,...teacher} of rows){
+    if(!groups.has(groupId))groups.set(groupId,[]);
+    groups.get(groupId).push(teacher);
+  }
+  return groups;
 }
 // The actor's role in this group: null when any of the three conditions fails.
 export async function roleIn(tx,groupId,teacherId){

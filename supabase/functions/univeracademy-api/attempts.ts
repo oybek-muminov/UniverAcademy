@@ -72,13 +72,23 @@ function checkClock(now: number): void {
   }
 }
 
-function shuffled<T>(items: readonly T[]): T[] {
+// Refill a small buffer per attempt. Rejection sampling and the shuffle order
+// stay the same, without allocating a typed array on every single draw.
+function shuffleSource() {
+  const draws = new Uint32Array(64);
+  let cursor = draws.length;
+  return () => {
+    if (cursor === draws.length) { crypto.getRandomValues(draws); cursor = 0; }
+    return draws[cursor++];
+  };
+}
+function shuffled<T>(items: readonly T[], draw: () => number): T[] {
   const result = [...items];
   for (let i = result.length - 1; i > 0; i--) {
     const bound = i + 1;
     const limit = Math.floor(0x100000000 / bound) * bound;
     let sample: number;
-    do { sample = crypto.getRandomValues(new Uint32Array(1))[0]; } while (sample >= limit);
+    do { sample = draw(); } while (sample >= limit);
     const j = sample % bound;
     [result[i], result[j]] = [result[j], result[i]];
   }
@@ -144,6 +154,7 @@ export function startAttempt(input: {
   validatePublishedTest(published);
   checkClock(now + published.durationMs);
   const pinned = structuredClone(published);
+  const draw = shuffleSource();
   return {
     id, personId: access.personId, assignmentId: admission.assignmentId,
     groupId: admission.groupId, generation: 1, status: "in_progress",
@@ -152,7 +163,7 @@ export function startAttempt(input: {
     startedAt: now, deadlineAt: Math.min(now + pinned.durationMs, admission.closesAt), completedAt: null,
     stateRevision: 1, seriesStateRevision: 1, published: pinned,
     questionOrder: pinned.questions.map((question) => ({
-      questionId: question.id, optionIds: shuffled(question.optionIds),
+      questionId: question.id, optionIds: shuffled(question.optionIds, draw),
     })),
     answers: [], ordinary: null,
   };

@@ -1,10 +1,11 @@
 import {useEffect, useRef, useState} from 'react';
 import type {ReactNode} from 'react';
 import {MATCHING_FORMAT} from './staging-matching.ts';
-import type {MixedAnswer,MixedAttempt,MixedCommands,MixedQuestion,MixedSaveCommand,WrittenValue} from './staging-matching.ts';
-type OpenAttempt=(PilotAttempt & {format?:undefined})|MixedAttempt;
+import type {MixedAnswer,MixedCommands,MixedQuestion,WrittenValue} from './staging-matching.ts';
+import {PendingAnswers} from './pending-answers.ts';
+import type {Edit,OpenAttempt} from './pending-answers.ts';
 import {isMembershipBusyFailure,readStagingInvite} from './staging-student-port.ts';
-import type {AttemptAnalysis, AttemptReview, EntryGroupDashboard, PilotAttempt, PilotCommands, PilotDashboard, PilotResult, SubmitRetry, OpenGroup, OpenGroupPage, QuestionBlock, StagingStudentPort} from './staging-student-port.ts';
+import type {AttemptAnalysis, AttemptReview, EntryGroupDashboard, PilotCommands, PilotDashboard, PilotResult, SubmitRetry, OpenGroup, OpenGroupPage, QuestionBlock, StagingStudentPort} from './staging-student-port.ts';
 import {openingLabel,nextScheduleDelay,tashkentTime,analysisUnlockLabel} from './group-test-schedule.mjs';
 import {isTransient,failureOutcome,remainingSeconds,resyncDelay,clockText,reviewCell,resultLevel,stepIndex} from './staging-panel-policy.mjs';
 import {renderBlocks} from './rich-blocks.mjs';
@@ -51,26 +52,26 @@ function MatchingPage({question,first,answers,disabled,port,selected}:{
   </section>;
 }
 
-function WrittenPage({question,first,attemptId,answers,pending,disabled,port,changed,save}:{
-  question:Extract<MixedQuestion,{type:'written'}>;first:number;attemptId:string;answers:MixedAnswer[];
-  pending:Record<string,WrittenValue[]>;disabled:boolean;port:StagingStudentPort;
-  changed(key:string,values:WrittenValue[]):void;save(partId:string,values:WrittenValue[]):void;
+function WrittenPage({question,first,answers,queue,disabled,port,changed,save}:{
+  question:Extract<MixedQuestion,{type:'written'}>;first:number;answers:MixedAnswer[];
+  queue:PendingAnswers;disabled:boolean;port:StagingStudentPort;
+  changed(partId:string,values:WrittenValue[]):void;save():void;
 }){
   return <section className="matching-exam-block" aria-label={first+'-savol: yozma javob'}>
     <h3>{first}. Yozma javob</h3><Rich blocks={question.prompt_blocks} port={port}/>
     {question.parts.map(p=>{
-      const key=attemptId+'/'+question.id+'/'+p.id;
+      const pending=queue.pending(question.id,p.id);
       const saved=answers.find(a=>a.question_id===question.id&&a.item_id===p.id)?.written_values;
-      const values=pending[key]??saved??p.fields.map(f=>({field_id:f.id,value:null}));
+      const values=saved??p.fields.map(f=>({field_id:f.id,value:null}));
       return <fieldset disabled={disabled} key={p.id} className="matching-exam-item">
         <legend>{first}({p.label})</legend><Rich blocks={p.prompt_blocks} port={port}/>
         {p.fields.map((f,i)=><label key={f.id}>{f.label||'Javob'}{f.unit?' ('+f.unit+')':''}
           <input type="text" inputMode={f.mode==='number'?'decimal':'text'} maxLength={160}
             value={values[i].value??''} onChange={event=>{
               const value=event.currentTarget.value||null;
-              changed(key,values.map((v,k)=>k===i?{field_id:f.id,value}:v));
-            }} onBlur={()=>{if(pending[key])save(p.id,values);}}/></label>)}
-        <small role="status" className="save-note">{pending[key]?'Yozilmoqda…':saved?'Saqlandi ✓':''}</small>
+              changed(p.id,values.map((v,k)=>k===i?{field_id:f.id,value}:v));
+            }} onBlur={()=>{if(pending)save();}}/></label>)}
+        <small role="status" className="save-note">{pending?'Saqlanmoqda…':saved?'Saqlandi ✓':''}</small>
       </fieldset>;
     })}
   </section>;
@@ -107,7 +108,7 @@ export default function StagingStudentPanel({port,person,groupId=null,onAuthLost
   const [review,setReview] = useState<AttemptReview|null>(null), [analysis,setAnalysis] = useState<AttemptAnalysis|null>(null), [detail,setDetail] = useState<number|null>(null);
   const [startIntent,setStartIntent] = useState<PilotDashboard['assignments'][number]|null>(null);
   const [questionIndex,setQuestionIndex] = useState(0);
-  const [pendingWritten,setPendingWritten]=useState<Record<string,WrittenValue[]>>({});
+  const [typing,setTyping]=useState(false);
   const [invite,setInvite] = useState(() => readStagingInvite()), [notice,setNotice] = useState(''), [busy,setBusy] = useState(false);
   const [previouslyGrouped,setPreviouslyGrouped] = useState(false);
   const [openGroups,setOpenGroups]=useState<OpenGroupPage|null>(null);
@@ -115,6 +116,7 @@ export default function StagingStudentPanel({port,person,groupId=null,onAuthLost
   // Until the first group answer arrives, "no tests" would be a false statement.
   const [firstLoad,setFirstLoad] = useState(true);
   const [confirm,setConfirm] = useState(false), [needsRead,setNeedsRead] = useState(false);
+  const [submitting,setSubmitting] = useState(false);
   // Timer: server time at receipt plus local monotonic elapsed time; the phone's wall clock is not used.
   const [clock,setClock] = useState<{serverNow:number;receivedAt:number}|null>(null), [seconds,setSeconds] = useState<number|null>(null);
   const [syncDue,setSyncDue] = useState(false), [reloadDue,setReloadDue] = useState(false), retries = useRef(0);
@@ -122,7 +124,8 @@ export default function StagingStudentPanel({port,person,groupId=null,onAuthLost
   const currentPort=useRef(port);currentPort.current=port;
   const submitAbort=useRef<AbortController|null>(null);
   const attemptRef = useRef<OpenAttempt|null>(null); attemptRef.current = attempt;
-  const saves = useRef<Promise<void>>(Promise.resolve()), saveEpoch = useRef(0), [saving,setSaving] = useState(0), [retrying,setRetrying] = useState(false);
+  const queueRef=useRef<PendingAnswers|null>(null), inFlight=useRef<PendingAnswers|null>(null);
+  const [attempts,setAttempts]=useState(0), retrying=attempts>0;
   const bodyRef = useRef<HTMLDivElement>(null);
   const [journal] = useState(() => {
     try { return createOperationJournal(window.sessionStorage); } catch { return createOperationJournal(); }
@@ -166,6 +169,7 @@ export default function StagingStudentPanel({port,person,groupId=null,onAuthLost
     onFeedbackReady?.(next.feedbackEnabled===true?person:null);
     setPreviouslyGrouped(next.group?.status === 'active');
     if(next.group!==null||next.openGroupsEnabled!==true){setOpenGroups(null);setJoinIntent(null);}
+    queueRef.current=null;
     setStartIntent(null); setDashboard(next); setAttempt(null); if (!keepResult) setResult(null);
     setNeedsRead(false); setConfirm(false); setSyncDue(false); retries.current = 0;
     return next;
@@ -207,7 +211,7 @@ export default function StagingStudentPanel({port,person,groupId=null,onAuthLost
   useEffect(() => {
     mounted.current = true;
     void run(() => refresh(takeEntryDashboard?.()));
-    return () => { mounted.current = false; submitAbort.current?.abort(); };
+    return () => { mounted.current = false; queueRef.current=null; submitAbort.current?.abort(); };
   },[port]);
   // The profile's group changed outside this panel (joined or removed elsewhere): read the group content again.
   // Accepting an invitation here already read it, so the same group causes no second request.
@@ -230,15 +234,48 @@ export default function StagingStudentPanel({port,person,groupId=null,onAuthLost
     tick(); const interval = setInterval(tick,250);
     return () => clearInterval(interval);
   },[attempt?.id,attempt?.deadlineAt,clock]);
+  // One editable page per authorized attempt. A waiting page must re-read after handover.
+  const scope = attempt ? JSON.stringify([person,attempt.id]) : null;
+  const [owner,setOwner] = useState<string|null>(null);
+  const [waiting,setWaiting] = useState(false);
+  const otherPage = !!(scope && window.navigator.locks && owner!==scope);
+  useEffect(()=>{
+    if (!scope || !window.navigator.locks) return;
+    const manager=window.navigator.locks, name='ua.exam:'+scope;
+    const controller=new AbortController();
+    const {signal}=controller;
+    let release:()=>void;
+    const held=new Promise<void>(resolve=>{release=resolve;});
+    async function acquire() {
+      await manager.request(name,{ifAvailable:true},async lock=>{
+        if (signal.aborted) return;
+        if (!lock) { setWaiting(true); return; }
+        setOwner(scope);
+        await held;
+      });
+      if (signal.aborted) return;
+      await manager.request(name,{signal},async()=>{
+        if (signal.aborted) return;
+        retries.current=0;
+        setWaiting(false);setNeedsRead(true);setSyncDue(true);setConfirm(false);
+        setOwner(scope);
+        await held;
+      });
+    }
+    void acquire().catch(()=>{
+      if (!signal.aborted) setNotice('Test oynasini ochib bo‘lmadi. Sahifani qayta oching.');
+    });
+    return ()=>{controller.abort(); release(); setOwner(null); setWaiting(false);};
+  },[scope]);
   const timeIsUp = !!attempt && seconds === 0;
   useEffect(() => {
-    if (!timeIsUp) return;
+    if (!timeIsUp || otherPage) return;
     setNeedsRead(true); setConfirm(false); setNotice('Vaqt tugadi. Natija tekshirilmoqda…'); retries.current = 0; setSyncDue(true);
-  },[timeIsUp,attempt?.id]);
+  },[timeIsUp,attempt?.id,otherPage]);
   // Re-read the saved state automatically after a failure, when the connection returns and when the app comes back.
   useEffect(() => {
     const delay = resyncDelay(retries.current);
-    if (!syncDue || !attempt || busy || delay === null) return;
+    if (otherPage || (queueRef.current?.size && !needsRead) || !syncDue || !attempt || busy || delay === null) return;
     const timer = setTimeout(() => {
       retries.current += 1;
       void run(async () => {
@@ -248,19 +285,34 @@ export default function StagingStudentPanel({port,person,groupId=null,onAuthLost
       }, true);
     }, delay);
     return () => clearTimeout(timer);
-  },[syncDue,attempt?.id,busy]);
+  },[syncDue,attempt?.id,busy,needsRead,attempt,otherPage]);
   useEffect(() => {
     if (!attempt) return;
-    const wake = () => { if (document.visibilityState === 'visible') { retries.current = 0; setSyncDue(true); } };
+    const wake = (e:Event) => {
+      if (e.type!=='online' && document.visibilityState!=='visible') return;
+      retries.current=0;
+      if (queueRef.current?.size && !needsRead && !queueRef.current.conflict) setAttempts(0);
+      else setSyncDue(true);
+    };
+    function storage(event:StorageEvent) {
+      if (otherPage || !queueRef.current?.changedElsewhere() || event.storageArea!==window.localStorage) return;
+      setConfirm(false);setNeedsRead(true);retries.current=0;setSyncDue(true);
+    }
+    window.addEventListener('storage',storage);
     window.addEventListener('online',wake); document.addEventListener('visibilitychange',wake);
-    return () => { window.removeEventListener('online',wake); document.removeEventListener('visibilitychange',wake); };
-  },[attempt?.id]);
+    return () => { window.removeEventListener('storage',storage); window.removeEventListener('online',wake); document.removeEventListener('visibilitychange',wake); };
+  },[attempt?.id,needsRead,otherPage]);
   useEffect(() => {
     if (!reloadDue || busy) return;
     setReloadDue(false);
     void run(refresh,true);
   },[reloadDue,busy]);
   async function adopt(data:OpenAttempt, title?:string, closesAt?:number) {
+    const next = new PendingAnswers(person,data,queueRef.current ?? undefined);
+    // A rejected command must be reviewed before another send, even if the revision is unchanged.
+    if (queueRef.current?.conflict && next.size && !next.conflict) next.paused=true;
+    queueRef.current=next;
+    setAttempts(0);setTyping(false);
     if (data.status !== 'in_progress') {
       if(data.format!==MATCHING_FORMAT||!data.result){await refresh();return;}
       setAttempt(null);setConfirm(false);setNeedsRead(false);setSyncDue(false);
@@ -272,76 +324,72 @@ export default function StagingStudentPanel({port,person,groupId=null,onAuthLost
     if (!Array.isArray(data.questions) || !data.questions.length || !Array.isArray(data.answers)) {
       throw new StudentFailure('protocol','RESPONSE_INVARIANT_FAILED');
     }
-    if(attempt?.id!==data.id){setQuestionIndex(0);setPendingWritten({});setAttemptClosesAt(closesAt);}
+    if(attempt?.id!==data.id){setQuestionIndex(0);setAttemptClosesAt(closesAt);}
     else if(closesAt!==undefined)setAttemptClosesAt(closesAt);
     if (title) setAttemptTitle(title);
     setStartIntent(null);
     setClock({serverNow:Number.isSafeInteger(data.serverNow) ? data.serverNow! : Date.now(),receivedAt:performance.now()});
-    setAttempt(data); setConfirm(false); setNeedsRead(false); setSyncDue(false); retries.current = 0;
+    publish(next); setConfirm(false); setNeedsRead(false); setSyncDue(false); retries.current = 0;
   }
   const feedback = <p role="status">{notice}</p>;
-  function putAttempt(next:OpenAttempt) { attemptRef.current = next; setAttempt(next); }
-  // The answer shows at once and saves run one after another in the background, so the screen never locks.
-  // A dropped connection retries the same save (same receipt key, so the server never applies it twice) and keeps
-  // the saves behind it waiting in order. Any other failure drops them; the usual recovery re-reads the real state.
-  function queueSave(apply:(a:OpenAttempt)=>OpenAttempt, send:(a:OpenAttempt)=>Promise<(a:OpenAttempt)=>OpenAttempt>) {
-    const start = attemptRef.current;
-    if (!start || needsRead || timeIsUp) return;
-    putAttempt(apply(start)); setNotice('');
-    const epoch = saveEpoch.current; setSaving(n=>n+1);
-    saves.current = saves.current.then(async () => {
-      const now = attemptRef.current;
-      if (epoch !== saveEpoch.current || !now || now.id !== start.id) return;
-      for (let tries = 0;; tries++) {
-        try {
-          const merge = await send(now), latest = attemptRef.current;
-          if (mounted.current && latest?.id === start.id) putAttempt(merge(latest));
-          break;
-        } catch (error) {
-          const wait = isTransient(asFailure(error).kind) ? resyncDelay(tries) : null;
-          if (wait === null || !mounted.current || epoch !== saveEpoch.current || attemptRef.current?.id !== start.id) {
-            saveEpoch.current++; if (mounted.current) fail(error); break;
-          }
-          setRetrying(true);
-          await new Promise(resolve => setTimeout(resolve, wait));
+  function publish(queue:PendingAnswers) {
+    const next=queue.view;
+    attemptRef.current=next;
+    setAttempt(next);
+  }
+  function record(edit:Edit) {
+    const queue=queueRef.current;
+    if (otherPage || !queue || needsRead || timeIsUp || lock.current || queue.conflict || queue.paused) return;
+    queue.record(edit);
+    setConfirm(false);
+    setNotice('');
+    publish(queue);
+  }
+  function saveChoice(questionId:string,optionId:string) {
+    record({questionId,itemId:null,optionId});
+  }
+  function saveMixed(questionId:string,itemId:string|null,change:{optionId:string|null}) {
+    record({questionId,itemId,...change});
+  }
+  function flushWritten() { setTyping(false); }
+  const queue=attempt ? queueRef.current : null;
+  const saving=queue?.size ?? 0;
+  const blocked=!!(queue?.conflict || queue?.paused);
+  const unsaved=saving>0 || blocked;
+  useEffect(()=>{
+    if (!unsaved || otherPage) return;
+    const leave=(event:BeforeUnloadEvent)=>{ event.preventDefault(); event.returnValue=true; };
+    window.addEventListener('beforeunload',leave);
+    return ()=>window.removeEventListener('beforeunload',leave);
+  },[unsaved,otherPage]);
+  // One immutable head per attempt. New edits cannot reset the retry limit or drop the head.
+  useEffect(()=>{
+    if (otherPage || !queue || !saving || blocked || typing || needsRead || timeIsUp || busy || !clock || inFlight.current===queue) return;
+    const live=()=>mounted.current && currentPort.current===port && queueRef.current===queue;
+    const timer=setTimeout(()=>{
+      if (!live() || lock.current || clock.serverNow+performance.now()-clock.receivedAt>=Date.parse(queue.confirmed.deadlineAt)) return;
+      inFlight.current=queue;
+      void queue.sendNext(port,live).then(()=>{
+        if (!live()) return;
+        setAttempts(0);
+        publish(queue);
+      },error=>{
+        if (!live()) return;
+        if (isTransient(asFailure(error).kind)) setAttempts(n=>n+1);
+        else {
+          queue.conflict=true;
+          fail(error);
+          setNeedsRead(true);
+          setSyncDue(true);
         }
-      }
-      if (mounted.current) setRetrying(false);
-    }).finally(() => { if (mounted.current) setSaving(n=>n-1); });
-  }
-  function saveChoice(questionId:string, optionId:string) {
-    type Answer = PilotAttempt['answers'][number];
-    const same = (x:Answer) => x.questionId === questionId;
-    queueSave(a => { const p = a as PilotAttempt; return {...p, answers:[...p.answers.filter(x=>!same(x)), {questionId, optionId, revision:p.answers.find(same)?.revision ?? 0}]} as OpenAttempt; },
-      async now => {
-        const ack = await command('saveAnswer',{attemptId:now.id, questionId, optionId, expectedRevision:(now as PilotAttempt).answers.find(same)?.revision ?? 0});
-        return latest => { const p = latest as PilotAttempt; return {...p, answers:p.answers.map(x=>same(x)?{...x, revision:ack.revision}:x)} as OpenAttempt; };
+      }).finally(()=>{
+        if (inFlight.current===queue) inFlight.current=null;
       });
-  }
-  function saveMixed(questionId:string, itemId:string|null, change:{optionId:string|null}|{writtenValues:WrittenValue[]}) {
-    const same = (x:MixedAnswer) => x.question_id === questionId && x.item_id === itemId;
-    const local = (revision:number):MixedAnswer => 'writtenValues' in change
-      ? {question_id:questionId, item_id:itemId, revision, written_values:change.writtenValues}
-      : {question_id:questionId, item_id:itemId, revision, choice_id:change.optionId};
-    if ('writtenValues' in change) {
-      const key = attemptRef.current?.id+'/'+questionId+'/'+itemId;
-      setPendingWritten(all => { const next = {...all}; delete next[key]; return next; });
-    }
-    queueSave(a => { const m = a as MixedAttempt; return {...m, answers:[...m.answers.filter(x=>!same(x)), local(m.answers.find(same)?.revision ?? 0)]}; },
-      async now => {
-        const ack = await matchingCommand('saveAnswer',{attemptId:now.id, questionId, itemId,
-          expectedRevision:(now as MixedAttempt).answers.find(same)?.revision ?? 0, ...change} as MixedSaveCommand);
-        return latest => { const m = latest as MixedAttempt; return {...m, answers:m.answers.map(x=>same(x)?{...x, revision:ack.revision}:x)}; };
-      });
-  }
-  // Written answers save when the field is left; anything still typed is saved before moving on or finishing.
-  function flushWritten() {
-    const id = attemptRef.current?.id;
-    for (const [key,values] of Object.entries(pendingWritten)) {
-      const [owner,questionId,partId] = key.split('/');
-      if (owner === id) saveMixed(questionId, partId, {writtenValues:values});
-    }
-  }
+    },attempts ? Math.min(resyncDelay(attempts-1) ?? 5000,
+      Math.max(250, Date.parse(queue.confirmed.deadlineAt)-clock.serverNow-(performance.now()-clock.receivedAt)-700)) : 0);
+    return ()=>clearTimeout(timer);
+  },[queue,saving,blocked,typing,needsRead,timeIsUp,busy,clock,attempts,port,attempt,otherPage]);
+
   useEffect(() => { if (bodyRef.current) bodyRef.current.scrollTop = 0; },[questionIndex,attempt?.id]);
   // Result and analysis are separate views. Fetch only the selected view, once per opening.
   const resultAuthorized=resultScope.current?.port===port&&resultScope.current.person===person;
@@ -364,15 +412,15 @@ export default function StagingStudentPanel({port,person,groupId=null,onAuthLost
   },[analysisId,analysis,resultReadRetry,port]);
   // A written answer also saves 1.5 s after typing stops, so text typed just before the time runs out is kept.
   useEffect(() => {
-    if (!Object.keys(pendingWritten).length) return;
+    if (!typing) return;
     const timer = setTimeout(flushWritten, 1500);
     // Closing or hiding the Mini App would drop the last seconds of typing: save them at once.
     const hidden = () => { if (document.visibilityState === 'hidden') flushWritten(); };
     document.addEventListener('visibilitychange', hidden); window.addEventListener('pagehide', flushWritten);
     return () => { clearTimeout(timer); document.removeEventListener('visibilitychange', hidden); window.removeEventListener('pagehide', flushWritten); };
-  },[pendingWritten]);
+  },[typing,attempt]);
   if (attempt) {
-    const locked = busy || needsRead || timeIsUp;
+    const locked = busy || needsRead || timeIsUp || otherPage;
     let pages:{label:string;done:boolean}[], body:ReactNode, saved:number, count:number;
     const index = Math.min(questionIndex, attempt.questions.length-1);
     const choiceOptions = (name:string, options:{id:string;blocks:QuestionBlock[]}[], checked:(id:string)=>boolean, pick:(id:string)=>void) =>
@@ -386,25 +434,25 @@ export default function StagingStudentPanel({port,person,groupId=null,onAuthLost
       pages = attempt.questions.map((q,i) => {
         const size = q.type==='matching' ? q.items.length : 1, slots = q.type==='written' ? q.parts.length : size;
         if (i===index) pageFirst = first;
-        const page = {label:size===1 ? String(first) : first+'–'+(first+size-1), done:savedByQuestion.get(q.id)===slots};
+        const page = {label:size===1 ? String(first) : first+'–'+(first+size-1), done:!queue?.pending(q.id) && savedByQuestion.get(q.id)===slots};
         first += size; return page;
       });
       count = attempt.scoreCount ?? attempt.questionCount; saved = attempt.answers.filter(answered).length;
       const q = attempt.questions[index];
       body = q.type==='matching' ? <MatchingPage key={q.id} question={q} first={pageFirst} answers={attempt.answers}
-          disabled={locked} port={port} selected={(item,choice)=>saveMixed(q.id,item,{optionId:choice})}/> :
-        q.type==='written' ? <WrittenPage question={q} first={pageFirst} attemptId={attempt.id} answers={attempt.answers} pending={pendingWritten}
-          changed={(key,values)=>setPendingWritten(all=>({...all,[key]:values}))} disabled={locked} port={port}
-          save={(part,values)=>saveMixed(q.id,part,{writtenValues:values})}/> :
-        <fieldset key={q.id} disabled={locked}><legend><span className="exam-qnum">{pageFirst}-savol</span><Rich blocks={q.prompt_blocks} port={port}/></legend>
+          disabled={locked||blocked} port={port} selected={(item,choice)=>saveMixed(q.id,item,{optionId:choice})}/> :
+        q.type==='written' ? <WrittenPage question={q} first={pageFirst} answers={attempt.answers} queue={queue!}
+          changed={(itemId,writtenValues)=>{setTyping(true);record({questionId:q.id,itemId,writtenValues});}}
+          disabled={locked||blocked} port={port} save={flushWritten}/> :
+        <fieldset key={q.id} disabled={locked||blocked}><legend><span className="exam-qnum">{pageFirst}-savol</span><Rich blocks={q.prompt_blocks} port={port}/></legend>
           {choiceOptions(q.id, q.options, id=>attempt.answers.some(a=>a.question_id===q.id&&a.item_id===null&&a.choice_id===id), id=>saveMixed(q.id,null,{optionId:id}))}
         </fieldset>;
     } else {
       const answered = new Set(attempt.answers.filter(a=>a.optionId!==null).map(a=>a.questionId));
-      pages = attempt.questions.map((q,i)=>({label:String(i+1), done:answered.has(q.id)}));
+      pages = attempt.questions.map((q,i)=>({label:String(i+1), done:!queue?.pending(q.id) && answered.has(q.id)}));
       count = attempt.questions.length; saved = answered.size;
       const q = attempt.questions[index], current = attempt.answers.find(a=>a.questionId===q.id);
-      body = <fieldset key={q.id} disabled={locked}><legend><span className="exam-qnum">{index+1}-savol</span><Rich blocks={q.prompt_blocks} port={port}/></legend>
+      body = <fieldset key={q.id} disabled={locked||blocked}><legend><span className="exam-qnum">{index+1}-savol</span><Rich blocks={q.prompt_blocks} port={port}/></legend>
         {choiceOptions(q.id, q.options, id=>current?.optionId===id, id=>saveChoice(q.id,id))}
       </fieldset>;
     }
@@ -412,14 +460,18 @@ export default function StagingStudentPanel({port,person,groupId=null,onAuthLost
     const color = ratio===1 ? '#173f32' : ratio>=2/3 ? '#1f7449' : ratio>=1/3 ? '#2f8f5b' : '#8cc9a2';
     const go = (i:number) => { flushWritten(); setConfirm(false); setQuestionIndex(i); };
     const submit = () => void run(async () => {
-      const epoch = saveEpoch.current;
-      await saves.current;
-      const live=()=>mounted.current&&currentPort.current===port&&epoch===saveEpoch.current&&attemptRef.current?.id===attempt.id;
+      if (otherPage || !queue || queueRef.current!==queue || queue.size || queue.conflict || queue.paused || needsRead || typing) return;
+      if (queue.changedElsewhere()) {
+        setConfirm(false);setNeedsRead(true);retries.current=0;setSyncDue(true);
+        return;
+      }
+      const live=()=>mounted.current&&currentPort.current===port&&queueRef.current===queue&&attemptRef.current?.id===attempt.id;
       const beforeDeadline=()=>clock!==null&&clock.serverNow+Math.max(0,performance.now()-clock.receivedAt)<Date.parse(attempt.deadlineAt);
       if(!live())return;
       const expire=()=>{setNeedsRead(true);setConfirm(false);setNotice('Vaqt tugadi. Natija tekshirilmoqda.');retries.current=0;setSyncDue(true);};
       if(!beforeDeadline()){expire();return;}
       const controller=new AbortController();submitAbort.current=controller;
+      setSubmitting(true);
       const retry={signal:controller.signal,canRetry:()=>live()&&beforeDeadline()};
       let score:PilotResult;
       try {
@@ -431,13 +483,27 @@ export default function StagingStudentPanel({port,person,groupId=null,onAuthLost
         if(!beforeDeadline())expire();
         else setNotice('Testni yakunlash vaqtincha band. Javoblar saqlangan. Birozdan keyin Yakunlash tugmasini yana bosing.');
         return;
-      } finally { if(submitAbort.current===controller)submitAbort.current=null; }
+      } finally {
+        if(submitAbort.current===controller)submitAbort.current=null;
+        if(mounted.current)setSubmitting(false);
+      }
       if(!live())return;
       // The score is on screen as soon as the server confirms; reloading the list afterwards cannot take it away.
       setAttempt(null); setConfirm(false); setNeedsRead(false); setSyncDue(false); showResult({...score,title:attemptTitle,attemptId:attempt.id},'result',attemptClosesAt);
       try { await refresh(undefined,true); }
       catch (error) { if (!isTransient(asFailure(error).kind)) throw error; setNotice('Natija saqlandi. Ro‘yxatni keyinroq yangilang.'); }
     });
+    if(submitting)return <div className="exam-screen">
+      <div className="exam-modal"><div className="exam-submitting" role="status" aria-live="polite" aria-atomic="true">
+        <div className="exam-submit-ring" aria-hidden="true">
+          <svg viewBox="0 0 24 24" width="30" height="30" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round">
+            <path d="M6 3h9l4 4v14H5V3zM14 3v5h5M8 12h7M8 16h5"/>
+          </svg>
+        </div>
+        <h2>Test yakunlanmoqda…</h2>
+        <p>Javoblaringiz tekshirilmoqda. Natija tayyor bo‘lganda shu yerda ko‘rinadi.</p>
+      </div></div>
+    </div>;
     return <div className="exam-screen">
       <header className="exam-top">
         <div className="exam-progress">
@@ -450,6 +516,14 @@ export default function StagingStudentPanel({port,person,groupId=null,onAuthLost
       </header>
       <div className="exam-body" ref={bodyRef}>
         {notice && <p role="status" className="notice">{notice}</p>}
+        {otherPage && <p role="status" className="notice">{waiting
+          ? 'Test boshqa oynada ochiq. Shu yerda davom etish uchun avvalgi oynani yoping.'
+          : 'Test oynasi tekshirilmoqda…'}</p>}
+        {queue?.volatile && saving>0 && <p role="alert">Qurilmada saqlab bo‘lmadi. Javoblar yuborilguncha sahifani yopmang.</p>}
+        {blocked && queue ? <p role="alert">Javoblar tasdiqlanmadi. Serverdagini qoldirsangiz, qurilmadagi yuborilmagan o‘zgarishlar bekor qilinadi.
+          {queue.paused && <button disabled={locked} onClick={()=>{queue.paused=false;setNotice('');publish(queue);}}>Qayta yuborish</button>}
+          <button disabled={locked} onClick={()=>{queue.keepServer();setNotice('');publish(queue);}}>Serverdagini qoldirish</button></p>
+          : saving>0 && last && <p role="status">Javoblar saqlangach testni yakunlay olasiz.</p>}
         <p className="exam-title">{attemptTitle||'Guruh testi'}</p>
         {attempt.format===MATCHING_FORMAT && index===0 && attempt.instructions.length>0 && <Rich blocks={attempt.instructions} port={port}/>}
         <section className="exam-card">{body}</section>
@@ -462,7 +536,7 @@ export default function StagingStudentPanel({port,person,groupId=null,onAuthLost
       </div>
       <div className="exam-foot">
         <button className="secondary" disabled={index===0} onClick={()=>go(index-1)}>Oldingi</button>
-        {last ? <button className="primary" disabled={busy||needsRead||timeIsUp} onClick={()=>{ flushWritten(); setConfirm(true); }}>Testni yakunlash</button>
+        {last ? <button className="primary" disabled={locked||unsaved} onClick={()=>{ flushWritten(); setConfirm(true); }}>Testni yakunlash</button>
           : <button className="primary" onClick={()=>go(index+1)}>Keyingi</button>}
       </div>
       {confirm && <div className="exam-modal"><div role="dialog" aria-modal="true" aria-labelledby="finish-title">
@@ -474,7 +548,7 @@ export default function StagingStudentPanel({port,person,groupId=null,onAuthLost
           : <p>Barcha savollarga javob berdingiz.</p>}
         <p className="analysis-unlock-note">{analysisUnlockLabel(attemptClosesAt)}</p>
       <div className="exam-modal-actions"><button className="secondary" disabled={busy} onClick={()=>setConfirm(false)}>Testga qaytish</button>
-          <button className="primary" autoFocus disabled={busy||timeIsUp} onClick={submit}>Yakunlash</button></div>
+          <button className="primary" autoFocus disabled={locked||unsaved} onClick={submit}>Yakunlash</button></div>
       </div></div>}
     </div>;
   }
@@ -527,6 +601,8 @@ export default function StagingStudentPanel({port,person,groupId=null,onAuthLost
       </section>;
   }
   const resultModal=resultAuthorized&&result&&resultContent?<StudentResultSheet title={resultView==='result'?'Natija':'Tahlil'} onClose={closeResult} contentKey={resultView+'/'+String(detail)}>{resultContent}</StudentResultSheet>:null;
+  // After access is revoked the old dashboard is hidden until the new list arrives.
+  if (!dashboard && previouslyGrouped && (reloadDue || busy)) return <>{feedback}{testsLoading}</>;
   const grouped = dashboard?.group?.status === 'active';
   const invites = !grouped && !invite ? dashboard?.invites ?? [] : [];
   const canSelfJoin = dashboard?.group===null && dashboard.openGroupsEnabled===true && !invite;

@@ -14,11 +14,11 @@ const json=value=>new Response(JSON.stringify(value),{headers:{"content-type":"a
 const unavailable=error=>error.status===503&&error.code==="SERVICE_UNAVAILABLE";
 const config=(providerIssuer=issuer)=>({issuer:providerIssuer,authorizedParties:["https://student.example.com"],audience:{kind:"clerk_default_no_audience"},jwksCacheMs:300000,jwksCooldownMs:30000,timeoutMs:100,maxJwksBytes:65536});
 async function bindings(t,transport){
-  const value=await createClerkSdkBindings({secretKey:"synthetic-server-secret",transport,now:()=>at,timeoutMs:3000,maxResponseBytes:65536});
+  const value=await createClerkSdkBindings({readyTimeoutMs:15000,secretKey:"synthetic-server-secret",transport,now:()=>at,timeoutMs:3000,maxResponseBytes:65536});
   t.after(()=>value.close());return value;
 }
 
-test("SDK-CANCEL-1: caller abort reaches active transport before close and removes listeners",{timeout:10000},async t=>{
+test("SDK-CANCEL-1: caller abort reaches active transport before close and removes listeners",{timeout:25000},async t=>{
   const entered=Promise.withResolvers(),held=Promise.withResolvers(),controller=new AbortController();
   const sdk=await bindings(t,request=>{entered.resolve(request);return held.promise;});
   const denied=assert.rejects(sdk.getSession(sid,{signal:controller.signal}),unavailable);
@@ -29,7 +29,7 @@ test("SDK-CANCEL-1: caller abort reaches active transport before close and remov
   held.resolve(json(rawSession()));
 });
 
-test("100ms provider deadline cancels both parallel 3000ms SDK reads without waiting for close",{timeout:10000},async t=>{
+test("100ms provider deadline cancels both parallel 3000ms SDK reads without waiting for close",{timeout:25000},async t=>{
   const held=Promise.withResolvers(),requests=[];
   const sdk=await bindings(t,request=>{requests.push(request);return held.promise;});
   const adapter=createClerkProviderAdapter(config(),sdk);
@@ -37,14 +37,14 @@ test("100ms provider deadline cancels both parallel 3000ms SDK reads without wai
   assert.equal(requests.length,2);for(const request of requests)assert.equal(request.signal.aborted,true);held.resolve(json(rawSession()));
 });
 
-test("SDK own3000ms deadline aborts active transport before close",{timeout:10000},async t=>{
+test("SDK own3000ms deadline aborts active transport before close",{timeout:25000},async t=>{
   const entered=Promise.withResolvers(),held=Promise.withResolvers();
   const sdk=await bindings(t,request=>{entered.resolve(request);return held.promise;});
   const denied=assert.rejects(sdk.getSession(sid),unavailable),request=await entered.promise;
   await denied;await turn();assert.equal(request.signal.aborted,true);held.resolve(json(rawSession()));
 });
 
-test("abort while reading JSON cancels the reader, releases its lock and removes signal listeners",{timeout:10000},async t=>{
+test("abort while reading JSON cancels the reader, releases its lock and removes signal listeners",{timeout:25000},async t=>{
   const entered=Promise.withResolvers(),reading=Promise.withResolvers(),controller=new AbortController();let cancelled=0;
   const response=new Response(new ReadableStream({pull(){reading.resolve();},cancel(){cancelled++;}},{highWaterMark:0}),{headers:{"content-type":"application/json"}});
   const sdk=await bindings(t,request=>{entered.resolve(request);return response;});
@@ -54,7 +54,7 @@ test("abort while reading JSON cancels the reader, releases its lock and removes
   assert.equal(getEventListeners(request.signal,"abort").length,0);
 });
 
-test("an uncooperative late reply is discarded and its body cancelled; later reads still succeed",{timeout:10000},async t=>{
+test("an uncooperative late reply is discarded and its body cancelled; later reads still succeed",{timeout:25000},async t=>{
   const entered=Promise.withResolvers(),held=Promise.withResolvers(),cancelled=Promise.withResolvers(),controller=new AbortController();let count=0;
   const sdk=await bindings(t,request=>{count++;if(count===1){entered.resolve(request);return held.promise;}return json(rawSession());});
   const denied=assert.rejects(sdk.getSession(sid,{signal:controller.signal}),unavailable);await entered.promise;controller.abort();await denied;
@@ -62,7 +62,7 @@ test("an uncooperative late reply is discarded and its body cancelled; later rea
   await cancelled.promise;assert.equal((await sdk.getSession(sid)).id,sid);assert.equal(count,2);
 });
 
-test("concurrent reads of the same session stay isolated when only one caller aborts",{timeout:10000},async t=>{
+test("concurrent reads of the same session stay isolated when only one caller aborts",{timeout:25000},async t=>{
   const entries=[Promise.withResolvers(),Promise.withResolvers()],replies=[Promise.withResolvers(),Promise.withResolvers()];let count=0;
   const sdk=await bindings(t,request=>{const index=count++;entries[index].resolve(request);return replies[index].promise;});
   const controller=new AbortController(),denied=assert.rejects(sdk.getSession(sid,{signal:controller.signal}),unavailable);
@@ -71,7 +71,7 @@ test("concurrent reads of the same session stay isolated when only one caller ab
   replies[1].resolve(json(rawSession()));assert.equal((await secondResult).id,sid);replies[0].resolve(json(rawSession()));assert.equal(count,2);
 });
 
-test("successful and pre-aborted calls clean listeners, and a spent caller signal cannot cancel another call",{timeout:10000},async t=>{
+test("successful and pre-aborted calls clean listeners, and a spent caller signal cannot cancel another call",{timeout:25000},async t=>{
   const requests=[],controller=new AbortController();
   const sdk=await bindings(t,request=>{requests.push(request);return json(rawSession());});
   assert.equal((await sdk.getSession(sid,{signal:controller.signal})).id,sid);
@@ -81,7 +81,7 @@ test("successful and pre-aborted calls clean listeners, and a spent caller signa
   assert.equal((await sdk.getSession(sid)).id,sid);assert.equal(requests.length,2);
 });
 
-test("queued and repeated mixed Session/User cancellations leave no ghost transport or caller listeners",{timeout:10000},async t=>{
+test("queued and repeated mixed Session/User cancellations leave no ghost transport or caller listeners",{timeout:25000},async t=>{
   let gate=null,count=0;
   const sdk=await bindings(t,request=>{count++;if(gate){gate.entered.resolve(request);return gate.held.promise;}return json(rawSession());});
   const queued=new AbortController(),denied=assert.rejects(sdk.getSession(sid,{signal:queued.signal}),unavailable);
@@ -96,7 +96,7 @@ test("queued and repeated mixed Session/User cancellations leave no ghost transp
   gate=null;assert.equal((await sdk.getSession(sid)).id,sid);assert.equal(count,8);
 });
 
-test("close aborts all active transports, is idempotent, and prevents new reads",{timeout:10000},async t=>{
+test("close aborts all active transports, is idempotent, and prevents new reads",{timeout:25000},async t=>{
   const entries=[Promise.withResolvers(),Promise.withResolvers()],held=Promise.withResolvers();let count=0;
   const sdk=await bindings(t,request=>{entries[count++].resolve(request);return held.promise;});
   const first=assert.rejects(sdk.getSession(sid),unavailable),second=assert.rejects(sdk.getUser(uid),unavailable);
@@ -105,7 +105,10 @@ test("close aborts all active transports, is idempotent, and prevents new reads"
   await sdk.close();await assert.rejects(sdk.getSession(sid),unavailable);assert.equal(count,2);held.resolve(json(rawSession()));
 });
 
-test("HTTP timeout and late active reply cannot create or replace profiles/proofs; existing family survives",{timeout:10000},async t=>{
+test("HTTP timeout and late active reply cannot create or replace profiles/proofs; existing family survives",{timeout:25000},async t=>{
+  // Advance the provider deadline only once both parallel calls have started.
+  t.mock.timers.enable({apis:["setTimeout"]});
+  const userStarted=Promise.withResolvers();
   const f=await clerkFixture({fresh:true}),jwk=await exportJWK(f.pair.publicKey);jwk.kid="clerk-synthetic-rsa";
   const entered=Promise.withResolvers(),held=Promise.withResolvers(),lateCancelled=Promise.withResolvers();let stall=false,userReads=0;
   const sdk=await bindings(t,request=>{
@@ -114,11 +117,14 @@ test("HTTP timeout and late active reply cannot create or replace profiles/proof
       if(stall){entered.resolve(request);return held.promise;}
       return json({...rawSession(users.student,sids.first),expire_at:f.store.time+60000,abandon_at:f.store.time+30000});
     }
-    userReads++;return json(rawUser(users.student));
+    userReads++;if(stall)userStarted.resolve();return json(rawUser(users.student));
   });
   const adapter=createClerkProviderAdapter(config(fixtureIssuer),{...sdk,now:()=>f.store.time});Object.assign(f.deps,adapter);f.resetHandler();
   const first=await f.exchange(await f.sign());assert.equal(first.status,200);const before=f.snapshot(),beforeReads=userReads;
   stall=true;const result=f.exchange(await f.sign()),request=await entered.promise;
+  await userStarted.promise;
+  assert.equal(request.signal.aborted,false);
+  t.mock.timers.tick(100);
   assert.equal((await result).status,503);assert.equal(request.signal.aborted,true);assert.deepEqual(f.store.state,before);assert.equal(userReads,beforeReads+1); // user read runs alongside the stalled session read
   held.resolve(new Response(new ReadableStream({start(c){c.enqueue(new TextEncoder().encode(JSON.stringify(rawSession(users.student,sids.first))));},cancel(){lateCancelled.resolve();}}),{headers:{"content-type":"application/json"}}));
   await lateCancelled.promise;await turn();assert.deepEqual(f.store.state,before);

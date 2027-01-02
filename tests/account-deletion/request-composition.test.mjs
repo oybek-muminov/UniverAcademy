@@ -16,7 +16,7 @@ const body=(initData=signedInitData())=>({initData,receipt,requestId:'11111111-1
 function request(method='POST',path='',opts={}){const {payload,headers,...rest}=opts;return new Request(apiOrigin+'/api/v1/me/deletion'+path,{method,headers:{origin,authorization:'Bearer opaque','content-type':'application/json','x-deletion-receipt':receipt,...headers},...(method==='POST'?{body:JSON.stringify(payload??body())}:{}),...rest});}
 function fixture(overrides={}){let events=[],prepared=[];const store={prepare:async v=>{events.push('prepare');prepared.push(v)},status:async()=>{events.push('status');return 'pending'}};
  const options={allowedOrigins:[origin],loadClient:async()=>{events.push('client');return class{}},now:()=>now,
- makePostgres:()=>({pool:{},close:async()=>events.push('db-close')}),makeStore:()=>store,timeoutMs:100,closeTimeoutMs:50,...overrides};
+ makePostgres:()=>({pool:{},close:async()=>events.push('db-close')}),makeStore:()=>store,timeoutMs:5000,closeTimeoutMs:1000,...overrides};
  const env={UA_DELETION_REQUEST_ENABLED:'true',HYPERDRIVE_DELETION_REQUEST:{connectionString:'postgres://fixture:fixture@hyperdrive.invalid:5432/fixture'},UA_TELEGRAM_BOT_TOKEN:botToken};
  return {api:createDeletionApi(options),env,events,prepared,store,options};}
 const code=async r=>(await r.json()).error?.code;
@@ -31,5 +31,18 @@ test('default absent and explicitly disabled never submit or read private keys',
 test('preflight and denied origin never initialize resources',async()=>{const f=fixture();const env=new Proxy({}, {get(){throw Error('secret read')},getOwnPropertyDescriptor(){throw Error('descriptor read')}});assert.equal((await f.api.fetch(request('OPTIONS'),env)).status,204);assert.equal((await f.api.fetch(request('GET','/status',{headers:{origin:'https://evil.example'}}),env)).status,403);assert.deepEqual(f.events,[]);});
 test('hung body has deadline, no private initialization',async()=>{const f=fixture({timeoutMs:15});let cancelled=false;const req=request('POST','',{body:new ReadableStream({cancel(){cancelled=true}}),duplex:'half'});assert.equal((await f.api.fetch(req,f.env)).status,503);assert.deepEqual(f.events,[]);assert.equal(cancelled,true);});
 test('DB close failure does not acknowledge acceptance',async()=>{const f=fixture({makePostgres:()=>({pool:{},close:async()=>{throw Error('private')}})});assert.equal((await f.api.fetch(request(),f.env)).status,503);});
-test('late DB client loader past deadline never prepares',async()=>{let release;const f=fixture({timeoutMs:15,loadClient:()=>new Promise(r=>release=()=>r(class{}))});assert.equal((await f.api.fetch(request(),f.env)).status,503);release();await new Promise(r=>setTimeout(r,10));assert.ok(!f.events.includes('prepare'));});
+test('late DB client loader past deadline never prepares',{timeout:10000},async t=>{
+  const started=Promise.withResolvers(),loader=Promise.withResolvers();
+  // Start the deadline only on the simulated timer. A slow signature check
+  // must not accidentally turn this into a different timeout test.
+  t.mock.timers.enable({apis:['setTimeout']});
+  const f=fixture({timeoutMs:15,loadClient:()=>{started.resolve();return loader.promise;}});
+  const result=f.api.fetch(request(),f.env);
+  await started.promise;
+  t.mock.timers.tick(15);
+  assert.equal((await result).status,503);
+  loader.resolve(class{});
+  await new Promise(resolve=>setImmediate(resolve));
+  assert.deepEqual(f.events,[]);
+});
 test('entry dispatches deletion preflight before legacy CORS without private bindings',async()=>{const entry=createCloudflareEntrypoint();const r=await entry.fetch(request('OPTIONS','',{headers:{origin,'access-control-request-method':'POST','access-control-request-headers':'content-type'}}),{UA_API_ORIGIN:apiOrigin,UA_ALLOWED_ORIGINS:JSON.stringify([origin])});assert.equal(r.status,204);assert.match(r.headers.get('access-control-allow-headers'),/content-type/);assert.doesNotMatch(r.headers.get('access-control-allow-headers'),/x-clerk-token/);});

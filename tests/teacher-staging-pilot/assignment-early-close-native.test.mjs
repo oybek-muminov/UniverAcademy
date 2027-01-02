@@ -8,7 +8,8 @@ import {createCluster,createServiceLogin} from './cluster.mjs';
 import {party,provisionStaff,provisionStudent,testClerk} from './credentials.mjs';
 import {apiOrigin,good,routes,studentOrigin} from './requests.mjs';
 import {createTeacherStagingApi} from '../../runtime/teacher-staging-api.mjs';
-import {earlyCloseInstalled,isEarlyClosed,lockEarlyCloseSubmit,closeCompletedAssignment} from '../../runtime/assignment-early-close.mjs';
+import {processCloseBatch,readCloseQueue,retryCloseAssignment,startCloseWorker} from '../../runtime/assignment-close-worker.mjs';
+import {earlyCloseInstalled,isEarlyClosed,lockEarlyCloseSubmit,finishSubmittedAssignment} from '../../runtime/assignment-early-close.mjs';
 import {matchingAppendPilot} from '../../runtime/teacher-matching-append-pilot.mjs';
 import {publishMatchingInTransaction,assignMatchingInTransaction} from '../../runtime/teacher-staging-content.mjs';
 import {runMixedStagingAttempt} from '../../runtime/teacher-mixed-attempts.mjs';
@@ -51,19 +52,21 @@ test('early-close helper and actual ordinary/mixed submit versus enroll ordering
   await check(async tx=>{
     assert.equal(await earlyCloseInstalled(tx),true);
     assert.equal(await lockEarlyCloseSubmit(tx,one.id,x.id,true),group.id);
-    assert.equal(await closeCompletedAssignment(tx,group.id,a.id),false);
+    assert.equal(await finishSubmittedAssignment(tx,group.id,a.id),false);
     assert.equal(await isEarlyClosed(tx,a.id),false);
-    await assert.rejects(check(async waiter=>{
-      await lockEarlyCloseSubmit(waiter,one.id,x.id,true);
-    }),{code:'MEMBERSHIP_BUSY'});
+    await check(async waiter=>{
+      assert.equal(await lockEarlyCloseSubmit(waiter,one.id,x.id,true),group.id);
+      await waiter.client.query("SET LOCAL lock_timeout='50ms'");
+      await assert.rejects(finishSubmittedAssignment(waiter,group.id,a.id),{code:'MEMBERSHIP_BUSY'});
+    });
   });
   const y=await good(other.command('startAttempt',{assignmentId:a.id}));
   await good(other.command('submitAttempt',{attemptId:y.id}));
   await check(async tx=>{
     assert.equal(await lockEarlyCloseSubmit(tx,one.id,x.id,true),group.id);
-    assert.equal(await closeCompletedAssignment(tx,group.id,a.id),true);
+    assert.equal(await finishSubmittedAssignment(tx,group.id,a.id),true);
     assert.equal(await isEarlyClosed(tx,a.id),true);
-    assert.equal(await closeCompletedAssignment(tx,group.id,a.id),false);
+    assert.equal(await finishSubmittedAssignment(tx,group.id,a.id),false);
   });
   assert.equal((await db.query('SELECT count(*)::int n FROM ua_cabinet.assignment_early_closures')).rows[0].n,1);
   assert.equal((await db.query("SELECT record#>>'{admission,closesAt}' value FROM ua_private.assignments WHERE id=$1",[a.id])).rows[0].value,String(a.closesAt));
@@ -72,8 +75,15 @@ test('early-close helper and actual ordinary/mixed submit versus enroll ordering
     assert.equal(await lockEarlyCloseSubmit(tx,one.id,x.id,false),null);
   });
 
+  // Even with new marker creation disabled, dashboards must honor a stored
+  // closure, and completed attempts must remain visible as submitted.
+  const staffHome=await good(teacher.dashboard());
+  const closed=staffHome.assignments.find(row=>row.id===a.id);
+  assert.ok(Number.isSafeInteger(closed.closedEarlyAt) && closed.closedEarlyAt>0);
+  assert.equal((await good(student.dashboard())).assignments.find(row=>row.id===a.id).status,'submitted');
+
   // Instrument only real driver calls to pause a known transaction AFTER it acquires
-  // the exclusive group row. No time-based ordering assumptions or fake SQL results.
+  // the relevant lock. No time-based ordering assumptions or fake SQL results.
   let hold=null,observe=null;
   const gatedPool={async connect(){
     const client=await pool.connect();
@@ -97,7 +107,7 @@ test('early-close helper and actual ordinary/mixed submit versus enroll ordering
     return Promise.race([p,delay(6500).then(()=>{throw Error('expected real SQL boundary was not reached');})]);
   }
   const groupRowLock=sql=>sql.includes('SELECT status FROM ua_private.groups WHERE id=$1 FOR UPDATE');
-  const submitLock=sql=>sql.includes('FOR UPDATE OF g NOWAIT');
+  const submitLock=sql=>sql.includes('FOR SHARE OF g NOWAIT');
   const config={enabled:true,pool:gatedPool,teacherOrigin:party,studentOrigin,apiOrigin,verifier:clerk.verifier,liveness:clerk.liveness,
     earlyCloseEnabled:true,...matchingAppendPilot({UA_MATCHING_DRAFT_AUTHORING:'true'}),
     mixedPublishEnabled:true,mixedPublishPort:publishMatchingInTransaction,mixedAssignEnabled:true,mixedAssignPort:assignMatchingInTransaction,
@@ -111,10 +121,12 @@ test('early-close helper and actual ordinary/mixed submit versus enroll ordering
     return {...p,route:routes(raceApi,'student',p.token)};
   }
   const format='mixed-v1',text=markdown=>({type:'text',markdown});
-  async function raceFixture(mixed){
+  async function raceFixture(mixed,pair=false,closeWorker){
     const current=await learner(),late=await learner();
+    if(closeWorker)current.route=routes(createTeacherStagingApi({...config,closeWorker}),'student',current.token);
     const g=await good(raceTeacher.command('createGroup',{name:'Race '+studentNumber,subjectId:'physics'}));
     await good(raceTeacher.command('addMember',{groupId:g.id,univeracademy_id:current.cabinetId}));
+    if(pair)await good(raceTeacher.command('addMember',{groupId:g.id,univeracademy_id:late.cabinetId}));
     const d=await good(raceTeacher.command('importTest',{title:'Race '+studentNumber,duration_seconds:300,questions:[{text:'Savol',options:['A','B','C','D'],correctIndex:1}]}));
     let assignment;
     if(mixed){
@@ -135,9 +147,24 @@ test('early-close helper and actual ordinary/mixed submit versus enroll ordering
     const state=async()=> (await db.query(`SELECT EXISTS(SELECT 1 FROM ua_cabinet.assignment_early_closures WHERE assignment_id=$1) AS closed,
       EXISTS(SELECT 1 FROM ua_private.grants WHERE assignment_id=$1 AND person_id=$2) AS granted,
       (SELECT record#>>'{admission,closesAt}' FROM ua_private.assignments WHERE id=$1) AS deadline`,[assignment.id,late.id])).rows[0];
-    return {submit,join,state,deadline:String(assignment.closesAt)};
+    const second=pair&&await good(late.route.command('startAttempt',{assignmentId:assignment.id,...(mixed?{format}:{})}));
+    const submitSecond=()=>late.route.command('submitAttempt',{attemptId:second.id,...(mixed?{format}:{})});
+    return {submit,submitSecond,join,state,attemptId:attempt.id,assignmentId:assignment.id,deadline:String(assignment.closesAt)};
   }
   for(const mixed of [false,true]){
+    await t.test(`${mixed?'mixed':'ordinary'}: both final submissions succeed and only the last closes`,async()=>{
+      const f=await raceFixture(mixed,true),p=pause(submitLock);
+      const first=good(f.submit());void first.catch(()=>{});
+      try{
+        await bounded(p.ready);
+        await bounded(good(f.submitSecond()));
+        assert.equal((await f.state()).closed,false);
+      }finally{p.release();hold=null;await Promise.allSettled([first]);}
+      await first;
+      assert.equal((await f.state()).closed,true);
+      await good(f.submit());
+      assert.equal((await f.state()).deadline,f.deadline);
+    });
     await t.test(`${mixed?'mixed':'ordinary'}: submit wins, actual enroll waits then gets no grant`,async()=>{
       const f=await raceFixture(mixed),p=pause(submitLock);
       let joining;
@@ -169,4 +196,94 @@ test('early-close helper and actual ordinary/mixed submit versus enroll ordering
       assert.deepEqual(await f.state(),{closed:false,granted:true,deadline:f.deadline});
     });
   }
+  await migration('assignment-early-close/002_queue.sql');
+  await migration('assignment-early-close/003_queue_recovery.sql');
+  for(const mixed of [false,true]){
+    await t.test(`${mixed?'mixed':'ordinary'}: committed grade survives failed batch, replay and restart`,async()=>{
+      let wakes=0;
+      const f=await raceFixture(mixed,false,{wake(){wakes++;}});
+      const jobs=async()=>Number((await db.query('SELECT count(*) FROM ua_cabinet.assignment_close_jobs')).rows[0].count);
+      await good(f.submit());
+      assert.equal(wakes,1);
+      assert.equal((await f.state()).closed,false);
+      assert.equal((await db.query('SELECT 1 FROM ua_private.ordinary_results WHERE attempt_id=$1',[f.attemptId])).rowCount,1);
+      await good(f.submit());
+      assert.equal(await jobs(),1);
+      // Inject failure after both the DELETE and closure INSERT, before COMMIT.
+      await assert.rejects(processCloseBatch({async connect(){
+        const c=await pool.connect();
+        return {release:discard=>c.release(discard),query:(sql,values)=>{
+          if(sql==='COMMIT')throw Error('interrupted batch');
+          return c.query(sql,values);
+        }};
+      }}),/interrupted batch/);
+      assert.equal((await f.state()).closed,false);
+      assert.equal(await jobs(),1);
+      const batches=await Promise.all([processCloseBatch(pool),processCloseBatch(pool)]);
+      assert.equal(batches[0].processed+batches[1].processed,1);
+      assert.equal((await f.state()).closed,true);
+      await good(f.submit());
+      assert.equal(await jobs(),0);
+    });
+  }
+  await t.test('one faulty assignment cannot roll back its neighbour; quarantine and targeted replay survive restart',async()=>{
+    const a=await raceFixture(false,false,{wake(){}}),b=await raceFixture(true,false,{wake(){}});
+    await good(a.submit());await good(b.submit());
+    // Fail in PostgreSQL after inserting one closure. Its savepoint must undo that insert.
+    const broken={async connect(){
+      const c=await pool.connect();
+      return {release:d=>c.release(d),async query(sql,values){
+        const result=await c.query(sql,values);
+        if((sql.text??sql).includes('INSERT INTO ua_cabinet.assignment_early_closures') && (sql.values??values)[0]===a.assignmentId)
+          await c.query('SELECT 1/0');
+        return result;
+      }};
+    }};
+    const initial=await processCloseBatch(broken);
+    assert.equal(initial.processed,1);assert.equal(initial.retried,1);
+    assert.equal((await a.state()).closed,false);assert.equal((await b.state()).closed,true);
+    const queue=await readCloseQueue(pool);
+    assert.equal(queue.pending,1);assert.equal(queue.retries,1);
+    for(let n=2;n<=5;n++){
+      // Advance only this fixture's retry time, leaving the real durable counters intact.
+      await db.query('UPDATE ua_cabinet.assignment_close_jobs SET available_at=now() WHERE attempt_id=$1',[a.attemptId]);
+      const stats=await processCloseBatch(broken);
+      assert.equal(stats.quarantined,n===5?1:0);
+    }
+    const job=(await db.query('SELECT failures,last_error FROM ua_cabinet.assignment_close_jobs WHERE attempt_id=$1',[a.attemptId])).rows[0];
+    assert.deepEqual(job,{failures:5,last_error:'22012'});
+    assert.equal((await processCloseBatch(pool)).checks,0);
+    assert.equal((await readCloseQueue(pool)).quarantined,1);
+    assert.equal(await retryCloseAssignment(pool,b.assignmentId),0);
+    assert.equal(await retryCloseAssignment(pool,a.assignmentId),1);
+    assert.equal(await retryCloseAssignment(pool,a.assignmentId),0);
+    const workers=[processCloseBatch(pool),processCloseBatch(pool)];
+    assert.equal((await Promise.all(workers)).reduce((n,x)=>n+x.processed,0),1);
+    assert.equal((await a.state()).closed,true);
+    assert.equal((await db.query('SELECT 1 FROM ua_private.ordinary_results WHERE attempt_id=$1',[a.attemptId])).rowCount,1);
+    assert.deepEqual(await readCloseQueue(pool),{pending:0,ready:0,retries:0,quarantined:0,oldestMs:0});
+  });
+  await t.test('missed wake, failed connection and failing observers recover without another submission',async()=>{
+    const f=await raceFixture(false,false,{wake(){}});
+    await good(f.submit());
+    let down=true;
+    const samples=[];
+    const worker=startCloseWorker({connect(){
+      if(down){down=false;throw Error('private error details');}
+      return pool.connect();
+    }},{monitorMs:250,onMonitor:sample=>{samples.push(sample);throw Error('monitor down');},
+      onBatch:async()=>{throw Error('sink down');},onError(){throw Error('sink down');}});
+    try{
+      const until=Date.now()+6000;
+      while(!samples.some(s=>s.queue?.pending===0 && s.processed===1)){
+        assert.ok(Date.now()<until,'automatic retry and fresh queue sample');await delay(20);
+      }
+      assert.ok(samples.some(s=>s.alert&&s.consecutiveErrors===1));
+      assert.ok(!JSON.stringify(samples).includes('private error details'));
+      assert.equal(worker.status().recoveries,1);
+      assert.equal(worker.status().processed,1);
+      assert.equal((await f.state()).closed,true);
+    }finally{await worker.stop();}
+    worker.wake();assert.equal(worker.status().stopped,true);
+  });
 });

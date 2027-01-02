@@ -124,13 +124,41 @@ export class StudentFlow {
     if (a?.status !== 'in_progress' || !a.deadline) return 0;
     return Math.max(0, Math.ceil((Date.parse(a.deadline) - Date.parse(a.serverTime) - Math.max(0, this.now() - this.state.clockAnchor)) / 1000));
   }
+  private draftKey(a:Attempt) {
+    const person = this.state.student?.person;
+    return person && typeof window !== 'undefined'
+      ? 'ua.draft.v1:'+JSON.stringify([person,a.assignmentId,a.id,a.generation]) : null;
+  }
+  private readDraft(a:Attempt):Draft|null {
+    const key = this.draftKey(a);
+    if (!key) return null;
+    try {
+      const draft = JSON.parse(window.localStorage.getItem(key) ?? 'null');
+      if (draft && a.questions.some(q=>q.id===draft.questionId &&
+          (draft.optionId===null || q.options.some(o=>o.id===draft.optionId)))) {
+        return {questionId:draft.questionId,optionId:draft.optionId};
+      }
+    } catch { /* the in-memory draft is still usable */ }
+    return null;
+  }
+  private writeDraft(a:Attempt, draft:Draft|null) {
+    const key = this.draftKey(a);
+    if (!key) return false;
+    try {
+      if (draft) window.localStorage.setItem(key,JSON.stringify(draft));
+      else window.localStorage.removeItem(key);
+      return true;
+    } catch { return false; }
+  }
   async adopt(attempt: Attempt) {
     if (attempt.assignmentId !== this.state.exam?.id || !Number.isFinite(Date.parse(attempt.serverTime)) ||
       (attempt.status === 'in_progress' && (!attempt.deadline || !Number.isFinite(Date.parse(attempt.deadline))))) throw new StudentFailure('protocol', 'RESPONSE_INVARIANT_FAILED');
     const previous = this.state.attempt;
     const changed = previous && (previous.id !== attempt.id || previous.generation !== attempt.generation);
     let draft = changed || attempt.status !== 'in_progress' ? null : this.state.draft;
+    if (attempt.status==='in_progress' && !draft) draft=this.readDraft(attempt);
     if (draft && (attempt.answers[draft.questionId]?.optionId ?? null) === draft.optionId) draft = null;
+    if (!draft && (attempt.status!=='in_progress' || this.readDraft(attempt))) this.writeDraft(attempt,null);
     if (changed) this.journal.clear(this.scope('submit', previous));
     this.submitKey = attempt.status === 'in_progress' ? this.journal.peek(this.scope('submit', attempt)) : null;
     if (attempt.status !== 'in_progress') this.journal.clear(this.scope('submit', attempt));
@@ -161,23 +189,36 @@ export class StudentFlow {
     if (a?.status !== 'in_progress' || this.state.busy || this.state.needsRead || this.submitKey ||
       (this.state.draft && !resolve) || this.remainingSeconds() <= 0) return;
     if (!a.questions.some(q => q.id === questionId && (optionId === null || q.options.some(o => o.id === optionId)))) return;
+    const persisted=this.writeDraft(a,{ questionId, optionId });
     this.patch({ draft: { questionId, optionId } });
     await this.run(async () => {
       try {
         const saved = await this.port.save({ questionId, optionId, assignmentId: a.assignmentId, attemptId: a.id,
           generation: a.generation, expectedRevision: a.answers[questionId]?.revision ?? 0 });
         if (this.state.attempt?.id !== a.id || this.state.attempt.generation !== a.generation) return;
+        if (saved.optionId!==optionId || saved.revision!==(a.answers[questionId]?.revision ?? 0)+1)
+          throw new StudentFailure('protocol','RESPONSE_INVARIANT_FAILED');
+        this.writeDraft(a,null);
         this.patch({ attempt: { ...a, answers: { ...a.answers, [questionId]: saved } }, draft: null });
       } catch (error) {
         this.patch({ needsRead: true }); this.fail(error);
-        if (this.state.attempt) this.patch({ notice: this.state.notice + ' Tanlov hali tasdiqlanmagan; avval saqlangan javoblarni tekshiring.' });
+        if (this.state.attempt) this.patch({ notice: this.state.notice + ' Tanlov hali tasdiqlanmagan; avval saqlangan javoblarni tekshiring.' + (persisted?'':' Sahifani yopmang.') });
       }
     });
   }
-  keepSaved() { if (!this.state.busy && !this.state.needsRead) this.patch({ draft: null, notice: '' }); }
+  keepSaved() {
+    if (this.state.busy || this.state.needsRead) return;
+    if (this.state.attempt) this.writeDraft(this.state.attempt,null);
+    this.patch({ draft: null, notice: '' });
+  }
   async submit() {
     const a = this.state.attempt;
     if (this.state.busy || a?.status !== 'in_progress' || this.state.draft || this.state.needsRead || this.remainingSeconds() <= 0) return;
+    const pending=this.readDraft(a);
+    if (pending) {
+      this.patch({ draft:pending,needsRead:true,notice:'Boshqa oynadagi javob hali tasdiqlanmadi. Avval javoblarni tekshiring.' });
+      return;
+    }
     await this.run(async () => {
       this.submitKey = this.journal.key(this.scope('submit'));
       await this.port.submit(a.id, a.generation, this.submitKey);

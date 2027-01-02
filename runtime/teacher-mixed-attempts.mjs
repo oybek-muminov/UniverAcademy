@@ -8,8 +8,8 @@ import {assessmentLayout} from '../packages/test-content/assessment-layout.mjs';
 import {checkWrittenPart} from '../packages/test-content/written-question.mjs';
 import {query,readMatchingPublicationForAttempt,uuid} from './teacher-staging-content.mjs';
 import {markOf} from './teacher-attempt-review.mjs';
-import {CommittedAttemptError,stagingOrdinaryScore} from './teacher-staging-attempts.mjs';
-import {isEarlyClosed,lockEarlyCloseSubmit,closeCompletedAssignment} from './assignment-early-close.mjs';
+import {attemptCommandTime,CommittedAttemptError,stagingOrdinaryScore} from './teacher-staging-attempts.mjs';
+import {isEarlyClosed,lockEarlyCloseSubmit,finishSubmittedAssignment} from './assignment-early-close.mjs';
 
 const format='mixed-v1', pointerTag='mixed-publication-pointer-v1';
 const shapes={startAttempt:['assignmentId'],resumeAttempt:['attemptId'],submitAttempt:['attemptId'],
@@ -152,6 +152,7 @@ export async function runMixedStagingAttempt(tx,actor,action,input,key,capabilit
   }
   const now=Number((await query(tx,'SELECT floor(extract(epoch FROM clock_timestamp())*1000)::text AS now'))[0]?.now);
   if(!safe(now)||now<tx.now||b&&now<b.startedAt)fail('SERVICE_UNAVAILABLE',503);
+  const active=b?.status==='in_progress';
   if(start&&!b){
     if(await isEarlyClosed(tx,a.id))fail('ADMISSION_CLOSED',409);
     if(now<w.opensAt||now>=w.closesAt)fail('ADMISSION_CLOSED',409);
@@ -161,7 +162,7 @@ export async function runMixedStagingAttempt(tx,actor,action,input,key,capabilit
     await insert(tx,b,pin);
   }else{
     if(start&&!prior&&b.status!=='in_progress')fail('NORMAL_ATTEMPT_USED',409);
-    b=await finalize(tx,b,pin,snapshot,validators,now,!start&&!read&&!save);
+    b=await finalize(tx,b,pin,snapshot,validators,attemptCommandTime(tx,b,action,now),!start&&!read&&!save);
   }
   let payload;
   if(save){
@@ -193,8 +194,8 @@ export async function runMixedStagingAttempt(tx,actor,action,input,key,capabilit
   }
   if(!read&&!prior)one(await query(tx,`INSERT INTO ua_private.command_receipts(person_id,key,payload,attempt_id)
     VALUES($1,$2,$3,$4) RETURNING key`,[person,receiptKey,JSON.stringify({signature,...(save?{answer:payload}:{})}),b.id]),'key',receiptKey);
-  if(closeGroup===a.group_id&&action==='submitAttempt'&&b.status==='submitted')
-    await closeCompletedAssignment(tx,closeGroup,a.id);
+  if(closeGroup===a.group_id&&action==='submitAttempt'&&b.status==='submitted'&&(!tx.queueEarlyClose||active))
+    await finishSubmittedAssignment(tx,closeGroup,a.id,b.id);
   return payload;
 }
 

@@ -52,6 +52,19 @@ test('open group candidate uses restricted cabinet role and defaults private', {
   const login = await createServiceLogin(cluster, 'qa_open_groups', [
     { role: 'ua_api_login', inherit: true, set: false }, { role: 'ua_cabinet_stage', inherit: false, set: true }]);
   pool = new pg.Pool({ connectionString: login, max: 4 });
+  let statements;
+  pool.on('connect',client=>{
+    const query=client.query.bind(client);
+    client.query=(sql,...args)=>{
+      statements?.push(typeof sql==='string'?sql:sql.text);
+      return query(sql,...args);
+    };
+  });
+  async function measure(request){
+    statements=[];
+    try{return {data:await good(request()),sql:statements};}
+    finally{statements=undefined;}
+  }
   const clerk = await testClerk();
   const createApi = (openGroupsEnabled=false) => createCabinetApi({ enabled: true, pool, teacherOrigin: party, ownerOrigin: ownerParty, studentOrigin, apiOrigin,
     verifier: clerk.verifier, liveness: clerk.liveness, allowLegacyTelegram: false,openGroupsEnabled,earlyCloseEnabled:true }, async () => { throw new Error('no media'); });
@@ -142,6 +155,25 @@ test('open group candidate uses restricted cabinet role and defaults private', {
     assert.equal((await good(student.call('open-groups'))).groups.find(g=>g.id===group.id).description,max);
     assert.deepEqual(await good(ta.command('setGroupJoinOpen',{groupId:group.id,open:true,description:' '})),{id:group.id,open:true,description:''});
   });
+  await t.test('adding a group costs no extra dashboard queries and keeps teacher lists scoped',async()=>{
+    const admin=await provisionStaff(db,'Admin','admin');
+    const staff=routes(api,'admin',await clerk.sign(admin.subject));
+    const sample=async()=>{
+      const teacher=await measure(()=>ta.dashboard());
+      const roster=await measure(()=>staff.dashboard());
+      for(const {data} of [teacher,roster]){
+        assert.deepEqual(data.groups.find(g=>g.id===group.id).teachers.map(t=>t.subjectId),['math','physics']);
+        assert.deepEqual(data.groups.find(g=>g.id===group2.id).teachers.map(t=>t.subjectId),['physics']);
+      }
+      assert.equal(teacher.sql.filter(s=>s.includes("to_regclass('ua_cabinet.assignment_early_closures')")).length,1);
+      assert.equal(roster.sql.some(s=>s.includes('self_join_open')),false);
+      return [teacher.sql.length,roster.sql.length];
+    };
+    const before=await sample();
+    await good(ta.command('createGroup',{name:'Private group'}));
+    assert.deepEqual(await sample(),before);
+    assert.deepEqual((await good(tb.dashboard())).groups.map(g=>g.id),[group.id]);
+  });
   await t.test('a join affects only the authenticated pupil, and can be retried after closing',async()=>{
     const joined=await good(student.command('joinOpenGroup',{groupId:group.id}));
     assert.equal(joined.id,group.id);assert.equal(joined.status,'active');
@@ -178,6 +210,10 @@ test('open group candidate uses restricted cabinet role and defaults private', {
     const overviewBefore=(await good(ega.dashboard())).overview;
     assert.equal(staffBefore.closedEarlyAt,undefined);assert.equal(ownerBefore.closedEarlyAt,undefined);
     const attempt=await good(oldRoute.command('startAttempt',{assignmentId:assignment.id}));
+    const q=attempt.questions[0];
+    const answer=await measure(()=>oldRoute.command('saveAnswer',{attemptId:attempt.id,questionId:q.id,
+      optionId:q.options[0].id,expectedRevision:0}));
+    assert.equal(answer.sql.some(s=>s.includes('assignment_early_closures')),false);
     await good(oldRoute.command('submitAttempt',{attemptId:attempt.id}));
     const marker=await db.query('SELECT closed_at_ms FROM ua_cabinet.assignment_early_closures WHERE assignment_id=$1',[assignment.id]);
     assert.equal(marker.rowCount,1);

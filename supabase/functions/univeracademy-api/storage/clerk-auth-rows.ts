@@ -145,22 +145,31 @@ const authSelect={
 } as const;
 type AuthSelect=keyof typeof authSelect;
 const familyColumn:Partial<Record<AuthSelect,string>>={ua_clerk_families:"id",ua_clerk_bindings:"f.id",ua_clerk_access:"f.id",ua_clerk_refresh:"f.id"};
-function authSelectSql(name:AuthSelect,scopeFamily:boolean):string{
-  return authSelect[name]+(scopeFamily&&familyColumn[name]?" AND "+familyColumn[name]+"=$2":"");
+function authSelectSql(name:AuthSelect,scopeFamily:boolean,family:"$2"|"matched.family_id"="$2"):string{
+  return authSelect[name]+(scopeFamily&&familyColumn[name]?" AND "+familyColumn[name]+"="+family:"");
 }
 // Read the exact same person- and family-scoped rows in one PostgreSQL snapshot.
 // The caller already holds the canonical person lock. No data survives the request.
 const sessionSelect=(Object.keys(authSelect) as AuthSelect[]).filter(name=>name!=="ua_clerk_replays");
-const sessionSnapshotSql="SELECT "+sessionSelect.map(name=>
-  `(SELECT COALESCE(json_agg(r),'[]'::json) FROM (${authSelectSql(name,true)}) r) AS ${name}`).join(", ");
+const sessionColumns=(family:"$2"|"matched.family_id")=>sessionSelect.map(name=>
+  `(SELECT COALESCE(json_agg(r),'[]'::json) FROM (${authSelectSql(name,true,family)}) r) AS ${name}`).join(", ");
+const sessionSnapshotSql="SELECT "+sessionColumns("$2");
+const accessSnapshotSql=`SELECT matched.family_id::text AS family_id,${sessionColumns("matched.family_id")},
+  floor(extract(epoch FROM clock_timestamp())*1000)::text AS checked_at
+  FROM ua_private.student_access matched
+  JOIN ua_private.student_families owner_family ON owner_family.id=matched.family_id
+  WHERE matched.digest=$2 AND owner_family.person_id=$1`;
 
 // Shared person-scoped auth rows. No transaction, HTTP or provider defaults.
 export class ClerkAuthRows{
   async load(s:Scope,session?:{familyId:string;revocationOnly:boolean;singleStatement?:boolean}):Promise<ClerkAuthSnapshot>{
+    const snapshot=s.existing&&session?.singleStatement?(await query(s.client,"ua_clerk_session_snapshot",sessionSnapshotSql,[s.personId,session.familyId])).rows[0]:undefined;
+    if(s.existing&&session?.singleStatement&&!snapshot)fail("RESPONSE_INVARIANT_FAILED",500);
+    return this.readRows(s,session,snapshot);
+  }
+  private async readRows(s:Scope,session?:{familyId:string;revocationOnly:boolean},snapshot?:Record<string,unknown>):Promise<ClerkAuthSnapshot>{
     const result:ClerkAuthSnapshot={person:null,membership:null,identities:{},families:{},access:{},refresh:{},familyBindings:{},studentSessions:{},consumedTokens:{}};
     if(!s.existing)return result;
-    const snapshot=session?.singleStatement?(await query(s.client,"ua_clerk_session_snapshot",sessionSnapshotSql,[s.personId,session.familyId])).rows[0]:undefined;
-    if(session?.singleStatement&&!snapshot)fail("RESPONSE_INVARIANT_FAILED",500);
     const read=async(name:AuthSelect)=>{
       if(snapshot){
         const rows=snapshot[name];
@@ -200,8 +209,19 @@ export class ClerkAuthRows{
     if(s.identity&&result.studentSessions[clerkSessionKey(s.identity)]?.retiredAt!==null&&result.studentSessions[clerkSessionKey(s.identity)]!==undefined)fail("CLERK_SESSION_SUPERSEDED",401);
     return result;
   }
-  async loadSession(s:Scope,proof:{kind:"access"|"refresh";digest:string},revocationOnly:boolean,options?:{singleStatement:true}):Promise<{familyId:string;state:ClerkAuthSnapshot}>{
+  async loadSession(s:Scope,proof:{kind:"access"|"refresh";digest:string},revocationOnly:boolean,options?:{singleStatement:true}):Promise<{familyId:string;state:ClerkAuthSnapshot;checkedAt?:string}>{
     if(revocationOnly&&proof.kind!=="refresh")fail("SERVICE_UNAVAILABLE",503);
+    if(options?.singleStatement&&proof.kind==="access"){
+      // Resolve only this locked person's family, with all checks in one snapshot.
+      const {rows}=await query(s.client,"ua_clerk_access_snapshot",accessSnapshotSql,[s.personId,proof.digest]);
+      if(!rows.length)fail("SESSION_REVOKED",401);
+      const familyId=rows[0].family_id;
+      if(rows.length!==1||!uuid(familyId))fail("RESPONSE_INVARIANT_FAILED",500);
+      const state=await this.readRows(s,{familyId,revocationOnly},rows[0]);
+      if(!state.families[familyId]||state.access[proof.digest]?.familyId!==familyId)fail("RESPONSE_INVARIANT_FAILED",500);
+      if(typeof rows[0].checked_at!=="string")fail("RESPONSE_INVARIANT_FAILED",500);
+      return {familyId,state,checkedAt:rows[0].checked_at};
+    }
     const table=proof.kind==="access"?"student_access":"student_refresh";
     const r=await query(s.client,"ua_clerk_session_family",`SELECT p.family_id::text FROM ua_private.${table} p JOIN ua_private.student_families f ON f.id=p.family_id WHERE p.digest=$1 AND f.person_id=$2`,[proof.digest,s.personId]);
     if(!r.rows.length)fail(proof.kind==="access"?"SESSION_REVOKED":"REFRESH_INVALID",401);

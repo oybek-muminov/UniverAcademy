@@ -28,15 +28,16 @@ async function boundedBody(response,maxBytes,signal){
 }
 
 /** Exact SDK candidate. Only injected transports; no actual provider access by default. */
-export async function createClerkSdkBindings({secretKey,transport,now,timeoutMs,maxResponseBytes}={}){
+export async function createClerkSdkBindings({secretKey,transport,now,timeoutMs,readyTimeoutMs=timeoutMs,maxResponseBytes}={}){
   const require=createRequire(import.meta.url),entry=require.resolve("@clerk/backend");
   if(JSON.parse(readFileSync(join(dirname(entry),"../package.json"))).version!==CLERK_BACKEND_VERSION||
     typeof secretKey!=="string"||!secretKey||typeof transport!=="function"||typeof now!=="function"||
+    !stamp(readyTimeoutMs)||readyTimeoutMs===0||readyTimeoutMs>2_147_483_647||
     !stamp(timeoutMs)||timeoutMs===0||timeoutMs>2_147_483_647||!stamp(maxResponseBytes)||!maxResponseBytes||maxResponseBytes>1_048_576)throw unavailable();
   const worker=new Worker(new URL("./clerk-sdk-worker.mjs",import.meta.url),{workerData:{secretKey}});
-  const pending=new Map(),inflight=new Set();let sequence=0,closed=false,readyResolve,readyReject;
+  const pending=new Map(),inflight=new Map();let sequence=0,closed=false,readyResolve,readyReject;
   const ready=new Promise((resolve,reject)=>{readyResolve=resolve;readyReject=reject;});
-  const stopPending=()=>{readyReject(unavailable());for(const p of pending.values())p.finish(unavailable());pending.clear();for(const controller of inflight)controller.abort();};
+  const stopPending=()=>{readyReject(unavailable());for(const p of pending.values())p.finish(unavailable());pending.clear();for(const controller of inflight.keys())controller.abort();};
   worker.on("error",stopPending);worker.on("exit",()=>{closed=true;stopPending();});
   worker.on("message",async message=>{
     if(message.type==="ready"){readyResolve();return;}
@@ -47,7 +48,7 @@ export async function createClerkSdkBindings({secretKey,transport,now,timeoutMs,
     if(message.type!=="fetch")return;
     const p=pending.get(message.callId);
     if(closed||!p){if(!closed)worker.postMessage({type:"response",id:message.id,error:true});return;}
-    const controller=new AbortController();inflight.add(controller);p.controllers.add(controller);
+    const controller=new AbortController();p.controllers.add(controller);
     const timer=setTimeout(()=>controller.abort(),timeoutMs);let abort;
     try{
       const url=new URL(message.url),headers=new Headers(message.headers);
@@ -57,7 +58,10 @@ export async function createClerkSdkBindings({secretKey,transport,now,timeoutMs,
       const aborted=new Promise((_,reject)=>{abort=()=>reject(unavailable());controller.signal.addEventListener("abort",abort,{once:true});});
       const response=await Promise.race([Promise.resolve().then(()=>{
         if(controller.signal.aborted)throw unavailable();
-        return transport(new Request(url,{method:"GET",headers,redirect:"error",credentials:"omit",cache:"no-store",signal:controller.signal}));
+        // Keep the Request alive until cleanup so its dependent signal receives a timeout even after GC.
+        const request=new Request(url,{method:"GET",headers,redirect:"error",credentials:"omit",cache:"no-store",signal:controller.signal});
+        inflight.set(controller,request);
+        return transport(request);
       }).then(response=>{
         if(controller.signal.aborted){void response.body?.cancel().catch(()=>{});throw unavailable();}return response;
       }),aborted]);
@@ -71,7 +75,8 @@ export async function createClerkSdkBindings({secretKey,transport,now,timeoutMs,
     }catch{if(!closed)worker.postMessage({type:"response",id:message.id,error:true});}
     finally{clearTimeout(timer);if(abort)controller.signal.removeEventListener("abort",abort);inflight.delete(controller);p.controllers.delete(controller);}
   });
-  const readyTimer=setTimeout(()=>readyReject(unavailable()),timeoutMs);
+  // Worker initialization is independent of the deadline for each SDK read.
+  const readyTimer=setTimeout(()=>readyReject(unavailable()),readyTimeoutMs);
   try{await ready;}catch(error){await worker.terminate();throw error;}finally{clearTimeout(readyTimer);}
   const call=(method,target,{signal}={})=>new Promise((resolve,reject)=>{
     if(closed||(method==="getSession"?!sid(target):!user(target))||signal?.aborted){reject(unavailable());return;}

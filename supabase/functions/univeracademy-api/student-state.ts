@@ -118,7 +118,16 @@ export function bearer(request: Request, required = true): string | null {
   return match[1];
 }
 export async function authenticate(state: StudentState, token: string, now: number) {
-  const proof = state.access[await proofHash(token)];
+  return checkAccess(state, await proofHash(token), now);
+}
+// One token, one request. Recheck the ledger and time at each authorization
+// boundary without submitting the same digest operation to the runtime again.
+export async function prepareStudentProof(token: string) {
+  const digest = await proofHash(token);
+  return { digest, check: (state: StudentState, now: number) => checkAccess(state, digest, now) };
+}
+function checkAccess(state: StudentState, digest: string, now: number) {
+  const proof = state.access[digest];
   if (!proof) fail("SESSION_REVOKED", 401); // Staff JWTs are not student ledger proofs.
   const family = state.families[proof.familyId];
   if (!family || family.revokedAt !== null) fail("SESSION_REVOKED", 401);

@@ -4,7 +4,7 @@ import {AttemptRows,decodeRatio} from '../supabase/functions/univeracademy-api/s
 import {candidateHalfUp2,studentPointsHalfUp1} from '../supabase/functions/univeracademy-api/student-wire.ts';
 import {expireForMembershipGuard} from '../supabase/functions/univeracademy-api/attempts.ts';
 import {query,groupView,archivedFilter} from './teacher-staging-content.mjs';
-import {installed,teachersOf} from './group-teachers.mjs';
+import {installed,teachersByGroup} from './group-teachers.mjs';
 import {earlyCloseInstalled} from './assignment-early-close.mjs';
 
 const profileNameSql="concat_ws(' ',nullif(p.profile->>'first_name',''),nullif(p.profile->>'last_name',''))";
@@ -101,37 +101,46 @@ export async function dashboard(tx,actor,matchingDashboard=false,assignmentReady
       : await query(tx,`SELECT r.id,r.name,r.subject_id,COALESCE(g.status,'pending') status,${profileNameSql} AS teacher_name FROM ua_cabinet.group_requests r
           LEFT JOIN ua_private.groups g ON g.id=r.active_group_id JOIN ua_private.people p ON p.id=r.teacher_id
           WHERE $1::boolean OR r.subject_id=ANY($2::text[]) ORDER BY r.created_at,r.id`,[actor.scope.all_groups,actor.scope.subject_ids]);
+    const byGroup=multi?await teachersByGroup(tx,gs.map(g=>g.id)):null;
     const groups=[];
     for(const g of gs){
       if(multi){
-        const teachers=await teachersOf(tx,g.id);
+        const teachers=byGroup.get(g.id)??[];
         groups.push({...groupView({...g,teachersForView:teachers,actorSubjectId:null,actorIsSupervisor:false}),teacherName:teachers[0]?.name??null});
       }else groups.push({...groupView(g),teacherName:g.teacher_name});
     }
     return {...base,groups};
   }
-  const teacher=actor.role==='teacher',person=actor.personId,multi=await installed(tx);
+  const teacher=actor.role==='teacher',person=actor.personId,multi=teacher&&await installed(tx);
   // A teacher's own request to delete the account lives in the audit trail; nothing is deleted automatically.
   // The teacher types their own ID to confirm the request.
   if(teacher){base.deletionRequested=actor.deletionRequested===true;base.univeracademy_id=actor.cabinetId??null;}
+  // Probe the optional relation in the existing group read, not a separate
+  // round trip. A relation may be installed between requests; never cache
+  // absence across transactions or bypass existing closure markers.
+  const closureProbe=tx.earlyCloseAvailable===undefined
+    ?",(SELECT to_regclass('ua_cabinet.assignment_early_closures') IS NOT NULL) AS closure_installed":"";
   const everyGroup=teacher?(multi
-    ? await query(tx,`SELECT r.id,r.name,gt.subject_id,g.status FROM ua_cabinet.group_requests r
+    ? await query(tx,`SELECT r.id,r.name,gt.subject_id,g.status${closureProbe} FROM ua_cabinet.group_requests r
         JOIN ua_private.groups g ON g.id=r.active_group_id
         JOIN ua_cabinet.group_teachers gt ON gt.group_id=r.id AND gt.teacher_id=$1
         JOIN ua_private.staff_group_scope s ON s.person_id=gt.teacher_id AND s.group_id=gt.group_id AND s.revoked_at_ms IS NULL
         JOIN ua_private.teacher_subject_approvals ta ON ta.person_id=gt.teacher_id AND ta.subject_id=gt.subject_id AND ta.approved AND ta.revoked_at_ms IS NULL
         ORDER BY r.created_at,r.id`,[person])
-    : await query(tx,`SELECT r.id,r.name,r.subject_id,g.status FROM ua_cabinet.group_requests r
+    : await query(tx,`SELECT r.id,r.name,r.subject_id,g.status${closureProbe} FROM ua_cabinet.group_requests r
         JOIN ua_private.groups g ON g.id=r.active_group_id
         JOIN ua_private.staff_group_scope s ON s.group_id=g.id AND s.person_id=r.teacher_id AND s.revoked_at_ms IS NULL
         WHERE r.teacher_id=$1 AND r.subject_id=ANY($2::text[]) ORDER BY r.created_at,r.id`,[person,actor.approvedSubjectIds]))
-    : await query(tx,`SELECT r.id,r.name,r.subject_id,g.status FROM ua_private.memberships m JOIN ua_private.groups g ON g.id=m.affinity_group_id
+    : await query(tx,`SELECT r.id,r.name,r.subject_id,g.status${closureProbe} FROM ua_private.memberships m JOIN ua_private.groups g ON g.id=m.affinity_group_id
     JOIN ua_cabinet.group_requests r ON r.active_group_id=g.id WHERE m.person_id=$1 AND m.active`,[person]);
   // A teacher sees every subject teacher of each group, and their own subject and badge.
-  if(teacher&&multi)for(const g of everyGroup){
-    g.teachersForView=await teachersOf(tx,g.id);
-    g.actorSubjectId=g.subject_id;
-    g.actorIsSupervisor=g.teachersForView.some(t=>t.teacherId===person&&t.supervisor===true);
+  if(teacher&&multi){
+    const byGroup=await teachersByGroup(tx,everyGroup.map(g=>g.id));
+    for(const g of everyGroup){
+      g.teachersForView=byGroup.get(g.id)??[];
+      g.actorSubjectId=g.subject_id;
+      g.actorIsSupervisor=g.teachersForView.some(t=>t.teacherId===person&&t.supervisor===true);
+    }
   }
   // Archived groups leave the teacher's working lists; only their finished results stay readable.
   const groups=teacher?everyGroup.filter(g=>g.status==='active'):everyGroup;
@@ -160,7 +169,7 @@ export async function dashboard(tx,actor,matchingDashboard=false,assignmentReady
   if(teacher&&!everyGroup.length)return {...base,subjects,groups:[],archivedGroups:[],tests,assignments:[],results:[]};
   const ids=everyGroup.map(g=>g.id);
   await expireVisible(tx,person,ids,teacher);
-  const closureInstalled=ids.length>0&&await earlyCloseInstalled(tx);
+  const closureInstalled=tx.earlyCloseAvailable??(everyGroup[0]?.closure_installed===true);
   const closureColumn=closureInstalled?',c.closed_at_ms::text AS "closedEarlyAt"':'';
   const closureJoin=closureInstalled?'LEFT JOIN ua_cabinet.assignment_early_closures c ON c.assignment_id=a.id':'';
   const assignments=ids.length?await query(tx,`SELECT a.id,a.group_id "groupId",a.version_id "testId",d.title,d.subject_id AS "subjectId",
