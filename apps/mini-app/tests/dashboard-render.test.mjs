@@ -1,12 +1,13 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
+import { fileURLToPath } from 'node:url';
 import { createServer } from 'vite';
 import { createElement } from 'react';
 import { renderToStaticMarkup } from 'react-dom/server';
 import { StudentFlow } from '../src/flow.ts';
 const student = {person:'p1',firstName:'Namuna',lastName:'O‘quvchi',displayId:'0000000001',registrationComplete:true};
 test('cabinet header and dashboard render accessible controls without placeholders',async()=>{
- const server=await createServer({root:new URL('..',import.meta.url).pathname,server:{middlewareMode:true}});
+ const server=await createServer({root:fileURLToPath(new URL('..',import.meta.url)),server:{middlewareMode:true}});
  try {
   const {StudentApp}=await server.ssrLoadModule('/src/student-app.tsx');
   const {AccountDashboard}=await server.ssrLoadModule('/src/account-dashboard.tsx');

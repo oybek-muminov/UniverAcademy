@@ -1,0 +1,62 @@
+diff --git a/supabase/functions/univeracademy-api/storage/clerk-domain.ts b/supabase/functions/univeracademy-api/storage/clerk-domain.ts
+--- a/supabase/functions/univeracademy-api/storage/clerk-domain.ts
++++ b/supabase/functions/univeracademy-api/storage/clerk-domain.ts
+@@ -36,2 +36,7 @@
+ }
++// The API Worker and PostgreSQL keep separate clocks a few milliseconds apart.
++// Comparing them directly rejected valid sessions (GET /me 401 right after sign-in
++// whenever the database clock ran ahead). Checks use the later of the two clocks,
++// which is never earlier than either, so expiry checks only get stricter.
++const laterClock=(worker:number,database:number)=>Number.isSafeInteger(worker)&&Number.isSafeInteger(database)?Math.max(worker,database):NaN;
+ async function fresh(tx:LockedTransaction){
+@@ -80,4 +85,4 @@
+         return ()=>{
+-          const now=o.verifier!.now();
+-          if(o.request.signal.aborted||!Number.isSafeInteger(now)||now<checked||now<tx.now||
++          const now=laterClock(o.verifier!.now(),tx.now);
++          if(o.request.signal.aborted||!Number.isSafeInteger(now)||now<checked||
+             (expiresAt!==undefined&&now>=expiresAt))fail("CLERK_SESSION_REVOKED",401);
+@@ -119,4 +124,5 @@
+     const checkTime=()=>{
+-      const now=o.verifier!.now();
+-      if(o.request.signal.aborted||!tx||!Number.isSafeInteger(now)||now<checkedAt||now<tx.now)fail("SERVICE_UNAVAILABLE",503);
++      if(o.request.signal.aborted||!tx)fail("SERVICE_UNAVAILABLE",503);
++      const now=laterClock(o.verifier!.now(),tx.now);
++      if(!Number.isSafeInteger(now)||now<checkedAt)fail("SERVICE_UNAVAILABLE",503);
+       if(lease!==undefined&&now>=lease)fail("CLERK_SESSION_REVOKED",401);
+@@ -205,4 +211,4 @@
+     const checkLease=()=>{
+-      const now=o.verifier!.now();
+-      if(o.request.signal.aborted||!tx||!Number.isSafeInteger(now)||now<checkedAt||now<tx.now||
++      const now=tx?laterClock(o.verifier!.now(),tx.now):NaN;
++      if(o.request.signal.aborted||!tx||!Number.isSafeInteger(now)||now<checkedAt||
+         (lease!==undefined&&now>=lease))fail("CLERK_SESSION_REVOKED",401);
+diff --git a/supabase/functions/univeracademy-api/clerk-http.ts b/supabase/functions/univeracademy-api/clerk-http.ts
+--- a/supabase/functions/univeracademy-api/clerk-http.ts
++++ b/supabase/functions/univeracademy-api/clerk-http.ts
+@@ -76,5 +76,6 @@
+   if(deps.signal?.aborted)fail("SERVICE_UNAVAILABLE",503);
+-  const lockedAt=tx.now(),now=deps.verifier.now();
+-  if(!Number.isSafeInteger(lockedAt)||lockedAt<0||!Number.isSafeInteger(now)||now<lockedAt||now<floor)
+-    fail("SERVICE_UNAVAILABLE",503);
++  const lockedAt=tx.now(),worker=deps.verifier.now();
++  if(!Number.isSafeInteger(lockedAt)||lockedAt<0||!Number.isSafeInteger(worker)||worker<0)fail("SERVICE_UNAVAILABLE",503);
++  const now=Math.max(worker,lockedAt);
++  if(now<floor)fail("SERVICE_UNAVAILABLE",503);
+   return now;
+diff --git a/supabase/functions/univeracademy-api/storage/telegram-clerk-entry-rows.ts b/supabase/functions/univeracademy-api/storage/telegram-clerk-entry-rows.ts
+--- a/supabase/functions/univeracademy-api/storage/telegram-clerk-entry-rows.ts
++++ b/supabase/functions/univeracademy-api/storage/telegram-clerk-entry-rows.ts
+@@ -35,3 +35,4 @@
+   let began=false,committing=false,discard=false,time=0;
++  let previousDatabase=0,previousWorker=0;
+   const fresh=async()=>{
+    if(o.signal?.aborted)unavailable();
+@@ -39,3 +40,6 @@
+    if(result.rows.length!==1)unavailable();const db=integer(result.rows[0].now_ms),now=o.deps.verifier.now();
+-   if(db<time||now<db)unavailable();time=now;requireFreshDeletionProof(verified,time);checkTelegramLaunch(launch,time,policy);
++   if(!Number.isSafeInteger(now)||db<previousDatabase||now<previousWorker)unavailable();
++   previousDatabase=db;previousWorker=now;time=Math.max(db,now);
++   requireFreshDeletionProof(verified,db);checkTelegramLaunch(launch,db,policy);
++   requireFreshDeletionProof(verified,now);checkTelegramLaunch(launch,now,policy);
+   };

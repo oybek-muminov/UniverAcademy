@@ -1,3 +1,4 @@
+import {isStrictlyWithin} from './path-containment.mjs';
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { createHash } from 'node:crypto';
@@ -145,27 +146,45 @@ assert.equal(lab208Raw.length, 42473);
 assert.equal(sha(lab208Raw), '5372551a2ca45bb2505a4f198445e9867273411b74ce998c4611851c1cb2005e');
 // Opaque historical byte fixture: its JSON target rows are never traversed.
 const manifestErrors = new Map([['MATCHING_AF_OVERLAY_MISMATCH',matchingAfOverlay],['SESSION_RECOVERY_OVERLAY_MISMATCH',sessionRecoveryOverlay],['ENTRY_ERRORS_OVERLAY_MISMATCH',entryErrorsOverlay],['QUICK_REGISTER_OVERLAY_MISMATCH',quickRegisterOverlay],['OWNER_ASSIGN_OVERLAY_MISMATCH',ownerAssignOverlay],['LOCAL_WORK_MERGE_OVERLAY_MISMATCH',localWorkMergeOverlay],['SILENT_RENEW_OVERLAY_MISMATCH',silentRenewOverlay],['STUDENT_ENV_ALLOWLIST_OVERLAY_MISMATCH',studentEnvAllowlistOverlay],['STUDENT_MIXED_SKIP_OVERLAY_MISMATCH',studentMixedSkipOverlay],['STUDENT_PILOT_CLOCK_OVERLAY_MISMATCH',studentPilotClockOverlay],['TEACHER_GLASS_DESIGN_OVERLAY_MISMATCH',teacherGlassDesignOverlay],['STUDENT_TEST_WINDOW_OVERLAY_MISMATCH',studentTestWindowOverlay],['STUDENT_CABINET_B_OVERLAY_MISMATCH',studentCabinetBOverlay],['AUDIT_ANSWERS_OVERLAY_MISMATCH',auditAnswersOverlay],['OWNER_CABINET_V2_OVERLAY_MISMATCH',ownerCabinetV2Overlay],['OWNER_QUESTIONS_OVERLAY_MISMATCH',ownerQuestionsOverlay],['OWNER_ACTIONS_OVERLAY_MISMATCH',ownerActionsOverlay],['OWNER_SUBJECTS_OVERLAY_MISMATCH',ownerSubjectsOverlay],['OWNER_CONFIRM_OVERLAY_MISMATCH',ownerConfirmOverlay],['OWNER_STAFF_OVERLAY_MISMATCH',ownerStaffOverlay],['OWNER_SUBJECT_TESTS_OVERLAY_MISMATCH',ownerSubjectTestsOverlay],['OWNER_PROFILE_INFO_OVERLAY_MISMATCH',ownerProfileInfoOverlay],['OWNER_GROUP_SUPERVISOR_OVERLAY_MISMATCH',ownerGroupSupervisorOverlay],['EGA_ACCEPTANCE_OVERLAY_MISMATCH',egaAcceptanceOverlay],['EGA_CABINET_OVERLAY_MISMATCH',egaCabinetOverlay],['TEACHER_BROWSER_LINK_OVERLAY_MISMATCH',browserLinkOverlay],['TEACHER_TELEGRAM_SIGN_IN_OVERLAY_MISMATCH',telegramSignInOverlay],['TEACHER_SINGLE_ROLE_OVERLAY_MISMATCH',singleRoleOverlay],['TEACHER_CABINET_FIXES_OVERLAY_MISMATCH',cabinetFixesOverlay],['TEACHER_CHANNEL_GATE_OVERLAY_MISMATCH',channelGateOverlay],['TEACHER_ARCHIVE_HIDDEN_OVERLAY_MISMATCH',archiveHiddenOverlay],['TEACHER_DELETE_ARCHIVE_OVERLAY_MISMATCH',deleteArchiveOverlay],['TEACHER_CABINET_PROFILE_OVERLAY_MISMATCH',cabinetProfileOverlay],['TEACHER_CABINET_MEMBERS_OVERLAY_MISMATCH',cabinetMembersOverlay],['TEACHER_CABINET_COMFORT_OVERLAY_MISMATCH',cabinetComfortOverlay],['TEACHER_CABINET_MENU_OVERLAY_MISMATCH',cabinetMenuOverlay],['STAFF_DIRECT_LINKS_OVERLAY_MISMATCH',staffLinksOverlay],['STAFF_BROWSER_AUTO_OPEN_OVERLAY_MISMATCH',staffAutoOpenOverlay],['STAFF_BROWSER_ENTRY_OVERLAY_MISMATCH',staffBrowserOverlay],['PLATFORM_PERFORMANCE_OVERLAY_MISMATCH',performanceReleaseOverlay],['TEACHER_TEST_SCHEDULE_OVERLAY_MISMATCH',teacherScheduleOverlay],['TEACHER_DRAFT_EDIT_OVERLAY_MISMATCH',teacherDraftOverlay],['TEACHER_GROUP_CREATION_OVERLAY_MISMATCH',teacherGroupCreationOverlay],['TEACHER_ENTRY_OVERLAY_MISMATCH', teacherEntryOverlay],['WORKER_CABINET_OVERLAY_MISMATCH', workerCabinetOverlay],['LIVE_OVERLAY_MISMATCH', liveOverlay],['PROFILE_RELEASE_OVERLAY_MISMATCH', profileReleaseOverlay],['REGISTRATION_OVERLAY_MISMATCH', registrationOverlay],['STAGING_OVERLAY_MISMATCH', stagingOverlay],['RUNTIME_MANIFEST_MISMATCH', current], ['HISTORICAL_ATTEMPTS_FIXTURE_MISMATCH', historicalAttempts], ['CURRENT_RUNTIME_OVERLAY_MISMATCH', currentRuntime], ['ACCOUNT_DELETION_OVERLAY_MISMATCH',deletionOverlay], ['BRAND_OVERLAY_MISMATCH',brandOverlay]]);
+// Follow newly pinned transitions too. The verifier still validates each independent digest.
+const transitions = [...readFileSync(join(source,guard),'utf8').matchAll(/^applySourceTransition\('([a-z0-9-]+\.json)'/gm)]
+  .flatMap(([,name])=>{
+    const path='apps/mini-app/tests/fixtures/'+name;
+    const {files}=JSON.parse(readFileSync(join(source,path),'utf8'));
+    return [path,...files.map(row=>{
+      assert(isStrictlyWithin(source,join(source,row.path)), 'INVALID_FIXTURE_INPUT');
+      return row.path;
+    })];
+  });
+// Keep one isolated copy for the serial checks. Each verifier still runs in a fresh process.
+function prepareFixture() {
+  const root = mkdtempSync(join(tmpdir(), 'ua-current-guard-'));
+  const inputs = [...new Set([guard, ...transitions, 'apps/mini-app/tests/fixtures/teacher-unified-assessment-overlay.json', ...unifiedAssessmentInputs, 'apps/mini-app/tests/fixtures/teacher-matching-preview-overlay.json', 'apps/mini-app/tests/fixtures/matching-af-authoring-overlay.json', matchingAfLegacyReplayOverlay, matchingAfOverlay, ...matchingAfFiles.map(file => file.path), 'apps/mini-app/tests/fixtures/ustoz-formula-scroll-overlay.json', sessionRecoveryOverlay, ...sessionRecoveryFiles.map(file => file.path), entryErrorsOverlay, ...entryErrorsFiles.map(file => file.path), quickRegisterOverlay, ...quickRegisterFiles.map(file => file.path), ownerAssignOverlay, ...ownerAssignFiles.map(file => file.path), localWorkMergeOverlay, ...localWorkMergeFiles.map(file => file.path), silentRenewOverlay, ...silentRenewFiles.map(file => file.path), studentEnvAllowlistOverlay, ...studentEnvAllowlistFiles.map(file => file.path), studentMixedSkipOverlay, ...studentMixedSkipFiles.map(file => file.path), studentPilotClockOverlay, ...studentPilotClockFiles.map(file => file.path), teacherGlassDesignOverlay, ...teacherGlassDesignFiles.map(file => file.path), studentTestWindowOverlay, ...studentTestWindowFiles.map(file => file.path), studentCabinetBOverlay, ...studentCabinetBFiles.map(file => file.path), auditAnswersOverlay, ...auditAnswersFiles.map(file => file.path), ownerCabinetV2Overlay, ...ownerCabinetV2Files.filter(file => file.removed !== true).map(file => file.path), ownerQuestionsOverlay, ...ownerQuestionsFiles.filter(file => file.removed !== true).map(file => file.path), ownerActionsOverlay, ...ownerActionsFiles.filter(file => file.removed !== true).map(file => file.path), ownerSubjectsOverlay, ...ownerSubjectsFiles.filter(file => file.removed !== true).map(file => file.path), ownerConfirmOverlay, ...ownerConfirmFiles.filter(file => file.removed !== true).map(file => file.path), ownerStaffOverlay, ...ownerStaffFiles.filter(file => file.removed !== true).map(file => file.path), ownerSubjectTestsOverlay, ...ownerSubjectTestsFiles.filter(file => file.removed !== true).map(file => file.path), ownerProfileInfoOverlay, ...ownerProfileInfoFiles.map(file => file.path), ownerGroupSupervisorOverlay, ...ownerGroupSupervisorFiles.map(file => file.path), egaAcceptanceOverlay, ...egaAcceptanceFiles.map(file => file.path), egaCabinetOverlay, ...egaCabinetFiles.filter(file => file.removed !== true).map(file => file.path), browserLinkOverlay, ...browserLinkFiles.map(file => file.path), telegramSignInOverlay, ...telegramSignInFiles.map(file => file.path), singleRoleOverlay, ...singleRoleFiles.map(file => file.path), cabinetFixesOverlay, ...cabinetFixesFiles.map(file => file.path), channelGateOverlay, ...channelGateFiles.map(file => file.path), archiveHiddenOverlay, ...archiveHiddenFiles.map(file => file.path), deleteArchiveOverlay, ...deleteArchiveFiles.map(file => file.path), cabinetProfileOverlay, ...cabinetProfileFiles.map(file => file.path), cabinetMembersOverlay, ...cabinetMembersFiles.map(file => file.path), cabinetComfortOverlay, ...cabinetComfortFiles.map(file => file.path), cabinetMenuOverlay, ...cabinetMenuFiles.map(file => file.path), staffLinksOverlay, ...staffLinksFiles.map(file => file.path), staffAutoOpenOverlay, ...staffAutoOpenFiles.map(file => file.path), staffBrowserOverlay, ...staffBrowserFiles.map(file => file.path), performanceReleaseOverlay, ...performanceReleaseFiles.map(file => file.path), teacherScheduleOverlay, ...teacherScheduleFiles.map(file => file.path), teacherDraftOverlay, ...teacherDraftFiles.map(file => file.path), teacherGroupCreationOverlay, ...teacherGroupCreationFiles.map(file => file.path), teacherEntryOverlay, ...teacherEntryFiles.map(file => file.path), workerCabinetOverlay, ...workerCabinetFiles.map(file => file.path), liveOverlay, ...liveFiles.map(file => file.path), profileReleaseOverlay, ...profileReleaseFiles.map(file => file.path), registrationOverlay, ...registrationFiles.map(file => file.path), stagingOverlay, ...stagingManifest.files.map(file => file.path), brandOverlay, ...brandManifest.files.map(file => file.path), 'runtime/contract-paths.mjs', 'apps/mini-app/tests/path-containment.mjs', deletionOverlay, ...deletionManifest.files.map(f=>f.path), current, currentRuntime, previousContentBase, previousAssembly, previousClean, lab208, historicalAttempts, historicStudentState, historicListener, ...copies, ...manifest.files.map(file => file.path), ...currentRuntimeManifest.files.map(file => file.path)])].filter(name => existsSync(join(source, name))); // removed by a reviewed overlay: no longer an input
+  const before = new Map();
+  for (const name of inputs) {
+    const path = join(root, name); mkdirSync(dirname(path), { recursive: true });
+    const bytes = readFileSync(join(source, name));
+    writeFileSync(path, bytes); before.set(name, { bytes, hash: sha(bytes), executable: lstatSync(path).mode & 0o111 });
+  }
+  return {root,inputs,before};
+}
+let fixture=prepareFixture();
+test.after(()=>rmSync(fixture.root,{recursive:true,force:true}));
 let pristinePassed = false;
 
 function check(mutate, expected, { rebindDigest = false } = {}) {
   assert(!rebindDigest || expected, "TEST_DIGEST_REBIND_REQUIRES_NEGATIVE");
   if (expected) assert(pristinePassed, 'PRISTINE_GUARD_CONTROL_REQUIRED');
-  const root = mkdtempSync(join(tmpdir(), 'ua-current-guard-'));
+  const {root,inputs,before}=fixture;
+  let changed;
   try {
-    const inputs = [...new Set([guard, 'apps/mini-app/tests/fixtures/teacher-unified-assessment-overlay.json', ...unifiedAssessmentInputs, 'apps/mini-app/tests/fixtures/teacher-matching-preview-overlay.json', 'apps/mini-app/tests/fixtures/matching-af-authoring-overlay.json', matchingAfLegacyReplayOverlay, matchingAfOverlay, ...matchingAfFiles.map(file => file.path), 'apps/mini-app/tests/fixtures/ustoz-formula-scroll-overlay.json', sessionRecoveryOverlay, ...sessionRecoveryFiles.map(file => file.path), entryErrorsOverlay, ...entryErrorsFiles.map(file => file.path), quickRegisterOverlay, ...quickRegisterFiles.map(file => file.path), ownerAssignOverlay, ...ownerAssignFiles.map(file => file.path), localWorkMergeOverlay, ...localWorkMergeFiles.map(file => file.path), silentRenewOverlay, ...silentRenewFiles.map(file => file.path), studentEnvAllowlistOverlay, ...studentEnvAllowlistFiles.map(file => file.path), studentMixedSkipOverlay, ...studentMixedSkipFiles.map(file => file.path), studentPilotClockOverlay, ...studentPilotClockFiles.map(file => file.path), teacherGlassDesignOverlay, ...teacherGlassDesignFiles.map(file => file.path), studentTestWindowOverlay, ...studentTestWindowFiles.map(file => file.path), studentCabinetBOverlay, ...studentCabinetBFiles.map(file => file.path), auditAnswersOverlay, ...auditAnswersFiles.map(file => file.path), ownerCabinetV2Overlay, ...ownerCabinetV2Files.filter(file => file.removed !== true).map(file => file.path), ownerQuestionsOverlay, ...ownerQuestionsFiles.filter(file => file.removed !== true).map(file => file.path), ownerActionsOverlay, ...ownerActionsFiles.filter(file => file.removed !== true).map(file => file.path), ownerSubjectsOverlay, ...ownerSubjectsFiles.filter(file => file.removed !== true).map(file => file.path), ownerConfirmOverlay, ...ownerConfirmFiles.filter(file => file.removed !== true).map(file => file.path), ownerStaffOverlay, ...ownerStaffFiles.filter(file => file.removed !== true).map(file => file.path), ownerSubjectTestsOverlay, ...ownerSubjectTestsFiles.filter(file => file.removed !== true).map(file => file.path), ownerProfileInfoOverlay, ...ownerProfileInfoFiles.map(file => file.path), ownerGroupSupervisorOverlay, ...ownerGroupSupervisorFiles.map(file => file.path), egaAcceptanceOverlay, ...egaAcceptanceFiles.map(file => file.path), egaCabinetOverlay, ...egaCabinetFiles.filter(file => file.removed !== true).map(file => file.path), browserLinkOverlay, ...browserLinkFiles.map(file => file.path), telegramSignInOverlay, ...telegramSignInFiles.map(file => file.path), singleRoleOverlay, ...singleRoleFiles.map(file => file.path), cabinetFixesOverlay, ...cabinetFixesFiles.map(file => file.path), channelGateOverlay, ...channelGateFiles.map(file => file.path), archiveHiddenOverlay, ...archiveHiddenFiles.map(file => file.path), deleteArchiveOverlay, ...deleteArchiveFiles.map(file => file.path), cabinetProfileOverlay, ...cabinetProfileFiles.map(file => file.path), cabinetMembersOverlay, ...cabinetMembersFiles.map(file => file.path), cabinetComfortOverlay, ...cabinetComfortFiles.map(file => file.path), cabinetMenuOverlay, ...cabinetMenuFiles.map(file => file.path), staffLinksOverlay, ...staffLinksFiles.map(file => file.path), staffAutoOpenOverlay, ...staffAutoOpenFiles.map(file => file.path), staffBrowserOverlay, ...staffBrowserFiles.map(file => file.path), performanceReleaseOverlay, ...performanceReleaseFiles.map(file => file.path), teacherScheduleOverlay, ...teacherScheduleFiles.map(file => file.path), teacherDraftOverlay, ...teacherDraftFiles.map(file => file.path), teacherGroupCreationOverlay, ...teacherGroupCreationFiles.map(file => file.path), teacherEntryOverlay, ...teacherEntryFiles.map(file => file.path), workerCabinetOverlay, ...workerCabinetFiles.map(file => file.path), liveOverlay, ...liveFiles.map(file => file.path), profileReleaseOverlay, ...profileReleaseFiles.map(file => file.path), registrationOverlay, ...registrationFiles.map(file => file.path), stagingOverlay, ...stagingManifest.files.map(file => file.path), brandOverlay, ...brandManifest.files.map(file => file.path), 'runtime/contract-paths.mjs', 'apps/mini-app/tests/path-containment.mjs', deletionOverlay, ...deletionManifest.files.map(f=>f.path), current, currentRuntime, previousContentBase, previousAssembly, previousClean, lab208, historicalAttempts, historicStudentState, historicListener, ...copies, ...manifest.files.map(file => file.path), ...currentRuntimeManifest.files.map(file => file.path)])].filter(name => existsSync(join(source, name))); // removed by a reviewed overlay: no longer an input
-    const before = new Map();
-    for (const name of inputs) {
-      const path = join(root, name); mkdirSync(dirname(path), { recursive: true });
-      const bytes = readFileSync(join(source, name));
-      writeFileSync(path, bytes); before.set(name, { hash: sha(bytes), executable: lstatSync(path).mode & 0o111 });
-    }
     mutate?.(root);
     if (rebindDigest) {
       const original = readFileSync(join(root, guard), 'utf8'), literal = /const ACTIVE_MANIFEST_SHA256 = '[a-f0-9]{64}';/g;
       assert.equal([...original.matchAll(literal)].length, 1, 'ONE_TEST_COPY_DIGEST_LITERAL_REQUIRED');
       writeFileSync(join(root, guard), original.replace(literal, "const ACTIVE_MANIFEST_SHA256 = '" + sha(readFileSync(join(root, current))) + "';"));
     }
-    const changed = inputs.filter(name => !existsSync(join(root, name)) || lstatSync(join(root, name)).isSymbolicLink() ||
+    changed = inputs.filter(name => !existsSync(join(root, name)) || lstatSync(join(root, name)).isSymbolicLink() ||
       sha(readFileSync(join(root, name))) !== before.get(name).hash ||
       (lstatSync(join(root, name)).mode & 0o111) !== before.get(name).executable);
     assert.equal(changed.length, rebindDigest ? 2 : expected ? 1 : 0, 'CONTROL_MUST_CHANGE_ONLY_ITS_DELIBERATE_TARGET');
@@ -179,13 +198,23 @@ function check(mutate, expected, { rebindDigest = false } = {}) {
         expected.startsWith('BACKEND_TARGET_') || expected.startsWith('CURRENT_RUNTIME_MODE_') ? suffix : manifestErrors.get(expected);
       assert.deepEqual(changed.slice().sort(), rebindDigest ? [guard, target].sort() : [target], 'DIAGNOSTIC_MUST_IDENTIFY_THE_DELIBERATE_TARGET');
       if (rebindDigest) assert(!result.stderr.includes('AssertionError [ERR_ASSERTION]: RUNTIME_MANIFEST_MISMATCH'), 'METADATA_PROBE_MUST_REACH_VALIDATION');
-      if (expected === 'ENOENT') assert(result.stderr.includes(target), result.stderr);
+      if (expected === 'ENOENT') assert(result.stderr.replaceAll('\\','/').includes(target), result.stderr);
     } else pristinePassed = true;
     if (process.env.UA_MINI_PIN_GUARD_TRACE_PATH) appendFileSync(process.env.UA_MINI_PIN_GUARD_TRACE_PATH,
       JSON.stringify({ control: expected ? 'negative' : 'pristine_positive', target: changed[0] ?? null,
         expected: expected ?? null, status: result.status, deliberate_target_verified: true,
         test_only_digest_rebound: rebindDigest, metadata_validation_reached: rebindDigest, stderr_sha256: sha(Buffer.from(result.stderr)) }) + '\n');
-  } finally { rmSync(root, { recursive: true, force: true }); }
+  } finally {
+    // Restore only the deliberate mutations. A broken setup gets a fresh fixture.
+    if (!changed) {
+      rmSync(root,{recursive:true,force:true});
+      fixture=prepareFixture();
+    } else for (const name of changed) {
+      const path=join(root,name);
+      rmSync(path,{force:true});
+      writeFileSync(path,before.get(name).bytes);
+    }
+  }
 }
 
 function oldAttempts(root) {
@@ -433,7 +462,7 @@ test('exact historical 9327-byte attempts is rejected', () => check(root => {
   writeFileSync(join(root, attempts), oldAttempts(root));
 }, 'BACKEND_TARGET_SIZE_MISMATCH: ' + attempts));
 test('historical attempts padded to new length is rejected', () => check(root => {
-  const old = oldAttempts(root), currentBytes = (cabinetFixesFiles.find(file => file.path === attempts) ?? manifest.files.find(file => file.path === attempts)).bytes;
+  const old = oldAttempts(root), currentBytes = readFileSync(join(root,attempts)).length;
   writeFileSync(join(root, attempts), Buffer.concat([old, Buffer.alloc(currentBytes - old.length, 32)]));
 }, 'BACKEND_TARGET_HASH_MISMATCH: ' + attempts));
 test('another dependency same-size corruption is rejected', () => check(root => {

@@ -101,6 +101,8 @@ const transitions = [
   readPinned(manifests+'student-snowfall-scope-overlay.json', /const STUDENT_SNOWFALL_SCOPE_SHA256 = '([a-f0-9]{64})';/),
   readPinned(manifests+'student-snow-banks-overlay.json', /const STUDENT_SNOW_BANKS_SHA256 = '([a-f0-9]{64})';/),
   readPinned(manifests+'student-winter-cards-overlay.json', /const STUDENT_WINTER_CARDS_SHA256 = '([a-f0-9]{64})';/),
+  readPinned(manifests+'question-order-overlay.json', /const QUESTION_ORDER_SHA256 = '([a-f0-9]{64})';/),
+  readPinned(manifests+'cabinet-query-budget-overlay.json', /const CABINET_QUERY_BUDGET_SHA256 = '([a-f0-9]{64})';/),
 ].map(release => new Map(release.files.map(file => [file.path,file])));
 const previousFiles = new Map(previous.files.map(file => [file.path, file]));
 const rows = [];

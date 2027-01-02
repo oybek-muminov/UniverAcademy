@@ -5,7 +5,7 @@ import { startAttempt, studentView, saveAnswer, submitAttempt } from '../supabas
 import { AttemptRows, decodePublished } from '../supabase/functions/univeracademy-api/storage/attempt-rows.ts';
 import { canonicalPersonId } from '../supabase/functions/univeracademy-api/storage/trusted-server-context.ts';
 import { blocksWire, candidateHalfUp2, studentPointsHalfUp1 } from '../supabase/functions/univeracademy-api/student-wire.ts';
-import {isEarlyClosed,lockEarlyCloseSubmit,closeCompletedAssignment} from './assignment-early-close.mjs';
+import {earlyCloseInstalled,lockEarlyCloseSubmit,finishSubmittedAssignment} from './assignment-early-close.mjs';
 
 export class CommittedAttemptError {
   constructor(error) { this.error = error; }
@@ -78,18 +78,31 @@ export async function runStagingAttempt(tx,actor,action,input,key,earlyCloseEnab
   const assignmentId=row.id,assignment=row.record;
   if (assignment.published.demoId!==row.demo_id||assignment.published.versionId!==row.version_id||
       assignment.admission.assignmentId!==assignmentId||assignment.admission.groupId!==row.group_id) fail('RESPONSE_INVARIANT_FAILED',500);
-  const series=(await ask(tx,'SELECT current_attempt_id,generation FROM ua_private.exam_series WHERE person_id=$1 AND demo_id=$2 FOR UPDATE',[person,row.demo_id])).rows[0];
-  const existing=series?await attemptRows.load(tx,person,series.current_attempt_id):null;
+  // The transaction already owns the person lock. Read the receipt and
+  // admission marker together with the series, including a first-ever start.
+  const receiptKey=person+'/cabinet/v1/'+createHash('sha256').update(key??'').digest('hex');
+  // Read the marker in a fresh snapshot after acquiring the assignment locks.
+  const marker=start&&await earlyCloseInstalled(tx);
+  const args=[person,row.demo_id];
+  if(!isRead)args.push(receiptKey);
+  if(marker)args.push(assignmentId);
+  const [clock]=(await ask(tx,`SELECT s.current_attempt_id,s.generation,
+      floor(extract(epoch FROM clock_timestamp())*1000)::text AS now
+      ${isRead?'':', (SELECT row_to_json(r) FROM (SELECT payload,attempt_id FROM ua_private.command_receipts WHERE person_id=$1 AND key=$3) r) receipt'}
+      ${marker?', EXISTS(SELECT 1 FROM ua_cabinet.assignment_early_closures WHERE assignment_id=$4) AS closed':''}
+    FROM (VALUES(1)) anchor(n) LEFT JOIN
+      (SELECT current_attempt_id,generation FROM ua_private.exam_series
+       WHERE person_id=$1 AND demo_id=$2 FOR UPDATE) s ON true`,args)).rows;
+  const series=clock.generation===null?null:clock;
+  const existing=series?await attemptRows.load(tx,person,series.current_attempt_id,true):null;
   if(existing&&existing.assignmentId===assignmentId&&(existing.published.versionId!==row.version_id||existing.published.demoId!==row.demo_id))
     fail('RESPONSE_INVARIANT_FAILED',500);
   if (!start && (!existing||existing.id!==input.attemptId)) fail('ATTEMPT_SUPERSEDED',409);
   const current=series&&{id:series.current_attempt_id,generation:Number(series.generation)};
-  if(start&&!existing&&await isEarlyClosed(tx,assignmentId))fail('ADMISSION_CLOSED',409);
-  const receiptKey=person+'/cabinet/v1/'+createHash('sha256').update(key??'').digest('hex');
-  const receiptSelect=isRead?'':', (SELECT row_to_json(r) FROM (SELECT payload,attempt_id FROM ua_private.command_receipts WHERE person_id=$1 AND key=$2) r) receipt';
-  const clock=(await ask(tx,'SELECT floor(extract(epoch FROM clock_timestamp())*1000)::text AS now'+receiptSelect,isRead?[]:[person,receiptKey])).rows[0];
-  const now=Number(clock.now);
-  if (!Number.isSafeInteger(now)||now<tx.now) fail('SERVICE_UNAVAILABLE',503);
+  if(start&&!existing&&clock.closed)fail('ADMISSION_CLOSED',409);
+  const dbNow=Number(clock.now);
+  if (!Number.isSafeInteger(dbNow)||dbNow<tx.now) fail('SERVICE_UNAVAILABLE',503);
+  const now=attemptCommandTime(tx,existing,action,dbNow);
   const access={proofKind:'student_session',personId:person,enabled:true,assignmentIds:[assignmentId]};
   const signature=JSON.stringify([action,...shapes[action].map(k=>input[k])]);
   const receipt=clock.receipt;
@@ -113,26 +126,34 @@ export async function runStagingAttempt(tx,actor,action,input,key,earlyCloseEnab
       const result=saveAnswer(access,existing,current,input.questionId,{selected_option_id:input.optionId,expected_revision:input.expectedRevision},now);
       next=result.record;
       if (!result.response.ok) {
-        await attemptRows.persist(tx,existing,next);
+        await attemptRows.persist(tx,existing,next,true);
         return new CommittedAttemptError(result.response.error);
       }
       const answer=result.response.value;
       value={questionId:answer.questionId,optionId:answer.selectedOptionId,revision:answer.revision};
+      await attemptRows.persist(tx,existing,next,true,{key:receiptKey,payload:JSON.stringify({signature,answer:value})});
+      return value;
     }
   } else {
     next=submitAttempt(access,existing,current,now).record;
     value=stagingOrdinaryScore(next.ordinary);
   }
   if (existing) {
-    if(next!==existing) await attemptRows.persist(tx,existing,next);
+    if(next!==existing) await attemptRows.persist(tx,existing,next,true);
   } else {
-    await attemptRows.insert(tx,next);
-    await ask(tx,`INSERT INTO ua_private.exam_series(person_id,demo_id,id,current_attempt_id,generation,state_revision,normal_attempt_used,official_attempt_id,recovery_state,recovery_window)
-      VALUES($1,$2,$3,$4,1,1,true,NULL,'none',NULL)`,[person,row.demo_id,randomUUID(),next.id]);
+    await attemptRows.insert(tx,next,randomUUID(),{key:receiptKey,payload:JSON.stringify({signature})});
   }
-  if (!isRead && !prior) await ask(tx,'INSERT INTO ua_private.command_receipts(person_id,key,payload,attempt_id) VALUES($1,$2,$3,$4)',[
-    person,receiptKey,JSON.stringify({signature,...(saving?{answer:value}:{})}),next.id]);
-  if(closeGroup===row.group_id&&action==='submitAttempt'&&next.status==='submitted')
-    await closeCompletedAssignment(tx,closeGroup,assignmentId);
+  if (existing && !isRead && !prior) await ask(tx,'INSERT INTO ua_private.command_receipts(person_id,key,payload,attempt_id) VALUES($1,$2,$3,$4)',[
+    person,receiptKey,JSON.stringify({signature}),next.id]);
+  if(closeGroup===row.group_id&&action==='submitAttempt'&&next.status==='submitted'&&
+      (!tx.queueEarlyClose||existing.status==='in_progress'))
+    await finishSubmittedAssignment(tx,closeGroup,assignmentId,next.id);
   return value??projectAttempt(next,assignment,now);
+}
+
+export function attemptCommandTime(tx,attempt,action,now){
+  if(!attempt||attempt.status!=='in_progress'||(action!=='submitAttempt'&&action!=='saveAnswer')||
+      !Number.isSafeInteger(tx.receivedAt)||tx.receivedAt<attempt.startedAt||tx.receivedAt>now)return now;
+  // A concurrent save may already have committed while this command waited.
+  return attempt.answers.reduce((at,a)=>Math.max(at,a.savedAt??0),tx.receivedAt);
 }

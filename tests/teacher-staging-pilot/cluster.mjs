@@ -30,6 +30,8 @@ export async function createCluster({ expandCabinetId = true } = {}) {
   };
   const server = new EmbeddedPostgres({
     databaseDir:join(root, 'pg'), user:'postgres', password, port, persistent:false,
+    // A Windows code page can classify the Uzbek apostrophe in names as a control character.
+    initdbFlags:['--encoding=UTF8'],
     postgresFlags:['-c','unix_socket_directories=', '-c','listen_addresses=127.0.0.1','-c','log_error_verbosity=verbose'],
     onLog:logNativeError, onError:logNativeError
   });

@@ -4,7 +4,7 @@ import { randomUUID } from 'node:crypto';
 import { createClerkVerifier, requireLiveClerk } from '../supabase/functions/univeracademy-api/clerk-auth.ts';
 import { guardBoundFamily } from '../supabase/functions/univeracademy-api/clerk-http.ts';
 import { ApiFault,fail } from '../supabase/functions/univeracademy-api/fault.ts';
-import { authenticate,bearer,proofHash } from '../supabase/functions/univeracademy-api/student-state.ts';
+import { bearer,prepareStudentProof } from '../supabase/functions/univeracademy-api/student-state.ts';
 import { ClerkAuthRows } from '../supabase/functions/univeracademy-api/storage/clerk-auth-rows.ts';
 import { combined } from '../supabase/functions/univeracademy-api/storage/clerk-domain.ts';
 import { PostgresTransactions } from '../supabase/functions/univeracademy-api/storage/postgres-transaction.ts';
@@ -16,7 +16,6 @@ import { imageLimits } from '../packages/test-content/image-policy.mjs';
 import { CommittedAttemptError } from './teacher-staging-attempts.mjs';
 import { runStagingPilot } from './teacher-staging-store.mjs';
 import {openGroupsReady,projectOpenGroups} from './open-groups.mjs';
-import {earlyCloseInstalled} from './assignment-early-close.mjs';
 
 const actions={
   teacher:new Set(['createGroup','addMember','removeMember','deleteGroup','deleteTest','requestAccountDeletion','updateName','addEmail','createInvite','sendInvite','importTest','readDraft','updateDraft','appendMatching','removeMatching','publishMatching','assignMatching','previewTest','publishTest','assignTest','setGroupJoinOpen','submitFeedback']),
@@ -47,18 +46,33 @@ async function inputJson(req,max=512*1024) {
     return input;
   } catch {fail('INVALID_JSON',400);}
 }
-async function clock(tx) {
-  const {rows}=await tx.client.query({text:'SELECT floor(extract(epoch FROM clock_timestamp())*1000)::text AS now',values:[]});
-  const at=Number(rows[0]?.now);
+const databaseTime='floor(extract(epoch FROM clock_timestamp())*1000)::text AS now';
+function checkedTime(tx,row) {
+  const at=Number(row?.now);
   if (!Number.isSafeInteger(at)||at<tx.now) fail('SERVICE_UNAVAILABLE',503,'db_connect');
   return at;
 }
-async function inDomainRole(tx,work) {
-  const [{initial}]=(await tx.client.query({text:'SELECT current_user::text AS initial',values:[]})).rows;
-  await tx.client.query({text:'SET LOCAL ROLE ua_cabinet_stage',values:[]});
+async function inDomainRole(tx,work,student) {
+  const [{initial,began,now}]=(await tx.client.query({text:student?
+    // Capture the original role before switching, regardless of target-list evaluation order.
+    `WITH original AS MATERIALIZED (SELECT current_user::text AS initial)
+     SELECT initial,ceil(extract(epoch FROM transaction_timestamp())*1000)::text AS began,
+       ${databaseTime}, set_config('role','ua_cabinet_stage',true) FROM original`:
+    'SELECT current_user::text AS initial',values:[]})).rows;
+  if(student){
+    tx.now=checkedTime(tx,{now});
+    if(tx.now>=student.expiry)fail('SESSION_REVOKED',401);
+  }
+  const queuedMs=student?.queuedMs;
+  // Keep the deadline in database time. BEGIN follows pool acquisition, so
+  // subtract only elapsed server time up to acquisition, never a client clock.
+  if(queuedMs!==undefined&&Number.isSafeInteger(queuedMs)&&queuedMs>=0&&Number.isSafeInteger(Number(began)))
+    tx.receivedAt=Number(began)-queuedMs;
+  if(!student)await tx.client.query({text:'SET LOCAL ROLE ua_cabinet_stage',values:[]});
   const value=await work();
   // A failure aborts the entire transaction; its transaction-local role is reset by ROLLBACK.
-  await tx.client.query({text:"SELECT set_config('role',$1,true)",values:[initial]});
+  const restored=await tx.client.query({text:"SELECT set_config('role',$1,true)"+(student?','+databaseTime:''),values:[initial]});
+  if(student)student.checked=checkedTime(tx,restored.rows[0]);
   return value;
 }
 /** Worker and database clocks are separate integer clocks; live, the database often
@@ -69,10 +83,16 @@ export function studentCommitAllowed({completed,host,database,expiry}) {
   if (completed!==true||!Number.isSafeInteger(host)||host<0||!Number.isSafeInteger(database)||!Number.isSafeInteger(expiry)) return false;
   return Math.max(host,database)<expiry;
 }
-async function studentTransaction(options,pool,request,operation) {
-  const token=bearer(request),digest=await proofHash(token);
+async function studentTransaction(options,pool,request,operation,received) {
+  const {digest,check}=await prepareStudentProof(bearer(request));
   let expiry=0,checked=0,completed=false;
-  return new PostgresTransactions(pool).runPrepared({
+  let queuedMs;
+  const timedPool=received===undefined?pool:{async connect(){
+    const client=await pool.connect();
+    queuedMs=Math.floor(performance.now()-received);
+    return client;
+  }};
+  return new PostgresTransactions(timedPool).runPrepared({
     prepare:async client=>[(await locateStudentAccessOnClient(client,digest)).personId],
     beforeCommit:()=>{
       request.signal.throwIfAborted();
@@ -80,11 +100,11 @@ async function studentTransaction(options,pool,request,operation) {
     },
   },async tx=>{
     const personId=tx.personIds[0];
-    const {state,familyId}=await new ClerkAuthRows().loadSession({client:tx.client,personId,now:tx.now,existing:true},{kind:'access',digest},false,{singleStatement:true});
+    const {state,familyId,checkedAt}=await new ClerkAuthRows().loadSession({client:tx.client,personId,now:tx.now,existing:true},{kind:'access',digest},false,{singleStatement:true});
     const materialized=combined(state),family=state.families[familyId],entry=state.access[digest];
     if (!entry||!family) fail('SESSION_REVOKED',401);
-    checked=await clock(tx); tx.now=checked;
-    const identity=await authenticate(materialized.domain.student,token,checked);
+    checked=checkedTime(tx,{now:checkedAt}); tx.now=checked;
+    const identity=check(materialized.domain.student,checked);
     if (identity.personId!==personId || identity.familyId!==familyId) fail('SESSION_REVOKED',401);
     expiry=Math.min(family.expiresAt,entry.expiresAt);
     if (family.authProvider==='telegram') {
@@ -95,11 +115,10 @@ async function studentTransaction(options,pool,request,operation) {
         verifier:options.verifier,liveness:(identity,now)=>options.liveness(identity,now,{signal:request.signal})});
     }
     await setTrustedPhase(tx.client,'domain');
-    tx.now=await clock(tx);
-    if (tx.now>=expiry) fail('SESSION_REVOKED',401);
-    const result=await inDomainRole(tx,()=>operation(tx,{personId,role:'student'}));
-    checked=await clock(tx);
-    await authenticate(materialized.domain.student,token,checked);
+    const student={queuedMs,expiry};
+    const result=await inDomainRole(tx,()=>operation(tx,{personId,role:'student'}),student);
+    checked=student.checked;
+    check(materialized.domain.student,checked);
     if (checked>=expiry) fail('SESSION_REVOKED',401);
     completed=true;return result;
   });
@@ -174,6 +193,9 @@ export function createCabinetApi(options, normalizeImage) {
         if (!Object.hasOwn(imageLimits,type)) fail('IMAGE_TYPE_REQUIRED',415);
         action='putMedia';input={raw:await bodyBytes(req,imageLimits[type]),type};
       } else fail('NOT_FOUND',404);
+      // Only a fully received command qualifies. Session, roster and access
+      // checks still run against current state, including the pre-commit check.
+      const received=role==='student'&&(action==='submitAttempt'||action==='saveAnswer')?performance.now():undefined;
       let mixedDraftPort,mixedPublishPort,mixedAttemptPort,mixedAssignPort;
       const attemptReady=Object.getOwnPropertyDescriptor(options,'mixedAttemptEnabled')?.value===true&&
         typeof Object.getOwnPropertyDescriptor(options,'mixedAttemptPort')?.value==='function';
@@ -221,9 +243,11 @@ export function createCabinetApi(options, normalizeImage) {
         // Owner channel commands: the Telegram check.
         tx.checkChannel=Object.getOwnPropertyDescriptor(options,'checkChannel')?.value;
         if(action==='putMedia') input={id:randomUUID(),contentType:'image/png',bytes:await normalizeImage(input.raw,input.type)};
-        const earlyCloseEnabled=Object.getOwnPropertyDescriptor(options,'earlyCloseEnabled')?.value===true;
-        tx.earlyCloseEnabled=earlyCloseEnabled && await earlyCloseInstalled(tx);
-        const groupFeatureReady=openGroupsEnabled && tx.earlyCloseEnabled && (isOpenGroupRoute||action==='dashboard'||action==='ownerSnapshot') && await openGroupsReady(tx);
+        tx.earlyCloseEnabled=Object.getOwnPropertyDescriptor(options,'earlyCloseEnabled')?.value===true;
+        tx.queueEarlyClose=typeof closeWorker?.wake==='function';
+        const needsOpenGroups=isOpenGroupRoute||action==='ownerSnapshot'||
+          (action==='dashboard'&&(actor.role==='teacher'||actor.role==='student'));
+        const groupFeatureReady=openGroupsEnabled && tx.earlyCloseEnabled && needsOpenGroups && await openGroupsReady(tx);
         if(isOpenGroupRoute&&!groupFeatureReady)fail('NOT_FOUND',404);
         tx.openGroupsReady=groupFeatureReady;
         let data=await runStagingPilot(tx,actor,action,input,key,mixedDraftPort,mixedPublishPort,mixedAttemptPort,matchingDashboard,mixedAssignPort,assignmentReady,unifiedAuthoring,unifiedStudent?'unified':'legacy',mixedOwnerAssignPort);
@@ -234,8 +258,10 @@ export function createCabinetApi(options, normalizeImage) {
         if(action==='createInvite'||action==='sendInvite') return {...data,telegramUrl:'https://t.me/univeracademybot?start='+encodeURIComponent(data.token)};
         return data;
       };
+      const closeWorker=role==='student'&&action==='submitAttempt'?
+        Object.getOwnPropertyDescriptor(options,'closeWorker')?.value:undefined;
       let result,staffUserId;
-      if (role==='student') result=await studentTransaction(options,pool,req,operation);
+      if (role==='student') result=await studentTransaction(options,pool,req,operation,received);
       else {
         const verifier=options.verifier;
         const proof=await createClerkVerifier({...verifier,authorizedParties:[staffParty]})(authorization.slice(7));
@@ -249,6 +275,8 @@ export function createCabinetApi(options, normalizeImage) {
         });
       }
       if (result instanceof CommittedAttemptError) throw result.error;
+      // The job is durable already. A missed wake is recovered by the idle poll.
+      if(typeof closeWorker?.wake==='function')try{closeWorker.wake();}catch{}
       // Clerk is written only after the transaction proved a live, enabled teacher; the account is the token's own.
       if (action==='addEmail') {
         const add=Object.getOwnPropertyDescriptor(options,'addClerkEmail')?.value;

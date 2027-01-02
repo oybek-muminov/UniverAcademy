@@ -26,7 +26,9 @@ jobs:
       - run: node apps/mini-app/tests/verify-backend-targets.mjs
       - run: node --test apps/telegram-bot/tests/*.test.mjs
       - run: npm run typecheck
-      - run: node --test tests/cloudflare/*.test.mjs tests/clerk-auth/*.test.mjs
+      - run: node --test tests/cloudflare/*.test.mjs
+      # The Clerk tests start SDK workers with real readiness deadlines.
+      - run: node --test --test-concurrency=1 tests/clerk-auth/*.test.mjs
       # Directory fsync durability is exercised on Linux, not silently weakened on Windows.
       - run: node --test tests/storage-auth/*.test.mjs tests/persistent-http/*.test.mjs tests/enrollment/identity-staff.test.mjs tests/enrollment/profile-contract-compat.test.mjs tests/first-test/*.test.mjs tests/vercel-node/*.test.mjs
       - run: node --test apps/mini-app/tests/path-containment.test.mjs
@@ -40,7 +42,16 @@ jobs:
       - run: npm --prefix apps/owner-web/ega-pages run verify
       - run: node --test tests/teacher-worker-cabinet/*.test.mjs
       - run: node tests/teacher-staging-pilot/workerd-acceptance.mjs
-      - run: node --test tests/teacher-staging-pilot/*.test.mjs apps/mini-app/tests/student-pilot-coexistence.test.mjs apps/mini-app/tests/staging-student-port.test.mjs
+      - name: Run the group transfer database separately from native clusters
+        shell: bash
+        run: |
+          transfer=tests/teacher-staging-pilot/owner-group-transfer-review.test.mjs
+          node --test "$transfer"
+          pilot=()
+          for file in tests/teacher-staging-pilot/*.test.mjs; do
+            if [[ "$file" != "$transfer" ]]; then pilot+=("$file"); fi
+          done
+          node --test "${pilot[@]}" apps/mini-app/tests/student-pilot-coexistence.test.mjs apps/mini-app/tests/staging-student-port.test.mjs
       - run: node --test tests/enrollment/profile-release-order.test.mjs
         env:
           UA_REQUIRE_PROFILE_RELEASE_HISTORY: '1'

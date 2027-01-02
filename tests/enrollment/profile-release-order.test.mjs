@@ -2,9 +2,8 @@
 import assert from 'node:assert/strict';
 import { execFile } from 'node:child_process';
 import { randomUUID } from 'node:crypto';
-import { mkdtemp,rm,symlink } from 'node:fs/promises';
-import { tmpdir } from 'node:os';
-import { join } from 'node:path';
+import { mkdtemp,rm } from 'node:fs/promises';
+import { basename,join } from 'node:path';
 import { fileURLToPath,pathToFileURL } from 'node:url';
 import { promisify } from 'node:util';
 import test from 'node:test';
@@ -26,14 +25,16 @@ const canonical='univeracademy_id',legacy='qadam_id';
 const current={student:studentCurrent,atomic:atomicCurrent,worker:createCloudflareEntrypoint};
 const miniClient={student:miniStudent,atomic:miniAtomic};
 
-async function oldRelease(t) {
-  const dir=await mkdtemp(join(tmpdir(),'ua-old-profile-release-'));
+async function oldRelease(t,backport=false) {
+  // Both releases resolve the same installed dependencies via the parent directory.
+  // This also works on Windows without permission to create symbolic links.
+  const dir=await mkdtemp(join(root,'.ua-old-profile-release-'));
   t.after(()=>rm(dir,{recursive:true,force:true}));
   const archive=join(dir,'sources.tar');
   await run('git',['archive','--format=tar','--output',archive,previousCommit,'runtime','supabase/functions','packages/api-client','contracts','package.json'],{cwd:root,env:{...process.env,GIT_NO_LAZY_FETCH:'1'}});
   await run('tar',['-xf',archive,'-C',dir]);
-  // Both releases pin the same server driver and JOSE. Only installed dependencies are shared.
-  await symlink(join(root,'node_modules'),join(dir,'node_modules'),'dir');
+  // Use a separate extraction for the hotfix. Never patch the released baseline.
+  if(backport) await run('git',['apply','--directory='+basename(dir),'tools/d62adb0-profile-clock.patch'],{cwd:root});
   const load=path=>import(pathToFileURL(join(dir,path)));
   const [student,atomic,{createCloudflareEntrypoint:worker}]=await Promise.all([
     load('packages/api-client/student-client.ts'),load('packages/api-client/telegram-atomic-client.ts'),load('runtime/cloudflare-entry.mjs')
@@ -89,6 +90,7 @@ test('released and current student clients interoperate in each deployment order
     import('../teacher-staging-pilot/cluster.mjs'),import('../teacher-staging-pilot/credentials.mjs')
   ]);
   const old=await oldRelease(t);
+  const fixed=await oldRelease(t,true);
   const cluster=await createCluster({expandCabinetId:false});t.after(()=>cluster.close());
   const url=await createServiceLogin(cluster,'qa_profile_release',[{role:'ua_api_login',inherit:true,set:false}]);
   const clerk=await testClerk();
@@ -102,15 +104,32 @@ test('released and current student clients interoperate in each deployment order
   };
   const deployedConfig=readProductionConfig({VITE_MINI_APP_ORIGIN:mini,VITE_API_ORIGIN:new URL(api).origin,VITE_STUDENT_CONTRACT_SHA256:previousHash},mini);
   const cases=[
-    {label:'new Mini with previous build pin / actual old Worker',client:miniClient,buildHash:deployedConfig.contractSha256,server:old,wire:legacy,internal:canonical},
+    // The original release compares alternating DB and Worker samples as one clock.
+    // For that baseline only, drive its verifier from actual PostgreSQL readings.
+    {label:'new Mini / unmodified old Worker, shared clock',client:miniClient,buildHash:deployedConfig.contractSha256,server:old,wire:legacy,internal:canonical},
+    {label:'new Mini / old Worker plus clock backport, Worker ahead',client:miniClient,buildHash:deployedConfig.contractSha256,server:fixed,wire:legacy,internal:canonical,skew:250},
+    {label:'new Mini / old Worker plus clock backport, database ahead',client:miniClient,buildHash:deployedConfig.contractSha256,server:fixed,wire:legacy,internal:canonical,skew:-250},
+    {label:'new Mini / old Worker plus clock backport, native clocks',client:miniClient,buildHash:deployedConfig.contractSha256,server:fixed,wire:legacy,internal:canonical},
+    {label:'new Mini / current Worker, database ahead',client:miniClient,server:current,wire:canonical,internal:canonical,skew:-250},
+    {label:'new Mini / current Worker, Worker ahead',client:miniClient,server:current,wire:canonical,internal:canonical,skew:250},
     {label:'actual old client / new Worker',client:old,server:current,wire:legacy,internal:legacy},
     {label:'new client / new Worker',client:current,server:current,wire:canonical,internal:canonical}
   ];
   for(const [i,c] of cases.entries()) await t.test(c.label,async()=>{
     const account=await returningAccount(cluster.admin,'00000007'+String(i+10),710300030+i,issuer);
+    let sample;
+    class SharedClockClient extends pg.Client {
+      async query(...args) {
+        const result=await super.query(...args);
+        if(result.rows?.[0]?.now_ms!==undefined) sample=Number(result.rows[0].now_ms);
+        return result;
+      }
+    }
+    if(c.server===old) sample=Number((await cluster.admin.query('SELECT floor(extract(epoch FROM clock_timestamp())*1000) AS ms')).rows[0].ms);
+    const now=c.server===old?()=>sample:()=>clerk.verifier.now()+(c.skew??0);
     const worker=c.server.worker({
-      loadClient:async()=>pg.Client,
-      makeClerk:async allowed=>({verifier:{...clerk.verifier,authorizedParties:allowed.authorizedParties},liveness:clerk.liveness,close:async()=>{}}),
+      loadClient:async()=>c.server===old?SharedClockClient:pg.Client,
+      makeClerk:async allowed=>({verifier:{...clerk.verifier,now,authorizedParties:allowed.authorizedParties},liveness:clerk.liveness,close:async()=>{}}),
       transport:async()=>assert.fail('Unexpected provider call.')
     });
     const seen=[];
@@ -141,7 +160,9 @@ test('released and current student clients interoperate in each deployment order
     exactProfile(refresh.data.profile,c.internal,account);
     assert.notEqual(refresh.data.access_token,login.data.access_token);
     const atom=await atomic.enter(await clerk.sign(account.subject,{azp:mini,fva:[0,-1]}),{
-      init_data:signedInitData(account.telegramId,randomUUID(),Date.now()),confirmation:'link-telegram-account-v1'
+      // The fixture forbids future Telegram timestamps, including rounding across
+      // a second boundary. Sign before both clocks, as for the Clerk JWT above.
+      init_data:signedInitData(account.telegramId,randomUUID(),Date.now()-1000),confirmation:'link-telegram-account-v1'
     });
     exactProfile(atom.data.profile,c.internal,account);
     assert.deepEqual(seen,[['POST','/auth/clerk'],['PATCH','/me'],['GET','/me'],['POST','/auth/refresh'],['POST','/auth/telegram/entry']]);

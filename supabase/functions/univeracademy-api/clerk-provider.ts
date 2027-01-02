@@ -128,6 +128,9 @@ export function createClerkProviderAdapter(input: ClerkProviderSettings, binding
     if (!stamp(at)) throw unavailable();
     const denied = () => ({ ...identity, status: "revoked", accountEnabled: false, expiresAt: 0 });
     try {
+      // The caller's timestamp can come from PostgreSQL. Check the Worker
+      // clock against itself and enforce expiry against both clocks.
+      const startedAt = clock();
       // Both reads start together to save one provider round trip; the session verdict is still decided first.
       const [sessionRead, userRead] = await Promise.allSettled([
         bounded(signal => bindings.getSession(identity.sessionId, { signal }), c.timeoutMs, true,options?.signal),
@@ -139,7 +142,8 @@ export function createClerkProviderAdapter(input: ClerkProviderSettings, binding
       if (session.id !== identity.sessionId || session.userId !== identity.userId || session.status !== "active" || session.actor !== null) return denied();
       if (userRead.status === "rejected") throw userRead.reason;
       const user = userRead.value;
-      const now = clock(); if (now < at) throw unavailable();
+      const now = clock();
+      if (now < startedAt) throw unavailable();
       // Revalidate both returned models after the final await and clock read.
       // A mutable SDK model must not retain an earlier active-state decision.
       if (!id(session.id, "sess") || !id(session.userId, "user") || typeof session.status !== "string" ||
@@ -149,7 +153,7 @@ export function createClerkProviderAdapter(input: ClerkProviderSettings, binding
           typeof user.locked !== "boolean" || typeof user.deprovisioned !== "boolean") throw unavailable();
       if (user.id !== identity.userId) return denied();
       const expiresAt = Math.min(session.expireAt, session.abandonAt);
-      if (now >= expiresAt) return denied();
+      if (Math.max(now, at) >= expiresAt) return denied();
       const accountEnabled=!user.banned&&!user.locked&&!user.deprovisioned;
       const names=accountEnabled?{firstName:user.firstName,lastName:user.lastName}:{firstName:null,lastName:null};
       return { ...identity, status: "active", accountEnabled, expiresAt, ...names };

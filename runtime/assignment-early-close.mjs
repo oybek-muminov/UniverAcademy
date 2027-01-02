@@ -1,31 +1,51 @@
 import {fail} from '../supabase/functions/univeracademy-api/fault.ts';
 
 const query=async(tx,text,values=[])=>(await tx.client.query({text,values})).rows;
-const installed=new WeakMap();
+// The open-groups preflight can supply this value for the same transaction.
 export async function earlyCloseInstalled(tx){
-  if(!installed.has(tx)){
+  if(tx.earlyCloseAvailable===undefined){
     const [row]=await query(tx,"SELECT to_regclass('ua_cabinet.assignment_early_closures') IS NOT NULL AS installed");
-    installed.set(tx,row?.installed===true);
+    tx.earlyCloseAvailable=row?.installed===true;
   }
-  return installed.get(tx);
+  return tx.earlyCloseAvailable;
 }
 // Existing closures remain effective even when creation of new markers is disabled.
 export async function isEarlyClosed(tx,assignmentId){
   if(!await earlyCloseInstalled(tx))return false;
   return (await query(tx,'SELECT 1 FROM ua_cabinet.assignment_early_closures WHERE assignment_id=$1',[assignmentId])).length!==0;
 }
-// Must run before the attempt path acquires any SHARE lock on this group/assignment.
+// Submissions can share a roster. An enrollment still needs the exclusive
+// group lock, so it cannot change the roster while a result is being saved.
 export async function lockEarlyCloseSubmit(tx,person,attemptId,enabled=false){
   if(enabled!==true)return null;
   if(!await earlyCloseInstalled(tx))fail('SERVICE_UNAVAILABLE',503);
   try{
     const [row]=await query(tx,`SELECT g.id FROM ua_private.groups g JOIN ua_private.assignments a ON a.group_id=g.id
       JOIN ua_private.attempts t ON t.assignment_id=a.id AND t.person_id=$1 AND t.id=$2
-      WHERE g.status='active' FOR UPDATE OF g NOWAIT`,[person,attemptId]);
+      WHERE g.status='active' FOR SHARE OF g NOWAIT`,[person,attemptId]);
     return row?.id??null;
   }catch(e){if(e?.code==='55P03')fail('MEMBERSHIP_BUSY',409);throw e;}
 }
-// Call only under the existing exclusive group lock. A complete, nonempty, current
+// Serialize only the last roster check, not grading. Use a separate statement
+// so READ COMMITTED sees other submissions committed while we waited.
+// A hash collision only serializes extra checks; the UUID still scopes the read.
+export async function finishSubmittedAssignment(tx,groupId,assignmentId,attemptId){
+  if(tx.queueEarlyClose===true){
+    // Commit the job and the grade together. A replay never needs a second job.
+    await query(tx,`INSERT INTO ua_cabinet.assignment_close_jobs(attempt_id,assignment_id,group_id)
+      VALUES($1,$2,$3) ON CONFLICT (attempt_id) DO NOTHING`,[attemptId,assignmentId,groupId]);
+    return;
+  }
+  try{
+    await query(tx,`WITH bounded AS MATERIALIZED (
+      SELECT set_config('lock_timeout',CASE WHEN current_setting('lock_timeout')::interval
+        BETWEEN interval '1 millisecond' AND interval '1 second'
+        THEN current_setting('lock_timeout') ELSE '1s' END,true)
+    ) SELECT pg_advisory_xact_lock(1430348621,hashtext($1::text)) FROM bounded`,[assignmentId]);
+  }catch(e){if(e?.code==='55P03')fail('MEMBERSHIP_BUSY',409);throw e;}
+  return closeCompletedAssignment(tx,groupId,assignmentId);
+}
+// Requires the submit locks above or the exclusive enrollment lock. A nonempty, current
 // roster is required; never infer a submission from an expired/forced attempt.
 // Disabled/incomplete people conservatively remain blockers until submitted.
 export async function closeCompletedAssignment(tx,groupId,assignmentId){

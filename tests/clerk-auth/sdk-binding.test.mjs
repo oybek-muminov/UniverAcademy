@@ -21,7 +21,7 @@ async function fixture(t,mutate=()=>{}){
     const session=request.url.includes("/sessions/"),value=session?rawSession():rawUser();mutate(value,session);
     return json(value);
   };
-  const bindings=await createClerkSdkBindings({secretKey:"synthetic-server-secret",transport,now:()=>at,timeoutMs:3000,maxResponseBytes:65536});
+  const bindings=await createClerkSdkBindings({readyTimeoutMs:15000,secretKey:"synthetic-server-secret",transport,now:()=>at,timeoutMs:3000,maxResponseBytes:65536});
   t.after(()=>bindings.close());return{bindings,requests};
 }
 test("exact Clerk3.27.0 SDK converts actual snake_case Session/User responses; no global fetch replacement or real network",async t=>{
@@ -42,17 +42,20 @@ test("missing raw actor/deprovisioned is denied before SDK defaults can invent n
     await assert.rejects(field==="actor"?f.bindings.getSession(sid):f.bindings.getUser(uid),denied);
   }
 });
-test("SDK-normalized responses feed the existing provider adapter; current flag/revocation and model mismatch stay denied",async t=>{
+test("SDK-normalized responses feed the existing provider adapter; current flag/revocation and model mismatch stay denied",{timeout:30000},async t=>{
+  // Check provider decisions independently of SDK thread startup time.
+  t.mock.timers.enable({apis:["setTimeout"]});
   for(const kind of ["active","locked","revoked","mismatch"]){
     const f=await fixture(t,(value,session)=>{if(kind==="locked"&&!session)value.locked=true;if(kind==="revoked"&&session)value.status="revoked";if(kind==="mismatch"&&session)value.user_id="user_OtherSynthetic";});
     const adapter=createClerkProviderAdapter({issuer,authorizedParties:["https://student.example.invalid"],audience:{kind:"clerk_default_no_audience"},jwksCacheMs:300000,jwksCooldownMs:30000,timeoutMs:3000,maxJwksBytes:65536},f.bindings);
     const work=requireLiveClerk({issuer,userId:uid,sessionId:sid},at,adapter.liveness);
     if(kind==="active")assert.equal(await work,at+30000);else await assert.rejects(work,e=>e.status===401);
+    await f.bindings.close();
   }
 });
 test("SDK errors404/401/429/5xx map without retry or provider text leak; timeout/aborted reads never grant",async t=>{
   for(const status of [404,401,429,500]){
-    let count=0;const bindings=await createClerkSdkBindings({secretKey:"synthetic-server-secret",transport:async()=>{count++;return new Response("private provider text",{status});},now:()=>at,timeoutMs:3000,maxResponseBytes:65536});
+    let count=0;const bindings=await createClerkSdkBindings({readyTimeoutMs:15000,secretKey:"synthetic-server-secret",transport:async()=>{count++;return new Response("private provider text",{status});},now:()=>at,timeoutMs:3000,maxResponseBytes:65536});
     t.after(()=>bindings.close());await assert.rejects(bindings.getSession(sid),e=>e.status===(status===404?404:503)&&!e.message.includes("private provider text"));assert.equal(count,1);
   }
   const f=await fixture(t),controller=new AbortController();controller.abort();await assert.rejects(f.bindings.getSession(sid,{signal:controller.signal}),denied);
@@ -61,7 +64,7 @@ test("SDK errors404/401/429/5xx map without retry or provider text leak; timeout
 
 test("exact SDK raw/model binding completes the F1-protected local exchange; missing security evidence cannot create or supersede a family",async t=>{
   const f=await clerkFixture({fresh:true});const jwk=await exportJWK(f.pair.publicKey);jwk.kid="clerk-synthetic-rsa";let missingActor=false;
-  const bindings=await createClerkSdkBindings({secretKey:"synthetic-server-secret",now:()=>f.store.time,timeoutMs:3000,maxResponseBytes:65536,transport:async request=>{
+  const bindings=await createClerkSdkBindings({readyTimeoutMs:15000,secretKey:"synthetic-server-secret",now:()=>f.store.time,timeoutMs:3000,maxResponseBytes:65536,transport:async request=>{
     if(request.url===fixtureIssuer+"/.well-known/jwks.json")return json({keys:[jwk]});
     if(request.url.includes("/sessions/")){const value={...rawSession(),id:sids.first,user_id:users.student,expire_at:f.store.time+60000,abandon_at:f.store.time+30000};if(missingActor)delete value.actor;return json(value);}
     return json({...rawUser(),id:users.student});
@@ -80,14 +83,14 @@ test("SDK transport denies malformed security fields, oversized body, foreign re
     ()=>new Response("{}",{headers:{"content-type":"text/plain"}}),
     ()=>{const r=json(rawSession());Object.defineProperty(r,"url",{value:"https://attacker.invalid"});return r;}];
   for(const response of responses){
-    const bindings=await createClerkSdkBindings({secretKey:"synthetic-server-secret",transport:async()=>response(),now:()=>at,timeoutMs:3000,maxResponseBytes:65536});
+    const bindings=await createClerkSdkBindings({readyTimeoutMs:15000,secretKey:"synthetic-server-secret",transport:async()=>response(),now:()=>at,timeoutMs:3000,maxResponseBytes:65536});
     t.after(()=>bindings.close());await assert.rejects(bindings.getSession(sid),denied);
   }
 });
 
 test("SDK read deadline cancels cooperative transport and never turns a late reply into authentication",async t=>{
   let aborted=false;
-  const bindings=await createClerkSdkBindings({secretKey:"synthetic-server-secret",now:()=>at,timeoutMs:3000,maxResponseBytes:65536,transport:async request=>{
+  const bindings=await createClerkSdkBindings({readyTimeoutMs:15000,secretKey:"synthetic-server-secret",now:()=>at,timeoutMs:3000,maxResponseBytes:65536,transport:async request=>{
     await new Promise(resolve=>request.signal.addEventListener("abort",()=>{aborted=true;resolve();},{once:true}));return json(rawSession());
   }});t.after(()=>bindings.close());await assert.rejects(bindings.getSession(sid),denied);await bindings.close();assert.equal(aborted,true);
 });
