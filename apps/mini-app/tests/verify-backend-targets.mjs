@@ -910,7 +910,7 @@ applySourceTransition('student-snow-banks-overlay.json', STUDENT_SNOW_BANKS_SHA2
 applySourceTransition('student-winter-cards-overlay.json', STUDENT_WINTER_CARDS_SHA256, '932f67d9d0c4ffbf6dc6984fbf369bc55345fc2a', 'STUDENT_WINTER_CARDS');
 const QUESTION_ORDER_SHA256 = 'e1df6711276aae80f132b3d9a5be1816ae161b46795731e987d161f4dee91b67';
 applySourceTransition('question-order-overlay.json', QUESTION_ORDER_SHA256, 'a543b9509a679facffcd209336dcebf08a15ef88', 'QUESTION_ORDER');
-const CABINET_QUERY_BUDGET_SHA256 = 'b3937040fbb5cd9a524578c0524473bd36085c203b9aafeec27297a75dc9086e';
+const CABINET_QUERY_BUDGET_SHA256 = 'b741d9528246ef33ea02884cdf37d90f36c1edaf63bb1609083d10be2f4f4400';
 applySourceTransition('cabinet-query-budget-overlay.json', CABINET_QUERY_BUDGET_SHA256, 'a38f8458846b5284a0986dde033c13f2be7f626c', 'CABINET_QUERY_BUDGET');
 for (const file of selected.values()) {
   const bytes = readTarget(file.path);

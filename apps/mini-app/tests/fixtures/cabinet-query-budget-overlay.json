@@ -183,10 +183,16 @@
    "sha256": "42f5790e8ce747d0fffa77ce0e27497163345803f00d6e13dab6235e89906ecc"
   },
   {
+   "path": "tests/teacher-staging-pilot/cluster-shutdown.test.mjs",
+   "previous_sha256": null,
+   "bytes": 1023,
+   "sha256": "2c26be2e77e910613b2b34e0ba312eb720bc57e7eff984b5c66cef7347823e6d"
+  },
+  {
    "path": "tests/teacher-staging-pilot/cluster.mjs",
    "previous_sha256": "f215dcc2361480aa80bce2b4ad8d898b278db89a52f66743ecea6bcdeb6e6e3a",
-   "bytes": 3923,
-   "sha256": "8b6de1dca36cb5f4950f4f6163183a5af6d76ace88fca766af03069efd0beec4"
+   "bytes": 5339,
+   "sha256": "f164fe458c1d5c568ef34ce694f7e335564effd8e0098616a514d4368c5de69b"
   },
   {
    "path": "tests/teacher-staging-pilot/data-path-native.test.mjs",
